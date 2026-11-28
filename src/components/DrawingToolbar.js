@@ -300,6 +300,7 @@ export class DrawingToolbar {
         <div class="cm-color-controller" id="cm-color-controller">
           <ui-controle-cores
             id="cm-controle-cores"
+            layout="auto"
             preenchimento="${this._esc(this.fillColor)}"
             traco="${this._esc(this.strokeColor)}"
             opacidade="${this.fillOpacity}"
