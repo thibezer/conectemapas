@@ -33,13 +33,13 @@
   scrollbar-width: thin;
 }
 
-/* Larguras dinâmicas para 1 ou 2 colunas */
+/* Larguras dinâmicas para 1 ou 2 colunas (com folga para barra de rolagem vertical sem gerar rolagem horizontal) */
 .cm-drawing-toolbar-wrapper--cols-1 {
-  width: 44px;
+  width: 56px;
 }
 
 .cm-drawing-toolbar-wrapper--cols-2 {
-  width: 92px; /* paleta 2 colunas: 2x34 + gap 2 + padding 8 + borda 2 = 80 (+ padding/borda da barra); o kit 2.6.0 rola se faltar espaço */
+  width: 96px; /* paleta 2 colunas: 2x34 + gap 2 + padding 8 + borda 2 = 80 + folga para scrollbar vertical */
 }
 
 /* Cabeçalho com Toggle de Colunas */
