@@ -175,6 +175,7 @@ class ConecteMapasApp {
     }
     StorageService.discardPendingWrites();
     document.body.classList.add('cm-readonly');
+    this.drawingToolbar?.setShortcutsEnabled(false);
     if (this.mapEngine) this.mapEngine.setTool('select');
   }
 
@@ -223,6 +224,7 @@ class ConecteMapasApp {
     this._lastAccessRole = role;
     const readOnly = role === 'viewer' || role === 'none';
     document.body.classList.toggle('cm-readonly', readOnly);
+    this.drawingToolbar?.setShortcutsEnabled(!readOnly && !this.printComposerModal?.isOpen);
     if (readOnly && this.mapEngine) this.mapEngine.setTool('select');
     if (this.collabHub) {
       this.collabHub.setRole(role);
@@ -369,7 +371,7 @@ class ConecteMapasApp {
       const hasSelection = Boolean(this.layerPanel?.selectedFeature) || (this.layerPanel?.selectedFeatureIds?.size || 0) > 0;
       if (layer.color && !hasSelection) {
         this.drawingToolbar.setColors({ fillColor: layer.color });
-        this.mapEngine?.setActiveDrawingStyles(this.drawingToolbar.getColors());
+        this.mapEngine?.setActiveDrawingStyles(this.drawingToolbar.getDrawingStyles?.() || this.drawingToolbar.getColors());
       }
     }
     if (this.newFeatureModal?.setActiveLayerId) this.newFeatureModal.setActiveLayerId(layer.id);

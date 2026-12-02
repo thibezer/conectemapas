@@ -105,4 +105,60 @@ toolbar.setActiveLayer({ id: 'l2', name: 'Ruas', color: '#38bdf8' });
 assert.strictEqual(toolbar.activeLayer.id, 'l2');
 console.log('✔ Atualização da camada ativa funcionando');
 
+// 6. Validação de getColors() e getDrawingStyles() com fillOpacity e strokeWidth
+toolbar.setColors({ fillColor: '#123456', strokeColor: '#abcdef', fillOpacity: 0.75, strokeWidth: 4 });
+const cols = toolbar.getColors();
+assert.deepStrictEqual(cols, { fillColor: '#123456', strokeColor: '#abcdef' });
+const styles = toolbar.getDrawingStyles();
+assert.strictEqual(styles.fillColor, '#123456');
+assert.strictEqual(styles.strokeColor, '#abcdef');
+assert.strictEqual(styles.fillOpacity, 0.75);
+assert.strictEqual(styles.strokeWidth, 4);
+console.log('✔ getColors() e getDrawingStyles() validados');
+
+// 7. Validação de sanitização de cor da camada ativa e setShortcutsEnabled
+assert.strictEqual(toolbar._sanitizeColor('red; background: url(x)'), '#00E08A');
+assert.strictEqual(toolbar._sanitizeColor('#ff00aa'), '#ff00aa');
+
+const fakeAttrs = new Set(['atalhos']);
+toolbar.paleta = {
+  setAttribute(k) { fakeAttrs.add(k); },
+  removeAttribute(k) { fakeAttrs.delete(k); }
+};
+toolbar.setShortcutsEnabled(false);
+assert.strictEqual(toolbar.shortcutsEnabled, false);
+assert.strictEqual(fakeAttrs.has('atalhos'), false, 'Deve remover atributo atalhos ao desabilitar');
+toolbar.setShortcutsEnabled(true);
+assert.strictEqual(toolbar.shortcutsEnabled, true);
+assert.strictEqual(fakeAttrs.has('atalhos'), true, 'Deve restaurar atributo atalhos ao habilitar');
+console.log('✔ Sanitização de cor e controle de atalhos (setShortcutsEnabled) validados');
+
+// 8. Validação de que ShortcutsController respeita e.defaultPrevented (evita duplo disparo de Snap/ferramentas)
+const { ShortcutsController } = await import('../src/controllers/ShortcutsController.js');
+const windowListeners = [];
+const prevWindow = global.window;
+global.window = {
+  addEventListener(type, fn, capture) { windowListeners.push({ type, fn, capture: !!capture }); }
+};
+let snapToggles = 0;
+ShortcutsController.bindGlobalShortcuts({
+  mapEngine: { toggleSnapping: () => { snapToggles++; return true; }, isDrawing: false },
+  drawingToolbar: toolbar
+});
+const mainKeydown = windowListeners.find(l => l.type === 'keydown' && !l.capture);
+assert(mainKeydown, 'ShortcutsController deve registrar listener keydown principal');
+mainKeydown.fn({
+  key: 's',
+  code: 'KeyS',
+  defaultPrevented: true,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  shiftKey: false,
+  preventDefault() {}
+});
+assert.strictEqual(snapToggles, 0, 'ShortcutsController não deve disparar Snap novamente se defaultPrevented=true');
+global.window = prevWindow;
+console.log('✔ ShortcutsController respeita defaultPrevented e evita duplo disparo');
+
 console.log('🎉 Todos os testes de unidade da DrawingToolbar passaram com 100% de sucesso!');

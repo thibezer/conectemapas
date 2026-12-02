@@ -288,8 +288,14 @@
   transition: background 0.12s ease, transform 0.08s ease;
 }
 
-.cm-layer-dropdown-item:hover {
+.cm-layer-dropdown-item:hover,
+.cm-layer-dropdown-item:focus-visible {
   background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.cm-layer-dropdown-item:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--ui-cor-primaria, #00E08A);
 }
 
 .cm-layer-dropdown-item:active {

@@ -146,6 +146,10 @@ export class AppModalsBuilder {
             // Pranchas na nuvem (sem nuvem configurada, ficam só neste navegador)
             clientId: StorageService.getClientId(),
             canWrite: (projectId) => AccessManager.canWrite(projectId),
+            onOpenChange: (isOpen) => {
+              const readOnly = typeof document !== 'undefined' && document.body.classList.contains('cm-readonly');
+              app.drawingToolbar?.setShortcutsEnabled?.(!isOpen && !readOnly);
+            },
             createCloudStore: (projectId) => (CLOUD_ENABLED
               ? new PrintCloudStore({
                 projectId,

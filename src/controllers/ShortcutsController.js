@@ -369,6 +369,7 @@ export class ShortcutsController {
     }, true);
 
     window.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return;
       if (this.isTypingTarget(e)) return;
       // Com o Layout de Impressão aberto, as teclas são dele (atalhos configuráveis, Ctrl+Z da prancha);
       // só o salvar do projeto continua valendo

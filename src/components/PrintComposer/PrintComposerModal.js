@@ -54,6 +54,7 @@ export class PrintComposerModal {
     this.presentationMode = false;
     this.container = null;
     this.isOpen = false;
+    this.onOpenChange = options.onOpenChange || null;
 
     // Modos de Interação: 'layout' (mover caixas na folha) | 'content_pan' (navegar dentro do mapa)
     this.interactionMode = 'layout';
@@ -343,6 +344,7 @@ export class PrintComposerModal {
     const modal = document.getElementById('cm-print-composer-modal');
     if (modal) modal.classList.remove('hidden');
     this.isOpen = true;
+    this.onOpenChange?.(true);
     this.canvasEngine.bindKeyboardShortcuts();
 
     // Inicializa ou carrega as pranchas do projeto
@@ -574,6 +576,7 @@ export class PrintComposerModal {
     const modal = document.getElementById('cm-print-composer-modal');
     if (modal) modal.classList.add('hidden');
     this.isOpen = false;
+    this.onOpenChange?.(false);
   }
 
   setInteractionMode(mode) {

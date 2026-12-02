@@ -455,7 +455,7 @@ export class AppComponentsBuilder {
     }
     // Motor e barra começam alinhados: o que o seletor mostra é o que o próximo desenho usa
     if (app.mapEngine) {
-      app.mapEngine.setActiveDrawingStyles(app.drawingToolbar.getColors());
+      app.mapEngine.setActiveDrawingStyles(app.drawingToolbar.getDrawingStyles());
     }
 
     // Configura callbacks do CanvasMapEngine para snapping, eyedropper e split
@@ -476,7 +476,8 @@ export class AppComponentsBuilder {
           app.drawingToolbar.setColors({ fillColor: color, strokeColor: stroke, fillOpacity, strokeWidth });
         }
         const colors = app.drawingToolbar?.getColors() || { fillColor: color, strokeColor: stroke };
-        app.mapEngine.setActiveDrawingStyles(colors);
+        const styles = app.drawingToolbar?.getDrawingStyles?.() || { ...colors, fillOpacity, strokeWidth };
+        app.mapEngine.setActiveDrawingStyles(styles);
 
         // Copia também opacidade e espessura, quando a feição amostrada as define
         const changed = ['fillColor', 'strokeColor'];
@@ -577,7 +578,7 @@ export class AppComponentsBuilder {
               const selected = AppComponentsBuilder.getSelectedFeatures(app);
               if (selected.length === 0) {
                 app.drawingToolbar.setColors({ fillColor: newColor });
-                app.mapEngine.setActiveDrawingStyles(app.drawingToolbar.getColors());
+                app.mapEngine.setActiveDrawingStyles(app.drawingToolbar.getDrawingStyles?.() || app.drawingToolbar.getColors());
               }
             }
           }

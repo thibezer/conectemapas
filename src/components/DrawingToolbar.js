@@ -17,6 +17,10 @@ import '@thibezer/ui-components-kit/cores';
 
 const DEFAULT_FILL = '#00E08A';
 const DEFAULT_STROKE = '#ffffff';
+const sanitizeHexColor = (color, fallback = DEFAULT_FILL) => {
+  const trimmed = String(color || '').trim();
+  return /^#[0-9a-f]{3,8}$/i.test(trimmed) ? trimmed : fallback;
+};
 // O app fala fill/stroke; o <ui-controle-cores> do kit fala preenchimento/traco
 const TO_KIT_TARGET = { fill: 'preenchimento', stroke: 'traco' };
 const FROM_KIT_TARGET = { preenchimento: 'fill', traco: 'stroke' };
@@ -40,6 +44,7 @@ export class DrawingToolbar {
     this.activeTool = options.initialTool || 'select';
     this.snappingEnabled = options.snappingEnabled !== undefined ? options.snappingEnabled : true;
     this.autoZoomEnabled = options.autoZoomEnabled !== undefined ? options.autoZoomEnabled : true;
+    this.shortcutsEnabled = options.shortcutsEnabled !== undefined ? !!options.shortcutsEnabled : true;
     this.columns = localStorage.getItem('cm_toolbar_cols') || '2';
     this.fillColor = options.initialFillColor || '#00E08A';
     this.strokeColor = options.initialStrokeColor || '#ffffff';
@@ -291,7 +296,7 @@ export class DrawingToolbar {
           orientacao="vertical" 
           colunas="${this.columns}"
           tamanho="md"
-          atalhos
+          ${this.shortcutsEnabled ? 'atalhos' : ''}
           valor="${this.activeTool}"
           aria-label="Ferramentas de Desenho e Medição">
         </ui-paleta-ferramentas>
@@ -306,7 +311,7 @@ export class DrawingToolbar {
             opacidade="${this.fillOpacity}"
             espessura-traco="${this.strokeWidth}"
             alvo="${this.activeColorTarget === 'stroke' ? 'traco' : 'preenchimento'}"
-            padrao-preenchimento="${this._esc(this.activeLayer?.color || DEFAULT_FILL)}"
+            padrao-preenchimento="${this._esc(this._sanitizeColor(this.activeLayer?.color, DEFAULT_FILL))}"
             padrao-traco="${DEFAULT_STROKE}"
             titulo-seletor="Cores & Estilo CAD">
           </ui-controle-cores>
@@ -314,7 +319,7 @@ export class DrawingToolbar {
 
         <!-- Seletor Rápido de Camada Ativa Integrado -->
         <div class="cm-active-layer-pill" id="cm-active-layer-pill" title="Camada ativa: &quot;${this._esc(this.activeLayer?.name || 'Padrão')}&quot; (clique para alternar)" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
-          <div class="cm-active-layer-dot" style="background: ${this.activeLayer?.color || '#00E08A'};"></div>
+          <div class="cm-active-layer-dot" style="background: ${this._sanitizeColor(this.activeLayer?.color)};"></div>
           <span class="cm-active-layer-name">${this._esc(this.activeLayer?.name || 'Padrão')}</span>
           <svg class="cm-active-layer-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
@@ -392,23 +397,41 @@ export class DrawingToolbar {
 
   /**
    * Atualiza a camada ativa de desenho na toolbar
-   * @param {Object} layer
+   * @param {Object|null} layer
    */
   setActiveLayer(layer) {
-    this.activeLayer = layer;
+    this.activeLayer = layer || null;
     if (!this.container) return;
 
+    const layerName = layer?.name || 'Padrão';
+    const layerColor = this._sanitizeColor(layer?.color, DEFAULT_FILL);
     const pill = this.container.querySelector('#cm-active-layer-pill');
-    if (pill && layer) {
-      pill.title = `Camada ativa: "${layer.name}" (novos desenhos serão salvos nela)`;
+    if (pill) {
+      pill.title = layer
+        ? `Camada ativa: "${layerName}" (novos desenhos serão salvos nela)`
+        : 'Camada ativa: "Padrão" (clique para alternar)';
       const dot = pill.querySelector('.cm-active-layer-dot');
-      if (dot) dot.style.background = layer.color || '#00E08A';
+      if (dot) dot.style.background = layerColor;
       const name = pill.querySelector('.cm-active-layer-name');
-      if (name) name.textContent = layer.name;
+      if (name) name.textContent = layerName;
     }
 
     // "Restaurar padrão" do controle de cores usa a cor da camada ativa
-    if (layer?.color) this.colorControl?.setAttribute('padrao-preenchimento', layer.color);
+    this.colorControl?.setAttribute('padrao-preenchimento', layerColor);
+  }
+
+  /**
+   * Habilita ou desabilita os atalhos de teclado da paleta (ex: ao abrir modal de impressão ou modo leitura)
+   * @param {boolean} enabled
+   */
+  setShortcutsEnabled(enabled) {
+    this.shortcutsEnabled = !!enabled;
+    if (!this.paleta) return;
+    if (this.shortcutsEnabled) {
+      this.paleta.setAttribute('atalhos', '');
+    } else {
+      this.paleta.removeAttribute('atalhos');
+    }
   }
 
   /**
@@ -432,6 +455,16 @@ export class DrawingToolbar {
     return String(text ?? '').replace(/[&<>"']/g, (c) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     ));
+  }
+
+  /**
+   * Sanitiza uma cor hexadecimal para uso seguro em atributos style
+   * @param {string} color
+   * @param {string} [fallback='#00E08A']
+   * @returns {string}
+   */
+  _sanitizeColor(color, fallback = DEFAULT_FILL) {
+    return sanitizeHexColor(color, fallback);
   }
 
   /**
@@ -486,6 +519,15 @@ export class DrawingToolbar {
     return {
       fillColor: this.fillColor,
       strokeColor: this.strokeColor
+    };
+  }
+
+  getDrawingStyles() {
+    return {
+      fillColor: this.fillColor,
+      strokeColor: this.strokeColor,
+      fillOpacity: this.fillOpacity,
+      strokeWidth: this.strokeWidth
     };
   }
 
@@ -678,7 +720,34 @@ export class DrawingToolbar {
       pill.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          this.toggleLayerMenu();
+          this.toggleLayerMenu(true);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (!this.isLayerMenuOpen) this.openLayerMenu(true);
+        }
+      });
+      const list = this.container.querySelector('#cm-layer-dropdown-list');
+      list?.addEventListener('keydown', (e) => {
+        const items = Array.from(list.querySelectorAll('.cm-layer-dropdown-item'));
+        if (items.length === 0) return;
+        const idx = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          items[(idx + 1) % items.length]?.focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          items[(idx - 1 + items.length) % items.length]?.focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          items[0]?.focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          items[items.length - 1]?.focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (idx >= 0) items[idx].click();
+        } else if (e.key === 'Tab') {
+          this.closeLayerMenu();
         }
       });
     }
@@ -717,15 +786,15 @@ export class DrawingToolbar {
     }
   }
 
-  toggleLayerMenu() {
+  toggleLayerMenu(focusItem = false) {
     if (this.isLayerMenuOpen) {
       this.closeLayerMenu();
     } else {
-      this.openLayerMenu();
+      this.openLayerMenu(focusItem);
     }
   }
 
-  openLayerMenu() {
+  openLayerMenu(focusItem = false) {
     const menu = this.container?.querySelector('#cm-layer-dropdown-menu');
     const list = this.container?.querySelector('#cm-layer-dropdown-list');
     const badge = this.container?.querySelector('#cm-layer-dropdown-badge');
@@ -741,13 +810,12 @@ export class DrawingToolbar {
     } else {
       list.innerHTML = layers.map(layer => {
         const isSelected = layer.id === this.activeLayer?.id;
-        const safeColor = /^#[0-9a-f]{3,8}$/i.test(String(layer.color || '').trim())
-          ? String(layer.color).trim()
-          : '#00E08A';
+        const safeColor = sanitizeHexColor(layer.color);
         return `
           <div class="cm-layer-dropdown-item ${isSelected ? 'cm-layer-dropdown-item--active' : ''}" 
                data-layer-id="${this._esc(layer.id)}" 
                title="${this._esc(layer.name)}" 
+               tabindex="-1"
                role="option" 
                aria-selected="${isSelected}">
             <span class="cm-layer-dropdown-dot" style="background: ${safeColor};"></span>
@@ -818,10 +886,13 @@ export class DrawingToolbar {
     menu.style.top = `${Math.round(topPos)}px`;
     this.isLayerMenuOpen = true;
 
-    // Se houver item ativo, garante que ele está visível no scroll interno
+    // Se houver item ativo, garante que ele está visível no scroll interno (e foca se aberto via teclado)
     const activeItem = list.querySelector('.cm-layer-dropdown-item--active');
     if (activeItem) {
       activeItem.scrollIntoView({ block: 'nearest' });
+    }
+    if (focusItem) {
+      (activeItem || list.querySelector('.cm-layer-dropdown-item'))?.focus();
     }
   }
 

@@ -127,7 +127,7 @@ export class AppGeometryCoordinator {
         fillOpacity: style.fillOpacity !== undefined ? Number(style.fillOpacity) : undefined,
         strokeWidth: style.strokeWidth !== undefined ? Number(style.strokeWidth) : undefined
       });
-      app.mapEngine?.setActiveDrawingStyles(toolbar.getColors());
+      app.mapEngine?.setActiveDrawingStyles(toolbar.getDrawingStyles?.() || toolbar.getColors());
       return;
     }
 
