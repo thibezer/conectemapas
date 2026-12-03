@@ -681,24 +681,11 @@ body > .cm-selection-hud {
   white-space: nowrap;
 }
 
-/* HUD Overlay */
-.cm-map-hud {
-  position: absolute;
-  bottom: calc(var(--cm-table-h) + 12px);
-  left: 104px; /* à direita da barra de ferramentas (82px + 10px de margem) */
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(14, 14, 18, 0.85);
-  backdrop-filter: blur(8px);
-  padding: 4px 10px;
-  border-radius: var(--cm-radius-sm);
-  border: 1px solid var(--cm-border);
-  font-family: var(--cm-fonte-mono);
-  font-size: 11px;
-  color: var(--cm-text-muted);
-  transition: bottom 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+/* HUD de coordenadas do <ui-canvas-cad> (kit): acima da tabela, à direita da barra de ferramentas */
+#map-viewport {
+  --ui-cad-hud-coordenadas-base: calc(var(--cm-table-h) + 12px);
+  --ui-cad-hud-coordenadas-esquerda: 104px; /* barra de ferramentas (82px) + margem */
+  --ui-cad-hud-coordenadas-direita: auto;
 }
 
 /* Toggle Buttons Floating */

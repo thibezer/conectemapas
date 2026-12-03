@@ -29,6 +29,7 @@ import { SelectionStyleController } from '../controllers/SelectionStyleControlle
 import { ModifyActionsController } from '../controllers/ModifyActionsController.js';
 import { RibbonViewController } from '../controllers/RibbonViewController.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
+import { BasemapCatalog } from '../services/BasemapCatalog.js';
 
 export class AppComponentsBuilder {
   /** Feições atualmente selecionadas (HUD, painel de camadas ou seleção única). */
@@ -203,10 +204,6 @@ export class AppComponentsBuilder {
         if (app.collabHub) {
           app.collabHub.sendCursorPosition([latlng.lat, latlng.lng]);
         }
-        const latSpan = document.getElementById('hud-latlng');
-        if (latSpan) {
-          latSpan.textContent = `Lat: ${latlng.lat.toFixed(5)} | Lng: ${latlng.lng.toFixed(5)}`;
-        }
       }
     });
 
@@ -218,12 +215,17 @@ export class AppComponentsBuilder {
       app.mapEngine.setActiveDrawingLayer(initialActive);
     }
 
-    app.mapEngine.map.on('zoomend', () => {
-      const zoomSpan = document.getElementById('hud-zoom');
-      if (zoomSpan && app.mapEngine.map) {
-        zoomSpan.textContent = `Zoom: ${app.mapEngine.map.getZoom()}`;
-      }
-    });
+    // Miniaturas do seletor de mapa base mostram o lugar visível (o kit só recarrega ao mudar de tile)
+    const syncBasemapThumbs = () => {
+      const seletor = document.getElementById('cm-seletor-mapa-base');
+      const map = app.mapEngine?.map;
+      if (!seletor || !map) return;
+      const c = map.getCenter();
+      const z = Math.min(15, Math.max(3, Math.round(map.getZoom()) - 2));
+      seletor.setAttribute('centro-miniatura', `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${z}`);
+    };
+    app.mapEngine.map.on('moveend', syncBasemapThumbs);
+    syncBasemapThumbs();
   }
 
   static initComponents(app) {
@@ -743,7 +745,9 @@ export class AppComponentsBuilder {
     // Conexão do Seletor Flutuante de Mapa Base
     const seletorMapaBase = document.getElementById('cm-seletor-mapa-base');
     if (seletorMapaBase) {
-      if (app.currentBasemap) seletorMapaBase.mapaBaseAtivo = app.currentBasemap;
+      // Catálogo único: o seletor mostra exatamente os mapas que o motor sabe desenhar
+      seletorMapaBase.definirMapasBase?.(BasemapCatalog.selectorItems());
+      if (app.currentBasemap) seletorMapaBase.mapaBaseAtivo = BasemapCatalog.normalize(app.currentBasemap);
       seletorMapaBase.addEventListener('ui-mapa-base-alterado', (e) => {
         const novoBasemap = e.detail?.mapaBaseId;
         if (novoBasemap && app.currentBasemap !== novoBasemap) {

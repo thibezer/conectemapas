@@ -13,6 +13,7 @@ import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
 import { LoadingOverlay } from './LoadingOverlay.js';
 import { mergeLocalVisibility } from '../services/Storage/LayerVisibility.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
+import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { allowAutoReload } from '../services/Storage/ReloadGuard.js';
 import { geoWorkerClient } from '../services/Workers/GeoWorkerClient.js';
 
@@ -336,7 +337,7 @@ export class AppBootstrapSync {
         if (app.mapEngine) app.mapEngine.setBaseLayer?.(app.currentBasemap);
         if (app.layerPanel) app.layerPanel.currentBasemap = app.currentBasemap;
         const seletor = typeof document !== 'undefined' ? document.getElementById('cm-seletor-mapa-base') : null;
-        if (seletor) seletor.mapaBaseAtivo = app.currentBasemap;
+        if (seletor) seletor.mapaBaseAtivo = BasemapCatalog.normalize(app.currentBasemap);
       }
 
       if (Array.isArray(cloudData.auditLog) && cloudData.auditLog.length > 0) {
