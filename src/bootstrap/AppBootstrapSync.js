@@ -15,6 +15,7 @@ import { mergeLocalVisibility } from '../services/Storage/LayerVisibility.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
 import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { allowAutoReload } from '../services/Storage/ReloadGuard.js';
+import { AccessManager } from '../services/Storage/AccessManager.js';
 import { geoWorkerClient } from '../services/Workers/GeoWorkerClient.js';
 
 const WORKER_NORMALIZE_THRESHOLD = 2000;
@@ -187,7 +188,7 @@ export class AppBootstrapSync {
       if (!hasLocalFeatures) {
         LoadingOverlay.update('Baixando o projeto da nuvem…', 'Projetos com muitas formas levam alguns segundos. O mapa não travou, aguarde.');
         const hydrated = await this.hydrateFromCloud(app);
-        if (!hydrated && saved) {
+        if (!hydrated && saved && AccessManager.getRole(app.projectId) !== 'none') {
           // Fallback se a nuvem estiver indisponível no momento: tenta deltas incrementais
           try {
             const deltaChanges = await StorageService.pullChangesFromCloud(app.projectId);
@@ -420,6 +421,12 @@ export class AppBootstrapSync {
     const tick = async () => {
       app._cloudSyncTimer = null;
       if (app._cloudSyncRunning || app._projectClosed) return;
+
+      // Projeto protegido sem acesso: o servidor recusaria (401) toda consulta. Ganhar acesso recarrega a página.
+      if (AccessManager.getRole(app.projectId) === 'none') {
+        schedule(MAX_BACKOFF_MS);
+        return;
+      }
 
       if ((typeof document !== 'undefined' && document.hidden) ||
           (typeof navigator !== 'undefined' && !navigator.onLine)) {
