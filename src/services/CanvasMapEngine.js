@@ -328,7 +328,60 @@ export class CanvasMapEngine {
     this.host.definirMargensHud?.({ topo: 44, esquerda: 72, direita });
   }
 
+  /**
+   * Margem direita em cache: medir o painel a cada seleção forçava o recálculo do layout da página inteira
+   * (~12–40 ms com projeto grande). A medida só é refeita quando o mapa, o painel ou a janela mudam.
+   */
   _rightOverlayPadding() {
+    if (this._rightPadCache == null) {
+      this._watchRightOverlay();
+      this._rightPadCache = this._measureRightOverlayPadding();
+    }
+    return this._rightPadCache;
+  }
+
+  /** Invalida o cache quando a geometria do painel ou do mapa pode ter mudado (liga uma única vez). */
+  _watchRightOverlay() {
+    if (this._rightPadWatching || typeof window === 'undefined') return;
+    this._rightPadWatching = true;
+    const invalidate = () => {
+      if (this._rightPadCache == null) return;
+      const previous = this._rightPadCache;
+      this._rightPadCache = null;
+      if (this._rightPadFrame || typeof requestAnimationFrame !== 'function') return;
+      // reaplica as margens no próximo quadro, fora do caminho da seleção (e só se mudaram)
+      this._rightPadFrame = requestAnimationFrame(() => {
+        this._rightPadFrame = 0;
+        if (this._rightOverlayPadding() !== previous) this._updatePopupMargins();
+      });
+    };
+    // recolher/expandir anima o painel: mede de novo ao fim da transição dele
+    const onTransitionEnd = (e) => {
+      if (e.target?.closest?.('#cm-sidebar-panel')) invalidate();
+    };
+    window.addEventListener('resize', invalidate);
+    document.addEventListener('transitionend', onTransitionEnd, true);
+    this._disposers.push(() => {
+      window.removeEventListener('resize', invalidate);
+      document.removeEventListener('transitionend', onTransitionEnd, true);
+      if (this._rightPadFrame) cancelAnimationFrame(this._rightPadFrame);
+    });
+    if (typeof ResizeObserver !== 'undefined' && this.map) {
+      const ro = new ResizeObserver(invalidate);
+      ro.observe(this.map.getContainer());
+      this._disposers.push(() => ro.disconnect());
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      // largura do painel (--cm-sidebar-w no :root) e .collapsed; o painel pode ser re-renderizado
+      const mo = new MutationObserver(invalidate);
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+      const mount = document.getElementById('layer-panel-mount');
+      if (mount) mo.observe(mount, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+      this._disposers.push(() => mo.disconnect());
+    }
+  }
+
+  _measureRightOverlayPadding() {
     const base = 24;
     const panel = typeof document !== 'undefined' ? document.getElementById('cm-sidebar-panel') : null;
     if (!panel || !this.map || panel.classList.contains('collapsed')) return base;

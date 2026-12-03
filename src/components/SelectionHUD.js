@@ -154,6 +154,22 @@ export class SelectionHUD {
     if (mount) this._mutationObs.observe(mount, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   }
 
+  /**
+   * Agenda o `fit` para o próximo quadro (vários pedidos viram um). Medir logo depois de reescrever o HUD
+   * forçava o navegador a recalcular o layout da página inteira no meio da seleção (~20–35 ms com projeto grande).
+   */
+  scheduleFit() {
+    if (typeof requestAnimationFrame !== 'function') {
+      this.fit();
+      return;
+    }
+    if (this._fitFrame) return;
+    this._fitFrame = requestAnimationFrame(() => {
+      this._fitFrame = 0;
+      this.fit();
+    });
+  }
+
   /** Só ícones quando os rótulos não cabem na faixa livre entre a barra de ferramentas e o painel. */
   fit() {
     const el = this.element;
@@ -172,7 +188,7 @@ export class SelectionHUD {
   show() {
     if (this.element && this.selectedFeatures.length > 0) {
       this.element.style.display = 'flex';
-      this.fit();
+      this.scheduleFit();
     }
   }
 
@@ -218,7 +234,7 @@ export class SelectionHUD {
       target?.focus?.();
       if (target) this.initRoving(target);
     }
-    this.fit();
+    this.scheduleFit();
   }
 
   /* ---------------------------- Renderização ---------------------------- */
