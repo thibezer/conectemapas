@@ -330,7 +330,7 @@ export class CollaborationHub {
   }
 
   static roleLabel(role) {
-    return { owner: 'Dono', editor: 'Editor', viewer: 'Leitor' }[role] || null;
+    return { owner: 'Dono', editor: 'Editor', viewer: 'Leitor', none: 'Sem acesso' }[role] || null;
   }
 
   getActiveCollaboratorsList() {
