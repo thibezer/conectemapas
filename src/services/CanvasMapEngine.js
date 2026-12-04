@@ -431,7 +431,9 @@ export class CanvasMapEngine {
   /** Assinatura dos vértices de apoio: se mudarem fora do componente (mover, girar...), a curva guardada deixa de valer. */
   _curveSig(coords) {
     const a = coords?.[0], b = coords?.[coords.length - 1];
-    return Array.isArray(coords) && a && b ? `${coords.length}|${a[0]},${a[1]}|${b[0]},${b[1]}` : '';
+    // 5 casas (~1 m): o salvamento quantiza as coordenadas (GeoCompressor), então a assinatura tem de sobreviver a isso
+    const r = (v) => Number(v).toFixed(5);
+    return Array.isArray(coords) && a && b ? `${coords.length}|${r(a[0])},${r(a[1])}|${r(b[0])},${r(b[1])}` : '';
   }
 
   /** Nós Bézier da Caneta guardados na feição (só valem enquanto os vértices de apoio são os mesmos). */
