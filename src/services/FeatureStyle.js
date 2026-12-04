@@ -12,6 +12,25 @@ export const PX_TO_MM = 0.1;
 
 const NONE = new Set(['none', 'transparent']);
 
+export const DASH_SCALE_MIN = 0.1;
+export const DASH_SCALE_MAX = 20;
+
+/** Escala do tracejado (`style.strokeDashScale`): inválida ou <= 0 = 1; limitada a [0,1; 20]. */
+export function dashScaleOf(s) {
+  const n = Number(s?.strokeDashScale);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.min(DASH_SCALE_MAX, Math.max(DASH_SCALE_MIN, n));
+}
+
+/** Aplica a escala ao padrão ('6, 4' -> '12, 8' com 2x). Sem padrão, devolve `undefined`. */
+export function scaleDash(dash, scale = 1) {
+  if (!dash) return undefined;
+  if (scale === 1) return String(dash);
+  const parts = String(dash).split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+  if (!parts.length) return undefined;
+  return parts.map((n) => Math.round(n * scale * 100) / 100).join(', ');
+}
+
 export const FeatureStyle = {
   /** 'polygon' | 'line' | 'point' | 'text' | 'circle' */
   kind(feat) {
@@ -49,7 +68,7 @@ export const FeatureStyle = {
       stroke: {
         color: strokeColor,
         width: strokeNone ? 0 : (s.strokeWidth !== undefined ? Number(s.strokeWidth) : 2.5),
-        dash: s.strokeDashArray || undefined
+        dash: scaleDash(s.strokeDashArray, dashScaleOf(s))
       },
       fill: {
         color: fillNone ? 'none' : (s.fillColor || color),

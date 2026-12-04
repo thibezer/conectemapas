@@ -13,6 +13,7 @@ import { GeometryVersionManager } from '../../services/GeometryVersionManager.js
 import { FeatureGeometryUtils } from '../../services/MapEngine/FeatureGeometryUtils.js';
 import { BatchActions } from '../../services/BatchActions.js';
 import { UIToast } from '@thibezer/ui-components-kit';
+import { dashScaleOf, DASH_SCALE_MIN, DASH_SCALE_MAX } from '../../services/FeatureStyle.js';
 
 const COORD_DECIMALS = 8;
 
@@ -144,6 +145,7 @@ export class FeaturePropertiesAdapter {
       effectiveStrokeColor,
       strokeWidth: numOr(feat.style?.strokeWidth, 2.5),
       strokeDashArray: feat.style?.strokeDashArray || '',
+      strokeDashScale: dashScaleOf(feat.style),
       markerIcon: feat.style?.markerIcon || 'pin',
       markerSize: numOr(feat.style?.markerSize, 24),
       markerRotation: numOr(feat.style?.markerRotation, 0),
@@ -280,7 +282,11 @@ export class FeaturePropertiesAdapter {
     const strokeRows = (noun) => [
       { id: 'strokeColor', rotulo: `Cor da ${noun}`, tipo: 'cor', valor: style.effectiveStrokeColor, somenteLeitura: isLocked },
       { id: 'strokeWidth', rotulo: 'Espessura', tipo: 'numero', valor: style.strokeWidth, unidade: 'px', casasDecimais: 1, somenteLeitura: isLocked },
-      { id: 'strokeDashArray', rotulo: 'Traço', tipo: 'linha', valor: dashValue, somenteLeitura: isLocked, opcoes: DASH_OPTIONS.map(({ id, rotulo }) => ({ id, rotulo })) }
+      { id: 'strokeDashArray', rotulo: 'Traço', tipo: 'linha', valor: dashValue, somenteLeitura: isLocked, opcoes: DASH_OPTIONS.map(({ id, rotulo }) => ({ id, rotulo })) },
+      // Só faz sentido com traço: multiplica o comprimento dos traços e dos vãos (como o LTSCALE do CAD)
+      ...(style.strokeDashArray ? [
+        { id: 'strokeDashScale', rotulo: 'Escala do traço', tipo: 'numero', valor: style.strokeDashScale, unidade: '×', casasDecimais: 2, somenteLeitura: isLocked, dica: 'Aumenta ou diminui o tamanho dos traços e vãos (1 = padrão)' }
+      ] : [])
     ];
 
     if (isPoly || isCircle) {
@@ -831,6 +837,12 @@ export class FeaturePropertiesAdapter {
         // id da lista; um padrão fora dela (ex.: '6, 4' da medição) é mantido como está
         const option = DASH_OPTIONS.find(o => o.id === novoValor);
         draft.style.strokeDashArray = option ? option.dash : (novoValor === 'continuous' ? '' : String(novoValor ?? ''));
+        return;
+      }
+      case 'strokeDashScale': {
+        const n = parseNumber(novoValor);
+        if (n === null) return false;
+        draft.style.strokeDashScale = clamp(n, DASH_SCALE_MIN, DASH_SCALE_MAX);
         return;
       }
       case 'markerIcon':

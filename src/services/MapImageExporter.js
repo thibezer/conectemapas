@@ -7,6 +7,7 @@
 import { UIToast } from '@thibezer/ui-components-kit';
 import { notifyProgress } from '../utils/toastHelpers.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
+import { dashScaleOf, scaleDash } from './FeatureStyle.js';
 
 export class MapImageExporter {
   /**
@@ -276,8 +277,9 @@ export class MapImageExporter {
     const strokeWidth = (feat.style?.strokeWidth !== undefined ? Number(feat.style.strokeWidth) : 2.5) * scale;
     const isFillNone = feat.style?.fillColor === 'none' || feat.style?.fillColor === 'transparent';
     const isStrokeNone = strokeColor === 'none' || strokeColor === 'transparent';
-    const dash = feat.style?.strokeDashArray
-      ? String(feat.style.strokeDashArray).split(',').map((n) => Number(n) * scale).filter((n) => Number.isFinite(n))
+    const scaledDash = scaleDash(feat.style?.strokeDashArray, dashScaleOf(feat.style));
+    const dash = scaledDash
+      ? scaledDash.split(',').map((n) => Number(n) * scale).filter((n) => Number.isFinite(n))
       : null;
 
     const coords = this.normalizeFeatureCoordinates(feat);
