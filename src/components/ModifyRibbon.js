@@ -35,6 +35,7 @@ export const ICONES = {
   vertices: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   duplicar: svg('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/>'),
   buffer: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>'),
+  offset: svg('<path d="M4 19 10 5l10 0"/><path d="M4 22 12 9l10 0" stroke-dasharray="3 3"/>'),
   excluir: svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
   camada: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   bloquear: svg(`${LOCK_BODY}<path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
@@ -117,6 +118,7 @@ export function buildModifyTab() {
           { id: 'mod-vertices', rotulo: 'Vértices', icone: ICONES.vertices, tamanho: 'grande' },
           { id: 'mod-duplicate', rotulo: 'Duplicar', icone: ICONES.duplicar, tamanho: 'grande' },
           { id: 'mod-buffer', rotulo: 'Buffer', icone: ICONES.buffer, tamanho: 'grande' },
+          { id: 'mod-offset', rotulo: 'Offset', icone: ICONES.offset, tamanho: 'grande', rotuloAcessivel: 'Offset paralelo' },
           { id: 'mod-delete', rotulo: 'Excluir', icone: ICONES.excluir, tamanho: 'grande', atalho: 'Del' }
         ]
       },
@@ -203,6 +205,7 @@ export function computeModifyState({ features = [], layers = [], history = {}, a
     'mod-vertices': { disabled: !canVertices },
     'mod-duplicate': { disabled: !canDuplicate },
     'mod-buffer': { disabled: u === 0 },
+    'mod-offset': { disabled: !unlocked.some(f => SIMPLIFIABLE.has(f.type)) },
     'mod-delete': { disabled: u === 0 },
 
     'mod-layer': {

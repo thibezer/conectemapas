@@ -138,6 +138,9 @@ export class ModifyActionsController {
       case 'mod-buffer':
         if (sel.length > 0) this.buffer(app, sel);
         break;
+      case 'mod-offset':
+        if (sel.length > 0) this.offset(app, sel);
+        break;
       case 'mod-lock':
         app.batchActions?.setLocked(ids, !sel.every(f => f.locked === true));
         break;
@@ -296,6 +299,70 @@ export class ModifyActionsController {
       duracao: 3500
     });
 
+    return ingested;
+  }
+
+  /** Abre o modal de Offset para as linhas e polígonos editáveis da seleção. */
+  static offset(app, targets) {
+    const list = Array.isArray(targets) ? targets : (targets ? [targets] : []);
+    const valid = list.filter(f => f && f.locked !== true && (f.type === 'LineString' || f.type === 'Polygon'));
+    if (valid.length === 0) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Offset',
+        mensagem: 'Selecione uma linha ou polígono editável para gerar o offset paralelo.',
+        duracao: 3000
+      });
+      return;
+    }
+    app.offsetModal?.open(valid);
+  }
+
+  /**
+   * Cria as feições paralelas (offset) em lote.
+   * @param {Object} app
+   * @param {Object[]} targets
+   * @param {number} distance Metros (> 0)
+   * @param {'esquerda'|'direita'} side
+   * @param {string} [targetLayerId] '__same__' (camada de cada origem) ou id de camada
+   * @returns {Object[]} Feições criadas
+   */
+  static applyOffset(app, targets, distance, side, targetLayerId = '__same__') {
+    const valid = (Array.isArray(targets) ? targets : []).filter(f => f && f.locked !== true);
+    const created = [];
+    for (const feat of valid) {
+      const layerId = targetLayerId && targetLayerId !== '__same__' ? targetLayerId : undefined;
+      const off = SpatialAlgorithms.generateOffset(feat, distance, side, { targetLayerId: layerId });
+      if (off) created.push(off);
+    }
+
+    if (created.length === 0) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Falha no Offset',
+        mensagem: 'Não foi possível gerar o offset. Se for polígono, a distância para dentro pode ser maior que a feição.',
+        duracao: 4500
+      });
+      return [];
+    }
+
+    const ingested = FeatureSyncController.createFeaturesBatch(app, created, {
+      sourceDescription: `Offset (${distance}m)`,
+      broadcastCollab: true
+    });
+    const ids = ingested.map(f => f.id);
+    if (ids.length === 1) app.mapEngine?.selectFeature?.(ids[0]);
+    else if (ids.length > 1) app.mapEngine?.selectFeatures?.(ids);
+
+    const skipped = valid.length - created.length;
+    UIToast.notificar({
+      tipo: skipped > 0 ? 'alerta' : 'sucesso',
+      titulo: 'Offset Criado',
+      mensagem: skipped > 0
+        ? `${ingested.length} offset(s) criado(s); ${skipped} feição(ões) não admitiram offset.`
+        : `${ingested.length} offset(s) de ${distance} m criado(s).`,
+      duracao: 3500
+    });
     return ingested;
   }
 
