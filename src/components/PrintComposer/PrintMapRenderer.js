@@ -244,6 +244,25 @@ export const PrintMapRenderer = {
     return null;
   },
 
+  /** Remove vértices sub-pixel (< 0.35 px) em geometrias densas na prancha sem perda visual. */
+  _decimateProjected(pts) {
+    if (pts.length <= 8) return pts;
+    const minSq = 0.1225; // 0.35 px^2
+    const out = [pts[0]];
+    let last = pts[0];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i];
+      const dx = p.x - last.x;
+      const dy = p.y - last.y;
+      if (dx * dx + dy * dy >= minSq) {
+        out.push(p);
+        last = p;
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  },
+
   /** Desenha uma feição e devolve onde o rótulo vai ({ x, y, angle }) */
   drawFeature(ctx, f, g, project, pxPerMm) {
     const mm = (v) => v * pxPerMm;
@@ -290,7 +309,7 @@ export const PrintMapRenderer = {
     };
 
     if (g.kind === 'polygon') {
-      const polys = this.polygonsOf(f.coordinates).map(rings => rings.map(r => r.map(ll => project(ll))));
+      const polys = this.polygonsOf(f.coordinates).map(rings => rings.map(r => this._decimateProjected(r.map(ll => project(ll)))));
       if (!polys.length) return null;
       const traceOutline = () => {
         ctx.beginPath();
@@ -312,7 +331,7 @@ export const PrintMapRenderer = {
     }
 
     if (g.kind === 'line') {
-      const parts = this.linesOf(f.coordinates).map(p => p.map(ll => project(ll)));
+      const parts = this.linesOf(f.coordinates).map(p => this._decimateProjected(p.map(ll => project(ll))));
       if (!parts.length || !strokeOn) return parts.length ? this.lineAnchor(parts) : null;
       strokeAll(() => { ctx.beginPath(); parts.forEach(tracePath); }, parts, false);
       return this.lineAnchor(parts);

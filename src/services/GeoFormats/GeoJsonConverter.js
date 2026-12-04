@@ -8,106 +8,118 @@ import { FeatureGeometryUtils } from '../MapEngine/FeatureGeometryUtils.js';
 import '../Shapefile/Projections.js';
 
 export class GeoJsonConverter {
+  static _buildGeoJsonFeature(f) {
+    let geometry = null;
+    const coords = f.coordinates;
+    const isValidPoint = (c) => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]);
+
+    if (f.type === 'Point' || f.type === 'Circle' || f.type === 'Text') {
+      // Leaflet usa [lat, lng], GeoJSON usa [lng, lat]
+      if (isValidPoint(coords)) {
+        geometry = {
+          type: 'Point',
+          coordinates: [coords[1], coords[0]]
+        };
+      }
+    } else if (f.type === 'LineString') {
+      if (Array.isArray(coords) && coords.length > 0) {
+        const isMulti = Array.isArray(coords[0]) && Array.isArray(coords[0][0]);
+        if (isMulti) {
+          const multi = coords
+            .map(line => (Array.isArray(line) ? line.filter(isValidPoint).map(c => [c[1], c[0]]) : []))
+            .filter(line => line.length >= 2);
+          if (multi.length > 0) {
+            geometry = {
+              type: 'MultiLineString',
+              coordinates: multi
+            };
+          }
+        } else {
+          const pts = coords.filter(isValidPoint).map(c => [c[1], c[0]]);
+          if (pts.length >= 2) {
+            geometry = {
+              type: 'LineString',
+              coordinates: pts
+            };
+          }
+        }
+      }
+    } else if (f.type === 'Polygon') {
+      // Anéis fechados em [lng, lat]. Profundidade 3 = externo + furos (um Polygon);
+      // profundidade 4 = vários polígonos (MultiPolygon).
+      if (Array.isArray(coords) && coords.length > 0) {
+        const closeRing = (ring) => {
+          if (!Array.isArray(ring)) return null;
+          const valid = ring.filter(isValidPoint);
+          if (valid.length < 3) return null;
+          const r = valid.map(c => [c[1], c[0]]);
+          if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) {
+            r.push([r[0][0], r[0][1]]);
+          }
+          return r;
+        };
+        const rawPolys = FeatureGeometryUtils.toPolygonList(coords);
+        const polygons = (rawPolys || [])
+          .map(poly => poly.map(closeRing).filter(Boolean))
+          .filter(poly => poly.length > 0);
+
+        if (polygons.length === 1) {
+          geometry = { type: 'Polygon', coordinates: polygons[0] };
+        } else if (polygons.length > 1) {
+          geometry = { type: 'MultiPolygon', coordinates: polygons };
+        }
+      }
+    }
+
+    const extraText = f.type === 'Text' ? { text: f.text || f.properties?.text || f.name || '' } : {};
+
+    return {
+      type: 'Feature',
+      id: f.id,
+      properties: {
+        name: f.name,
+        layerId: f.layerId,
+        category: f.category || '',
+        color: f.color || '#00E08A',
+        description: f.description || '',
+        radius: f.radius || null,
+        createdBy: f.createdBy || '',
+        createdAt: f.createdAt || '',
+        ...extraText,
+        ...(f.properties || {})
+      },
+      geometry
+    };
+  }
+
   /**
    * Converte a lista de feições para GeoJSON FeatureCollection padrão RFC 7946
    * @param {Array} features
    * @param {string} projectName
-   * @returns {string} JSON formatado
+   * @returns {string} JSON formatado (compacto acima de 2.000 feições para reduzir heap)
    */
   static toGeoJSON(features, projectName = 'ConecteMapas') {
-    const geojson = {
+    const list = (features || []).filter(Boolean);
+    const header = {
       type: 'FeatureCollection',
       name: projectName,
       crs: {
         type: 'name',
         properties: { name: 'urn:ogc:def:crs:OGC:1.3:CRS84' }
-      },
-      features: (features || []).filter(Boolean).map(f => {
-        let geometry = null;
-        const coords = f.coordinates;
-        const isValidPoint = (c) => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]);
-
-        if (f.type === 'Point' || f.type === 'Circle' || f.type === 'Text') {
-          // Leaflet usa [lat, lng], GeoJSON usa [lng, lat]
-          if (isValidPoint(coords)) {
-            geometry = {
-              type: 'Point',
-              coordinates: [coords[1], coords[0]]
-            };
-          }
-        } else if (f.type === 'LineString') {
-          if (Array.isArray(coords) && coords.length > 0) {
-            const isMulti = Array.isArray(coords[0]) && Array.isArray(coords[0][0]);
-            if (isMulti) {
-              const multi = coords
-                .map(line => (Array.isArray(line) ? line.filter(isValidPoint).map(c => [c[1], c[0]]) : []))
-                .filter(line => line.length >= 2);
-              if (multi.length > 0) {
-                geometry = {
-                  type: 'MultiLineString',
-                  coordinates: multi
-                };
-              }
-            } else {
-              const pts = coords.filter(isValidPoint).map(c => [c[1], c[0]]);
-              if (pts.length >= 2) {
-                geometry = {
-                  type: 'LineString',
-                  coordinates: pts
-                };
-              }
-            }
-          }
-        } else if (f.type === 'Polygon') {
-          // Anéis fechados em [lng, lat]. Profundidade 3 = externo + furos (um Polygon);
-          // profundidade 4 = vários polígonos (MultiPolygon).
-          if (Array.isArray(coords) && coords.length > 0) {
-            const closeRing = (ring) => {
-              if (!Array.isArray(ring)) return null;
-              const valid = ring.filter(isValidPoint);
-              if (valid.length < 3) return null;
-              const r = valid.map(c => [c[1], c[0]]);
-              if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) {
-                r.push([r[0][0], r[0][1]]);
-              }
-              return r;
-            };
-            const rawPolys = FeatureGeometryUtils.toPolygonList(coords);
-            const polygons = (rawPolys || [])
-              .map(poly => poly.map(closeRing).filter(Boolean))
-              .filter(poly => poly.length > 0);
-
-            if (polygons.length === 1) {
-              geometry = { type: 'Polygon', coordinates: polygons[0] };
-            } else if (polygons.length > 1) {
-              geometry = { type: 'MultiPolygon', coordinates: polygons };
-            }
-          }
-        }
-
-        const extraText = f.type === 'Text' ? { text: f.text || f.properties?.text || f.name || '' } : {};
-
-        return {
-          type: 'Feature',
-          id: f.id,
-          properties: {
-            name: f.name,
-            layerId: f.layerId,
-            category: f.category || '',
-            color: f.color || '#00E08A',
-            description: f.description || '',
-            radius: f.radius || null,
-            createdBy: f.createdBy || '',
-            createdAt: f.createdAt || '',
-            ...extraText,
-            ...(f.properties || {})
-          },
-          geometry
-        };
-      })
+      }
     };
 
-    return JSON.stringify(geojson, null, 2);
+    if (list.length <= 2000) {
+      return JSON.stringify({ ...header, features: list.map(f => this._buildGeoJsonFeature(f)) }, null, 2);
+    }
+
+    // Serialização incremental sem indentação evita alocar 50k+ objetos simultâneos e reduz ~60% do tamanho
+    const prefix = JSON.stringify(header).slice(0, -1) + ',"features":[';
+    const chunks = new Array(list.length);
+    for (let i = 0; i < list.length; i++) {
+      chunks[i] = JSON.stringify(this._buildGeoJsonFeature(list[i]));
+    }
+    return prefix + chunks.join(',') + ']}';
   }
 
   /**
