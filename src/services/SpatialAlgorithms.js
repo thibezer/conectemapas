@@ -8,6 +8,7 @@
    - Duplicação Geodésica com Offset
    ========================================================================== */
 
+import RBush from 'rbush';
 import { Geodesy } from './Geodesy.js';
 
 export class SpatialAlgorithms {
@@ -1394,6 +1395,27 @@ export class SpatialAlgorithms {
     return (coords || []).map(p => Array.isArray(p) ? [p[0], p[1]] : [p.lat, p.lng]);
   }
 
+  static _ringBBox(ring) {
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i];
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLng) minLng = p[1];
+      if (p[1] > maxLng) maxLng = p[1];
+    }
+    return { minX: minLng, minY: minLat, maxX: maxLng, maxY: maxLat };
+  }
+
+  static _bboxMinDistMeters(a, b) {
+    const dLat = Math.max(0, a.minY - b.maxY, b.minY - a.maxY);
+    const dLng = Math.max(0, a.minX - b.maxX, b.minX - a.maxX);
+    if (dLat === 0 && dLng === 0) return 0;
+    const maxAbsLat = Math.min(89.9, Math.max(Math.abs(a.minY), Math.abs(a.maxY), Math.abs(b.minY), Math.abs(b.maxY)));
+    const perDeg = Geodesy.metersPerDegree(maxAbsLat);
+    return Math.hypot(dLat * perDeg.lat, dLng * perDeg.lng) * 0.98;
+  }
+
   static _joinManyLines(list, bridge, tol) {
     let chains = list
       .map((f, i) => ({ pts: this._toLatLngList(f.coordinates), src: [i] }))
@@ -1403,7 +1425,6 @@ export class SpatialAlgorithms {
     const closedRings = [];
     let bridges = 0;
     let bridgeLength = 0;
-    const maxGap = bridge ? Infinity : tol;
     const isRing = (pts) => pts.length >= 4 && this.pointDistance(pts[0], pts[pts.length - 1]) <= tol;
     // Cadeia que já nasce fechada (ex.: anel desenhado) e com mais de uma fonte vira anel
     const settle = (c) => {
@@ -1415,35 +1436,103 @@ export class SpatialAlgorithms {
     };
     chains = chains.filter(settle);
 
-    while (chains.length > 1) {
+    // 1) Fase estrita (<= tol) indexada com RBush nas extremidades: O(N log N)
+    const tree = new RBush();
+    const active = new Set(chains);
+    const makeEndpoints = (c) => {
+      const pStart = c.pts[0];
+      const pEnd = c.pts[c.pts.length - 1];
+      c._epStart = { minX: pStart[1], minY: pStart[0], maxX: pStart[1], maxY: pStart[0], chain: c, isEnd: false };
+      c._epEnd = { minX: pEnd[1], minY: pEnd[0], maxX: pEnd[1], maxY: pEnd[0], chain: c, isEnd: true };
+      return [c._epStart, c._epEnd];
+    };
+    const allEps = [];
+    for (const c of chains) allEps.push(...makeEndpoints(c));
+    tree.load(allEps);
+
+    const queue = [...chains];
+    let qHead = 0;
+    while (qHead < queue.length && active.size > 1) {
+      const c = queue[qHead++];
+      if (!active.has(c)) continue;
+
       let best = null;
-      for (let i = 0; i < chains.length; i++) {
-        for (let j = i + 1; j < chains.length; j++) {
-          for (const endA of [true, false]) {
-            for (const endB of [true, false]) {
-              const pa = endA ? chains[i].pts[chains[i].pts.length - 1] : chains[i].pts[0];
-              const pb = endB ? chains[j].pts[chains[j].pts.length - 1] : chains[j].pts[0];
-              const d = this.pointDistance(pa, pb);
-              if (!best || d < best.d) best = { i, j, endA, endB, d };
-            }
+      for (const endA of [false, true]) {
+        const pa = endA ? c.pts[c.pts.length - 1] : c.pts[0];
+        const padLat = this.metersToDegreesLat(tol, pa[0]) * 1.5 + 1e-7;
+        const padLng = this.metersToDegreesLng(tol, pa[0]) * 1.5 + 1e-7;
+        const hits = tree.search({
+          minX: pa[1] - padLng,
+          minY: pa[0] - padLat,
+          maxX: pa[1] + padLng,
+          maxY: pa[0] + padLat
+        });
+        for (let k = 0; k < hits.length; k++) {
+          const hit = hits[k];
+          if (hit.chain === c || !active.has(hit.chain)) continue;
+          const pb = hit.isEnd ? hit.chain.pts[hit.chain.pts.length - 1] : hit.chain.pts[0];
+          const d = this.pointDistance(pa, pb);
+          if (d <= tol && (!best || d < best.d)) {
+            best = { other: hit.chain, endA, endB: hit.isEnd, d };
           }
         }
       }
-      if (!best || best.d > maxGap) break;
 
-      const a = best.endA ? chains[best.i].pts : [...chains[best.i].pts].reverse();
-      const b = best.endB ? [...chains[best.j].pts].reverse() : chains[best.j].pts;
-      if (best.d > tol) {
-        bridges++;
-        bridgeLength += best.d;
-      }
-      // Solda nó se dentro da tolerância de contato
+      if (!best) continue;
+
+      active.delete(c);
+      active.delete(best.other);
+      tree.remove(c._epStart);
+      tree.remove(c._epEnd);
+      tree.remove(best.other._epStart);
+      tree.remove(best.other._epEnd);
+
+      const a = best.endA ? c.pts : [...c.pts].reverse();
+      const b = best.endB ? [...best.other.pts].reverse() : best.other.pts;
       const merged = {
-        pts: best.d <= tol ? [...a, ...b.slice(1)] : [...a, ...b],
-        src: [...chains[best.i].src, ...chains[best.j].src]
+        pts: [...a, ...b.slice(1)],
+        src: [...c.src, ...best.other.src]
       };
-      chains = chains.filter((_, idx) => idx !== best.i && idx !== best.j);
-      if (settle(merged)) chains.push(merged);
+      if (settle(merged)) {
+        active.add(merged);
+        tree.load(makeEndpoints(merged));
+        queue.push(merged);
+      }
+    }
+
+    chains = Array.from(active);
+
+    // 2) Modo ponte: liga cadeias desconectadas pela menor distância entre pontas
+    if (bridge && chains.length > 1) {
+      while (chains.length > 1) {
+        let best = null;
+        for (let i = 0; i < chains.length; i++) {
+          for (let j = i + 1; j < chains.length; j++) {
+            for (const endA of [true, false]) {
+              for (const endB of [true, false]) {
+                const pa = endA ? chains[i].pts[chains[i].pts.length - 1] : chains[i].pts[0];
+                const pb = endB ? chains[j].pts[chains[j].pts.length - 1] : chains[j].pts[0];
+                const d = this.pointDistance(pa, pb);
+                if (!best || d < best.d) best = { i, j, endA, endB, d };
+              }
+            }
+          }
+        }
+        if (!best) break;
+
+        const a = best.endA ? chains[best.i].pts : [...chains[best.i].pts].reverse();
+        const b = best.endB ? [...chains[best.j].pts].reverse() : chains[best.j].pts;
+        if (best.d > tol) {
+          bridges++;
+          bridgeLength += best.d;
+        }
+        const merged = {
+          pts: best.d <= tol ? [...a, ...b.slice(1)] : [...a, ...b],
+          src: [...chains[best.i].src, ...chains[best.j].src]
+        };
+        chains = chains.filter((_, idx) => idx !== best.i && idx !== best.j);
+        if (settle(merged)) chains.push(merged);
+      }
     }
 
     const results = [];
@@ -1465,30 +1554,58 @@ export class SpatialAlgorithms {
 
   static _joinManyPolygons(list, bridge, tol) {
     let groups = list
-      .map((f, i) => ({ ring: this._toLatLngList(f.coordinates), src: [i] }))
-      .filter(g => g.ring.length >= 3);
+      .map((f, i) => {
+        const ring = this._toLatLngList(f.coordinates);
+        if (ring.length < 3) return null;
+        const bbox = this._ringBBox(ring);
+        return { ...bbox, ring, src: [i] };
+      })
+      .filter(Boolean);
     if (groups.length < 2) return { success: false, reason: 'Polígonos insuficientes ou inválidos para junção.' };
 
-    // 1) Une os que compartilham aresta ou sobrepõem, até não haver mais pares
-    let progressed = true;
-    while (progressed && groups.length > 1) {
-      progressed = false;
-      outer:
-      for (let i = 0; i < groups.length; i++) {
-        for (let j = i + 1; j < groups.length; j++) {
-          const res = this.joinPolygons(groups[i].ring, groups[j].ring, tol);
-          if (res.success && res.type === 'Polygon') {
-            const merged = { ring: res.coordinates, src: [...groups[i].src, ...groups[j].src] };
-            groups = groups.filter((_, idx) => idx !== i && idx !== j);
-            groups.push(merged);
-            progressed = true;
-            break outer;
-          }
+    // 1) Une os que compartilham aresta ou sobrepõem, usando RBush para evitar O(N^2)
+    const tree = new RBush();
+    tree.load(groups);
+    const active = new Set(groups);
+    const queue = [...groups];
+    let qHead = 0;
+
+    while (qHead < queue.length && active.size > 1) {
+      const g = queue[qHead++];
+      if (!active.has(g)) continue;
+
+      const midLat = (g.minY + g.maxY) * 0.5;
+      const padLat = this.metersToDegreesLat(tol, midLat) * 1.5 + 1e-7;
+      const padLng = this.metersToDegreesLng(tol, midLat) * 1.5 + 1e-7;
+      const hits = tree.search({
+        minX: g.minX - padLng,
+        minY: g.minY - padLat,
+        maxX: g.maxX + padLng,
+        maxY: g.maxY + padLat
+      });
+
+      for (let k = 0; k < hits.length; k++) {
+        const cand = hits[k];
+        if (cand === g || !active.has(cand)) continue;
+        const res = this.joinPolygons(g.ring, cand.ring, tol);
+        if (res.success && res.type === 'Polygon') {
+          active.delete(g);
+          active.delete(cand);
+          tree.remove(g);
+          tree.remove(cand);
+          const bbox = this._ringBBox(res.coordinates);
+          const merged = { ...bbox, ring: res.coordinates, src: [...g.src, ...cand.src] };
+          active.add(merged);
+          tree.insert(merged);
+          queue.push(merged);
+          break;
         }
       }
     }
 
-    // 2) Com ponte: liga os grupos restantes pelo par de vértices mais próximo (largura zero)
+    groups = Array.from(active);
+
+    // 2) Com ponte: liga os grupos restantes pelo par de vértices mais próximo (com poda por BBox)
     let bridges = 0;
     let bridgeLength = 0;
     if (bridge) {
@@ -1496,6 +1613,7 @@ export class SpatialAlgorithms {
         let best = null;
         for (let i = 0; i < groups.length; i++) {
           for (let j = i + 1; j < groups.length; j++) {
+            if (best && this._bboxMinDistMeters(groups[i], groups[j]) >= best.d) continue;
             for (let a = 0; a < groups[i].ring.length; a++) {
               for (let b = 0; b < groups[j].ring.length; b++) {
                 const d = this.pointDistance(groups[i].ring[a], groups[j].ring[b]);
@@ -1506,8 +1624,10 @@ export class SpatialAlgorithms {
         }
         if (!best) break;
         const rot = (ring, k) => [...ring.slice(k), ...ring.slice(0, k), ring[k]];
+        const mergedRing = [...rot(groups[best.i].ring, best.a), ...rot(groups[best.j].ring, best.b)];
         const merged = {
-          ring: [...rot(groups[best.i].ring, best.a), ...rot(groups[best.j].ring, best.b)],
+          ...this._ringBBox(mergedRing),
+          ring: mergedRing,
           src: [...groups[best.i].src, ...groups[best.j].src]
         };
         bridges++;
