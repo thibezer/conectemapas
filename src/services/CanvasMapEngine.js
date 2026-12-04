@@ -415,14 +415,41 @@ export class CanvasMapEngine {
         return { tipo: 'Circle', centro: n, raioMetros: Number(feat.radius) > 0 ? Number(feat.radius) : 500 };
       case 'LineString': {
         const multi = Array.isArray(n[0]) && Array.isArray(n[0][0]);
-        return { tipo: 'LineString', coordenadas: multi ? n[0] : n };
+        const curva = multi ? null : this._curveOf(feat, n);
+        return { tipo: 'LineString', coordenadas: multi ? n[0] : n, ...(curva ? { curva } : {}) };
       }
       case 'Polygon': {
         const multi = Array.isArray(n[0]) && Array.isArray(n[0][0]);
-        return { tipo: 'Polygon', aneis: multi ? n : [n] };
+        const curva = multi ? null : this._curveOf(feat, n);
+        return { tipo: 'Polygon', aneis: multi ? n : [n], ...(curva ? { curva } : {}) };
       }
       default:
         return null;
+    }
+  }
+
+  /** Assinatura dos vértices de apoio: se mudarem fora do componente (mover, girar...), a curva guardada deixa de valer. */
+  _curveSig(coords) {
+    const a = coords?.[0], b = coords?.[coords.length - 1];
+    return Array.isArray(coords) && a && b ? `${coords.length}|${a[0]},${a[1]}|${b[0]},${b[1]}` : '';
+  }
+
+  /** Nós Bézier da Caneta guardados na feição (só valem enquanto os vértices de apoio são os mesmos). */
+  _curveOf(feat, coords) {
+    const c = feat.properties?._curve;
+    if (!c || !Array.isArray(c.nos) || c.nos.length < 2) return null;
+    return c.sig === this._curveSig(coords) ? c.nos : null;
+  }
+
+  /** Grava (ou limpa) os nós Bézier na feição do app a partir da geometria do componente. */
+  _storeCurve(target, geometria) {
+    const coords = geometria.tipo === 'Polygon' ? geometria.aneis?.[0] : geometria.coordenadas;
+    const curva = (geometria.tipo === 'Polygon' ? geometria.aneis?.length === 1 : true) ? geometria.curva : null;
+    if (Array.isArray(curva) && curva.length >= 2 && target.coordinates?.length === coords?.length) {
+      target.properties = { ...(target.properties || {}), _curve: { nos: curva, sig: this._curveSig(target.coordinates) } };
+    } else if (target.properties && '_curve' in target.properties) {
+      const { _curve, ...rest } = target.properties;
+      target.properties = rest;
     }
   }
 
@@ -1014,6 +1041,7 @@ export class CanvasMapEngine {
     if (!raw) return;
     if (raw.type === 'Polygon' || raw.type === 'LineString') {
       raw.coordinates = FeatureGeometryUtils.mergeCoincidentVertices(raw.coordinates, raw.type);
+      this._storeCurve(raw, g);
     }
 
     // Regra do GEMINI.md: limpar o desenho, voltar para `select` e só então avisar o app
@@ -1081,6 +1109,7 @@ export class CanvasMapEngine {
     // vértice arrastado exatamente sobre o vizinho vira um só (a forma fecha); o app devolve a geometria ao componente
     if (updated.type === 'Polygon' || updated.type === 'LineString') {
       updated.coordinates = FeatureGeometryUtils.mergeCoincidentVertices(coordinates, updated.type);
+      this._storeCurve(updated, feicao.geometria);
     }
     // a alça de borda do círculo muda o raio, não as coordenadas
     if (feicao.geometria.tipo === 'Circle') updated.radius = Math.round(feicao.geometria.raioMetros * 100) / 100;
