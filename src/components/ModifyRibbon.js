@@ -118,7 +118,7 @@ export function buildModifyTab() {
           { id: 'mod-vertices', rotulo: 'Vértices', icone: ICONES.vertices, tamanho: 'grande' },
           { id: 'mod-duplicate', rotulo: 'Duplicar', icone: ICONES.duplicar, tamanho: 'grande' },
           { id: 'mod-buffer', rotulo: 'Buffer', icone: ICONES.buffer, tamanho: 'grande' },
-          { id: 'mod-offset', rotulo: 'Offset', icone: ICONES.offset, tamanho: 'grande', rotuloAcessivel: 'Offset paralelo' },
+          { id: 'mod-offset', rotulo: 'Offset', icone: ICONES.offset, tamanho: 'grande', tipo: 'ferramenta', rotuloAcessivel: 'Offset paralelo' },
           { id: 'mod-delete', rotulo: 'Excluir', icone: ICONES.excluir, tamanho: 'grande', atalho: 'Del' }
         ]
       },
@@ -205,7 +205,7 @@ export function computeModifyState({ features = [], layers = [], history = {}, a
     'mod-vertices': { disabled: !canVertices },
     'mod-duplicate': { disabled: !canDuplicate },
     'mod-buffer': { disabled: u === 0 },
-    'mod-offset': { disabled: !unlocked.some(f => SIMPLIFIABLE.has(f.type)) },
+    'mod-offset': { disabled: false, ativo: activeTool === 'offset' },
     'mod-delete': { disabled: u === 0 },
 
     'mod-layer': {

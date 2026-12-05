@@ -441,7 +441,9 @@ export class DrawingToolbar {
   setActiveTool(tool) {
     this.activeTool = tool;
     const paletteTool = tool === 'measure-area' ? 'measure' : tool;
-    if (this.paleta && this.paleta.valor !== paletteTool) {
+    // Ferramentas fora da paleta (ex.: offset, vem da aba Modificar) não têm botão para marcar
+    const naPaleta = this.getToolsDefinition().some((t) => t.id === paletteTool);
+    if (naPaleta && this.paleta && this.paleta.valor !== paletteTool) {
       this.paleta.ativar(paletteTool, false);
     }
   }

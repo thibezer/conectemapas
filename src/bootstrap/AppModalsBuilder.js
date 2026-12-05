@@ -19,7 +19,6 @@ import { NewFeatureModal } from '../components/Modals/NewFeatureModal.js';
 import { NewLayerModal } from '../components/Modals/NewLayerModal.js';
 import { TextPromptModal } from '../components/Modals/TextPromptModal.js';
 import { BufferModal } from '../components/Modals/BufferModal.js';
-import { OffsetModal } from '../components/Modals/OffsetModal.js';
 import { ShortcutsModal } from '../components/Modals/ShortcutsModal.js';
 
 import { ProjectActionsController } from '../controllers/ProjectActionsController.js';
@@ -120,14 +119,6 @@ export class AppModalsBuilder {
     });
     app.bufferModal.render(document.getElementById('buffer-modal-mount'));
 
-    app.offsetModal = new OffsetModal({
-      app,
-      getLayers: () => app.layers,
-      onApply: (targets, distance, side, targetLayerId) => {
-        ModifyActionsController.applyOffset(app, targets, distance, side, targetLayerId);
-      }
-    });
-    app.offsetModal.render(document.getElementById('offset-modal-mount'));
 
     app.newLayerModal = new NewLayerModal({
       onSave: (layerData) => ProjectActionsController.createLayer(app, layerData)

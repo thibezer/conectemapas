@@ -10,7 +10,6 @@
 
 import RBush from 'rbush';
 import { Geodesy } from './Geodesy.js';
-import { offsetParalelo } from '@thibezer/ui-components-kit/prancha/nucleo';
 
 export class SpatialAlgorithms {
   /**
@@ -444,58 +443,6 @@ export class SpatialAlgorithms {
       },
       createdBy: 'Buffer Espacial',
       createdAt: new Date().toISOString()
-    };
-  }
-
-  /**
-   * Offset paralelo (estilo CAD) de uma linha ou polígono sem furos, a `distance` metros do `side`.
-   * A geometria vem do kit (`offsetParalelo`); aqui só entra a cola com o formato da feição.
-   * Linha: esquerda/direita do sentido do traçado. Polígono: esquerda = para dentro, direita = para fora.
-   *
-   * @param {Object} feature Feição de origem (LineString ou Polygon, coordenadas [lat, lng])
-   * @param {number} distance Distância em metros (> 0)
-   * @param {'esquerda'|'direita'} side
-   * @param {{targetLayerId?: string, id?: string}} [options]
-   * @returns {Object|null} Nova feição, ou null se a geometria não admite offset
-   */
-  static generateOffset(feature, distance, side, options = {}) {
-    if (!feature || !Number.isFinite(distance) || distance <= 0) return null;
-    if (side !== 'esquerda' && side !== 'direita') return null;
-    const raw = feature.coordinates;
-    if (!Array.isArray(raw) || raw.length === 0) return null;
-
-    let geometria;
-    let wrap = false;
-    if (feature.type === 'LineString') {
-      if (Array.isArray(raw[0]?.[0])) return null; // multilinha
-      geometria = { tipo: 'LineString', coordenadas: raw };
-    } else if (feature.type === 'Polygon') {
-      wrap = Array.isArray(raw[0]?.[0]);
-      if (wrap && (raw.length > 1 || Array.isArray(raw[0][0]?.[0]))) return null; // furos ou multipolígono
-      geometria = { tipo: 'Polygon', aneis: [wrap ? raw[0] : raw] };
-    } else {
-      return null;
-    }
-
-    const r = offsetParalelo(geometria, distance, side);
-    if (!r) return null;
-    const coordinates = r.tipo === 'LineString' ? r.coordenadas : (wrap ? [r.aneis[0]] : r.aneis[0]);
-
-    const clone = JSON.parse(JSON.stringify(feature));
-    delete clone.is_deleted;
-    delete clone._deleted;
-    delete clone.deleted_at;
-    const lado = side === 'esquerda' ? 'esquerda' : 'direita';
-    return {
-      ...clone,
-      id: options.id || `feat-offset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: `${feature.name || 'Feição'} (Offset ${distance} m)`,
-      layerId: options.targetLayerId || feature.layerId || 'layer-topografia',
-      coordinates,
-      locked: false,
-      properties: { ...(clone.properties || {}), 'Offset': `${distance} m (${lado})`, 'Elemento Origem': feature.name || 'Feição' },
-      createdAt: new Date().toISOString(),
-      createdBy: 'Offset'
     };
   }
 

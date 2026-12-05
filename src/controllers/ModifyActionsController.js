@@ -32,6 +32,7 @@ const TOOLS = {
   'mod-lasso': 'pen-select',
   'mod-eyedropper': 'eyedropper',
   'mod-split': 'split',
+  'mod-offset': 'offset',
   'mod-measure': 'measure'
 };
 
@@ -137,9 +138,6 @@ export class ModifyActionsController {
         break;
       case 'mod-buffer':
         if (sel.length > 0) this.buffer(app, sel);
-        break;
-      case 'mod-offset':
-        if (sel.length > 0) this.offset(app, sel);
         break;
       case 'mod-lock':
         app.batchActions?.setLocked(ids, !sel.every(f => f.locked === true));
@@ -302,68 +300,33 @@ export class ModifyActionsController {
     return ingested;
   }
 
-  /** Abre o modal de Offset para as linhas e polígonos editáveis da seleção. */
-  static offset(app, targets) {
-    const list = Array.isArray(targets) ? targets : (targets ? [targets] : []);
-    const valid = list.filter(f => f && f.locked !== true && (f.type === 'LineString' || f.type === 'Polygon'));
-    if (valid.length === 0) {
-      UIToast.notificar({
-        tipo: 'alerta',
-        titulo: 'Offset',
-        mensagem: 'Selecione uma linha ou polígono editável para gerar o offset paralelo.',
-        duracao: 3000
-      });
-      return;
-    }
-    app.offsetModal?.open(valid);
-  }
-
   /**
-   * Cria as feições paralelas (offset) em lote.
+   * Offset feito pela ferramenta do mapa: cria a feição paralela herdando estilo, camada e propriedades da origem.
+   * Com `originRemoved` (opção "Apagar origem" da ferramenta), a original também sai do app.
    * @param {Object} app
-   * @param {Object[]} targets
-   * @param {number} distance Metros (> 0)
-   * @param {'esquerda'|'direita'} side
-   * @param {string} [targetLayerId] '__same__' (camada de cada origem) ou id de camada
-   * @returns {Object[]} Feições criadas
+   * @param {{origin: Object, coordinates: Array, distance: number, side: string, originRemoved: boolean}} info
+   * @returns {Object|null} Feição criada
    */
-  static applyOffset(app, targets, distance, side, targetLayerId = '__same__') {
-    const valid = (Array.isArray(targets) ? targets : []).filter(f => f && f.locked !== true);
-    const created = [];
-    for (const feat of valid) {
-      const layerId = targetLayerId && targetLayerId !== '__same__' ? targetLayerId : undefined;
-      const off = SpatialAlgorithms.generateOffset(feat, distance, side, { targetLayerId: layerId });
-      if (off) created.push(off);
-    }
-
-    if (created.length === 0) {
-      UIToast.notificar({
-        tipo: 'alerta',
-        titulo: 'Falha no Offset',
-        mensagem: 'Não foi possível gerar o offset. Se for polígono, a distância para dentro pode ser maior que a feição.',
-        duracao: 4500
-      });
-      return [];
-    }
-
-    const ingested = FeatureSyncController.createFeaturesBatch(app, created, {
+  static addOffset(app, { origin, coordinates, distance, side, originRemoved }) {
+    if (!origin || !Array.isArray(coordinates)) return null;
+    const clone = JSON.parse(JSON.stringify(origin));
+    for (const k of ['is_deleted', '_deleted', 'deleted_at', 'curve', 'curva']) delete clone[k];
+    const feature = {
+      ...clone,
+      id: `feat-offset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: `${origin.name || 'Feição'} (Offset ${Math.round(distance * 100) / 100} m)`,
+      coordinates,
+      locked: false,
+      properties: { ...(clone.properties || {}), 'Offset': `${Math.round(distance * 100) / 100} m (${side})`, 'Elemento Origem': origin.name || 'Feição' },
+      createdAt: new Date().toISOString(),
+      createdBy: 'Offset'
+    };
+    const [created] = FeatureSyncController.createFeaturesBatch(app, [feature], {
       sourceDescription: `Offset (${distance}m)`,
       broadcastCollab: true
     });
-    const ids = ingested.map(f => f.id);
-    if (ids.length === 1) app.mapEngine?.selectFeature?.(ids[0]);
-    else if (ids.length > 1) app.mapEngine?.selectFeatures?.(ids);
-
-    const skipped = valid.length - created.length;
-    UIToast.notificar({
-      tipo: skipped > 0 ? 'alerta' : 'sucesso',
-      titulo: 'Offset Criado',
-      mensagem: skipped > 0
-        ? `${ingested.length} offset(s) criado(s); ${skipped} feição(ões) não admitiram offset.`
-        : `${ingested.length} offset(s) de ${distance} m criado(s).`,
-      duracao: 3500
-    });
-    return ingested;
+    if (originRemoved) FeatureSyncController.deleteFeature(app, origin.id);
+    return created || null;
   }
 
   static copy(text, titulo, mensagem) {

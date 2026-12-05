@@ -164,6 +164,9 @@ export class AppComponentsBuilder {
       onFeatureUpdated: (updatedFeature) => {
         FeatureSyncController.updateFeature(app, updatedFeature);
       },
+      onFeatureOffset: (info) => {
+        ModifyActionsController.addOffset(app, info);
+      },
       onTextPromptRequested: (latlng) => {
         if (app.textPromptModal) {
           app.textPromptModal.openWithLocation(latlng);

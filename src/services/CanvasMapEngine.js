@@ -35,6 +35,7 @@ const TOOL_TO_KIT = {
   pen: 'caneta',
   'pen-select': 'selecao-laco',
   split: 'dividir',
+  offset: 'offset',
   measure: 'medir-distancia',
   'measure-area': 'medir-area',
   eyedropper: 'conta-gotas'
@@ -83,6 +84,7 @@ export class CanvasMapEngine {
 
     this.onFeatureCreated = options.onFeatureCreated || (() => {});
     this.onFeatureUpdated = options.onFeatureUpdated || (() => {});
+    this.onFeatureOffset = options.onFeatureOffset || (() => {});
     this.onFeatureSelected = options.onFeatureSelected || (() => {});
     this.onFeaturesSelected = options.onFeaturesSelected || (() => {});
     this.onCursorMove = options.onCursorMove || (() => {});
@@ -250,6 +252,7 @@ export class CanvasMapEngine {
     this._on('cad-feicao-criada', (e) => this._handleKitCreated(e.detail));
     this._on('cad-medicao', (e) => this._handleKitMeasure(e.detail));
     this._on('cad-feicao-dividida', (e) => this._handleKitSplit(e.detail));
+    this._on('cad-feicao-offset', (e) => this._handleKitOffset(e.detail));
     this._on('cad-divisao-falhou', (e) => {
       this.host.definirFerramenta(null);
       this._syncToolState('select');
@@ -1011,6 +1014,8 @@ export class CanvasMapEngine {
   /** O componente já adicionou a feição na própria camada; o app decide o que fazer (nome, modal, gravação). */
   _handleKitCreated({ camadaId, feicao }) {
     this.host.removerFeicao(camadaId, feicao.id);
+    // offset: quem cria a feição do app é `_handleKitOffset` (herda estilo e nome da origem; a ferramenta continua ligada)
+    if (this._tool === 'offset') return;
     const g = feicao.geometria;
     const shape = this._shapeStyle();
     const layerId = camadaId;
@@ -1076,6 +1081,16 @@ export class CanvasMapEngine {
       areaM2,
       segments
     });
+  }
+
+  /** Offset do componente: a feição dele é descartada e o app cria a própria, a partir da origem. A ferramenta continua ligada. */
+  _handleKitOffset({ origem, criada, lado, metros, origemApagada }) {
+    this.host.removerFeicao(criada.camadaId, criada.id);
+    const origin = this._featureMap.get(origem.id);
+    const coordinates = this._coordinatesOf(criada);
+    if (origin && coordinates && typeof this.onFeatureOffset === 'function') {
+      this.onFeatureOffset({ origin, coordinates, distance: metros, side: lado, originRemoved: !!origemApagada });
+    }
   }
 
   _handleKitSplit({ origem, partes }) {

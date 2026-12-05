@@ -25,6 +25,7 @@ const HIDE_KIT_UI_CSS = `
     top: var(--cad-hud-topo, 44px) !important; bottom: auto !important;
     gap: 8px !important; padding: 4px 10px !important; font-size: 11px !important; border-radius: 6px !important;
   }
+  #cm-offset-hud { top: var(--cad-hud-topo, 44px) !important; bottom: auto !important; }
   #cm-draw-hud button, #cm-vertex-edit-hud button { padding: 2px 8px !important; font-size: 11px !important; }
   #cm-vertex-edit-hud [data-campo="dica"] { display: none !important; }
 `;
