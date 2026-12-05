@@ -35,7 +35,7 @@ export const ICONES = {
   vertices: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   duplicar: svg('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/>'),
   buffer: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>'),
-  offset: svg('<path d="M4 19 10 5l10 0"/><path d="M4 22 12 9l10 0" stroke-dasharray="3 3"/>'),
+  offset: svg('<path d="M4 20V11a7 7 0 0 1 7-7h9"/><path d="M10 20v-7a3 3 0 0 1 3-3h7" stroke-dasharray="3 3"/>'),
   excluir: svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
   camada: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   bloquear: svg(`${LOCK_BODY}<path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
