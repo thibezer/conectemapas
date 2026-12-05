@@ -304,20 +304,23 @@ export class ModifyActionsController {
    * Offset feito pela ferramenta do mapa: cria a feição paralela herdando estilo, camada e propriedades da origem.
    * Com `originRemoved` (opção "Apagar origem" da ferramenta), a original também sai do app.
    * @param {Object} app
-   * @param {{origin: Object, coordinates: Array, distance: number, side: string, originRemoved: boolean}} info
+   * @param {{origin: Object, coordinates: Array, curve?: {nos: Array, sig: string}|null, radius?: number, distance: number, side: string, originRemoved: boolean}} info
    * @returns {Object|null} Feição criada
    */
-  static addOffset(app, { origin, coordinates, distance, side, originRemoved }) {
+  static addOffset(app, { origin, coordinates, curve, radius, distance, side, originRemoved }) {
     if (!origin || !Array.isArray(coordinates)) return null;
     const clone = JSON.parse(JSON.stringify(origin));
     for (const k of ['is_deleted', '_deleted', 'deleted_at', 'curve', 'curva']) delete clone[k];
+    // a curva da origem não vale para o offset: usa a do componente (ou nenhuma, se o offset é de segmentos retos)
+    const { _curve: _antiga, ...propsClone } = clone.properties || {};
     const feature = {
       ...clone,
+      ...(Number.isFinite(radius) && radius > 0 ? { radius } : {}),
       id: `feat-offset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: `${origin.name || 'Feição'} (Offset ${Math.round(distance * 100) / 100} m)`,
       coordinates,
       locked: false,
-      properties: { ...(clone.properties || {}), 'Offset': `${Math.round(distance * 100) / 100} m (${side})`, 'Elemento Origem': origin.name || 'Feição' },
+      properties: { ...propsClone, ...(curve ? { _curve: curve } : {}), 'Offset': `${Math.round(distance * 100) / 100} m (${side})`, 'Elemento Origem': origin.name || 'Feição' },
       createdAt: new Date().toISOString(),
       createdBy: 'Offset'
     };

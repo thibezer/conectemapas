@@ -1089,7 +1089,12 @@ export class CanvasMapEngine {
     const origin = this._featureMap.get(origem.id);
     const coordinates = this._coordinatesOf(criada);
     if (origin && coordinates && typeof this.onFeatureOffset === 'function') {
-      this.onFeatureOffset({ origin, coordinates, distance: metros, side: lado, originRemoved: !!origemApagada });
+      // curva de Bézier e raio do círculo vêm do componente: sem eles o offset virava uma polilinha de segmentos retos
+      const probe = { coordinates, properties: {} };
+      this._storeCurve(probe, criada.geometria);
+      const curve = probe.properties?._curve || null;
+      const radius = criada.geometria.tipo === 'Circle' ? Math.round(criada.geometria.raioMetros * 100) / 100 : undefined;
+      this.onFeatureOffset({ origin, coordinates, curve, radius, distance: metros, side: lado, originRemoved: !!origemApagada });
     }
   }
 
