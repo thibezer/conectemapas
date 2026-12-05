@@ -86,7 +86,8 @@ export class GeoJsonConverter {
         createdBy: f.createdBy || '',
         createdAt: f.createdAt || '',
         ...extraText,
-        ...(f.properties || {})
+        // chaves internas (_curve = nós Bézier da Caneta) não vão para o arquivo
+        ...Object.fromEntries(Object.entries(f.properties || {}).filter(([k]) => !k.startsWith('_')))
       },
       geometry
     };
