@@ -15,6 +15,7 @@ import { notifyUndoable } from '../utils/toastHelpers.js';
 import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
 import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
 import { nextFeatureName } from '../utils/featureNaming.js';
+import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 
 const METRIC_KEYS_BY_TYPE = {
   Polygon: ['Área (ha)', 'Área (m²)', 'Perímetro'],
@@ -515,6 +516,8 @@ export class FeatureSyncController {
       StorageService.logAudit(audit, app.projectId);
       if (app.layerPanel) app.layerPanel.updateAuditLog(app.auditLog);
       app.saveFeature(updatedFeature);
+      // Elemento urbano paramétrico: mexer no mestre (vértices, código) regera pista, calçadas, barras, lotes
+      UrbanParametricSync.onFeatureUpdated(app, updatedFeature);
       // Mantém o HUD de seleção sincronizado com a referência mais recente (evita reverter cor ao editar vértices/inspecionar)
       AppGeometryCoordinator.updateHUD(app);
       // Edição numa feição selecionada (ex.: cores no inspetor) aparece também na barra de cores
@@ -599,8 +602,16 @@ export class FeatureSyncController {
     }
     const name = feat ? feat.name : featureId;
     app.pushHistory(`Exclusão de "${name}"`);
-    app.features = app.features.filter(f => f.id !== featureId);
+    // Excluir o mestre de um elemento urbano leva junto os membros derivados (pista, calçadas, barras, lotes)
+    const cascade = UrbanParametricSync.expandDeletion(app.features, [featureId]).filter(id => id !== featureId);
+    const gone = new Set([featureId, ...cascade]);
+    app.features = app.features.filter(f => !gone.has(f.id));
     app.mapEngine.removeFeature(featureId);
+    if (cascade.length > 0) {
+      cascade.forEach(id => app.mapEngine.removeFeature(id));
+      app.removeFeaturesBulk?.(cascade);
+      cascade.forEach(id => app.collabHub?.notifyFeatureDeleted?.(id));
+    }
     if (app.attributeTable) app.attributeTable.updateData(app.features, app.layers);
     if (app.layerPanel) {
       app.layerPanel.updateLayers(app.getLayersWithCounts(), app.features);

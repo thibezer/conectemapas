@@ -37,8 +37,40 @@ export const TRAFFIC_SIGN_CATALOG = {
 
 const MAX_LOT_COLUMNS = 500;
 
-function makeId(prefix) {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+export function makeId(prefix) {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+/* --------------------------------------------------------------------------
+   Modelo paramétrico (estilo Revit): cada elemento urbano é um GRUPO com uma
+   feição MESTRE (geometria que o usuário controla: eixo, linha da faixa, polígono
+   da quadra ou a própria placa) e MEMBROS derivados (pista, calçada, barras, lotes).
+   Os parâmetros ficam no mestre (JSON em properties.grupo_params) e os membros
+   são regerados quando eles ou a geometria do mestre mudam.
+   -------------------------------------------------------------------------- */
+export const GRUPO_PROPS = { id: 'grupo_id', tipo: 'grupo_tipo', papel: 'grupo_papel', params: 'grupo_params' };
+
+/** Marca uma feição como parte de um grupo paramétrico. `params` só vai no mestre. */
+export function tagGroup(feat, { groupId, tipo, papel, params = null }) {
+  feat.properties = {
+    ...(feat.properties || {}),
+    [GRUPO_PROPS.id]: groupId,
+    [GRUPO_PROPS.tipo]: tipo,
+    [GRUPO_PROPS.papel]: papel
+  };
+  if (params) feat.properties[GRUPO_PROPS.params] = JSON.stringify(params);
+  return feat;
+}
+
+/** Lê a marca de grupo de uma feição (ou null). */
+export function readGroup(feat) {
+  const pr = feat?.properties;
+  if (!pr || !pr[GRUPO_PROPS.id] || !pr[GRUPO_PROPS.tipo]) return null;
+  let params = null;
+  if (pr[GRUPO_PROPS.params]) {
+    try { params = JSON.parse(pr[GRUPO_PROPS.params]); } catch { params = null; }
+  }
+  return { groupId: pr[GRUPO_PROPS.id], tipo: pr[GRUPO_PROPS.tipo], papel: pr[GRUPO_PROPS.papel] || 'membro', params };
 }
 
 /** Calcula centroide simples de um anel [lat, lng][]. */
@@ -267,6 +299,7 @@ export class UrbanGenerator {
     const prefix = String(opts.prefix || 'Lote').trim() || 'Lote';
     const startNumber = Math.max(1, Math.round(Number(opts.startNumber) || 1));
     const layerId = opts.layerId || URBAN_LAYER_IDS.lots;
+    const groupId = opts.groupId || blockFeature.properties?.[GRUPO_PROPS.id] || makeId('grp_quadra');
 
     const ref = ringRefPoint(outerRing);
     const frame = createLocalFrame(ref);
@@ -362,6 +395,7 @@ export class UrbanGenerator {
           ...lotFeat.properties,
           ...FeatureGeometryUtils.computeMetricProperties(lotFeat)
         };
+        tagGroup(lotFeat, { groupId, tipo: 'quadra', papel: 'lote' });
         lots.push(lotFeat);
         num++;
       }
@@ -456,6 +490,8 @@ export class UrbanGenerator {
     const signageLayerId = opts.signageLayerId || URBAN_LAYER_IDS.signage;
     const includeCenterline = opts.includeCenterline !== false;
     const now = new Date().toISOString();
+    const groupId = opts.groupId || makeId('grp_rua');
+    const groupParams = { streetName, roadWidth, sidewalkWidth, includeCenterline };
 
     const created = [];
 
@@ -489,6 +525,7 @@ export class UrbanGenerator {
           ...sidewalkFeat.properties,
           ...FeatureGeometryUtils.computeMetricProperties(sidewalkFeat)
         };
+        tagGroup(sidewalkFeat, { groupId, tipo: 'rua', papel: 'calcada' });
         created.push(sidewalkFeat);
       }
     }
@@ -524,24 +561,23 @@ export class UrbanGenerator {
         ...roadFeat.properties,
         ...FeatureGeometryUtils.computeMetricProperties(roadFeat)
       };
+      tagGroup(roadFeat, { groupId, tipo: 'rua', papel: 'pista' });
       created.push(roadFeat);
     }
 
-    if (includeCenterline && Array.isArray(axisCoords) && axisCoords.length >= 2) {
+    // O eixo é sempre criado: é o MESTRE da rua (editar seus vértices regera pista e calçadas).
+    if (Array.isArray(axisCoords) && axisCoords.length >= 2) {
       const lineFeat = {
         id: makeId('exp_eixo'),
         name: `Eixo · ${streetName}`,
-        layerId: signageLayerId,
+        layerId: includeCenterline ? signageLayerId : streetsLayerId,
         type: 'LineString',
         coordinates: axisCoords.map(p => [p[0], p[1]]),
-        category: 'Sinalização Horizontal',
-        color: '#facc15',
-        style: {
-          strokeColor: '#facc15',
-          strokeWidth: 2,
-          strokeDashArray: '8, 6',
-          showLabel: false
-        },
+        category: includeCenterline ? 'Sinalização Horizontal' : 'Eixo Viário',
+        color: includeCenterline ? '#facc15' : '#94a3b8',
+        style: includeCenterline
+          ? { strokeColor: '#facc15', strokeWidth: 2, strokeDashArray: '8, 6', showLabel: false }
+          : { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', showLabel: false },
         properties: {
           tipo_urbano: 'sinalizacao_horizontal',
           subtipo: 'linha_eixo_tracejada',
@@ -553,6 +589,7 @@ export class UrbanGenerator {
         ...lineFeat.properties,
         ...FeatureGeometryUtils.computeMetricProperties(lineFeat)
       };
+      tagGroup(lineFeat, { groupId, tipo: 'rua', papel: 'mestre', params: groupParams });
       created.push(lineFeat);
     }
 
@@ -570,7 +607,7 @@ export class UrbanGenerator {
     const detail = String(opts.detail || '').trim();
     const label = detail ? `${spec.label} · ${detail}` : spec.label;
 
-    return {
+    const sign = {
       id: makeId('exp_placa'),
       name: label,
       layerId: opts.layerId || URBAN_LAYER_IDS.signage,
@@ -597,6 +634,12 @@ export class UrbanGenerator {
       },
       createdAt: new Date().toISOString()
     };
+    return tagGroup(sign, {
+      groupId: opts.groupId || makeId('grp_placa'),
+      tipo: 'placa',
+      papel: 'mestre',
+      params: { signType: typeKey, detail, rotation }
+    });
   }
 
   /**
@@ -636,6 +679,23 @@ export class UrbanGenerator {
     const count = Math.max(2, Math.floor((totalLen + gapW) / step));
     const stripes = [];
     const now = new Date().toISOString();
+    const groupId = opts.groupId || makeId('grp_faixa');
+
+    // Linha-guia: MESTRE da faixa (mover/redimensionar a linha regera as barras)
+    const guide = {
+      id: makeId('exp_faixa_eixo'),
+      name: 'Linha da Faixa de Pedestres',
+      layerId,
+      type: 'LineString',
+      coordinates: [[pStart[0], pStart[1]], [pEnd[0], pEnd[1]]],
+      category: 'Sinalização Horizontal',
+      color: '#e2e8f0',
+      style: { strokeColor: '#e2e8f0', strokeWidth: 1, strokeDashArray: '3, 4', showLabel: false },
+      properties: { tipo_urbano: 'sinalizacao_horizontal', subtipo: 'linha_faixa_pedestres' },
+      createdAt: now
+    };
+    guide.properties = { ...guide.properties, ...FeatureGeometryUtils.computeMetricProperties(guide) };
+    tagGroup(guide, { groupId, tipo: 'faixa', papel: 'mestre', params: { crosswalkDepth: depth } });
 
     for (let i = 0; i < count; i++) {
       const s0 = i * step;
@@ -672,16 +732,17 @@ export class UrbanGenerator {
         },
         createdAt: now
       };
+      tagGroup(feat, { groupId, tipo: 'faixa', papel: 'barra' });
       stripes.push(feat);
     }
 
-    return stripes;
+    return [guide, ...stripes];
   }
 
   /**
    * Converte uma feição poligonal existente em Quadra padrão na camada Quadras.
    */
-  static formatAsBlock(feature, { blockCode = 'Q-01', layerId = URBAN_LAYER_IDS.blocks } = {}) {
+  static formatAsBlock(feature, { blockCode = 'Q-01', layerId = URBAN_LAYER_IDS.blocks, auto = false, groupId = null } = {}) {
     if (!feature || feature.type !== 'Polygon') return null;
     const copy = {
       ...JSON.parse(JSON.stringify(feature)),
@@ -701,13 +762,21 @@ export class UrbanGenerator {
       properties: {
         ...(feature.properties || {}),
         tipo_urbano: 'quadra',
-        quadra: blockCode
+        quadra: blockCode,
+        ...(auto ? { deteccao: 'auto' } : {})
       }
     };
     copy.properties = {
       ...copy.properties,
       ...FeatureGeometryUtils.computeMetricProperties(copy)
     };
+    // MESTRE da quadra: seus parâmetros de subdivisão (se houver) regeram os lotes
+    tagGroup(copy, {
+      groupId: groupId || makeId('grp_quadra'),
+      tipo: 'quadra',
+      papel: 'mestre',
+      params: { quadra: blockCode, subdivisao: null }
+    });
     return copy;
   }
 }

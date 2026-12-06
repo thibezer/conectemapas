@@ -6,7 +6,10 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { computeExperimentalState } from '../components/ExperimentalRibbon.js';
-import { UrbanGenerator } from '../services/UrbanGenerator.js';
+import { UrbanGenerator, makeId, readGroup, tagGroup } from '../services/UrbanGenerator.js';
+import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
+import { detectBlocks } from '../services/UrbanBlockDetector.js';
+import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
 import { SelectionStyleController } from './SelectionStyleController.js';
 import { ShortcutsController } from './ShortcutsController.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
@@ -31,13 +34,47 @@ const MODE_LAYER_KEYS = {
 /** Camada ativa de desenho de cada modo. */
 const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage' };
 
+/** Membro derivado de um grupo (pista, calçada, barra, lote): só o mestre se edita por parâmetros. */
+const isDerived = (f) => {
+  const g = readGroup(f);
+  return !!g && g.papel !== 'mestre';
+};
+
 const isConvertibleLine = (f) =>
-  f.type === 'LineString' && f.properties?.tipo_urbano !== 'sinalizacao_horizontal';
+  f.type === 'LineString' && f.properties?.tipo_urbano !== 'sinalizacao_horizontal' && !readGroup(f);
+
+const ringCentroid = (ring) => {
+  let la = 0;
+  let ln = 0;
+  for (const p of ring) { la += p[0]; ln += p[1]; }
+  return [la / ring.length, ln / ring.length];
+};
+
+const pointInRing = ([la, ln], ring) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ai, bi] = ring[i];
+    const [aj, bj] = ring[j];
+    if ((bi > ln) !== (bj > ln) && la < ((aj - ai) * (ln - bi)) / (bj - bi) + ai) inside = !inside;
+  }
+  return inside;
+};
+
+const outerRingOf = (f) => {
+  const c = f.coordinates;
+  if (!Array.isArray(c) || c.length === 0) return null;
+  if (typeof c[0][0] === 'number') return c;
+  if (typeof c[0][0][0] === 'number') return c[0];
+  return c[0]?.[0] || null;
+};
+
+const sameRing = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length
+  && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
 
 export class UrbanToolController {
   static getContext(app) {
     const selected = SelectionStyleController.getSelectedFeatures(app) || [];
-    const hasPolygonSelected = selected.some(f => f.type === 'Polygon' && !FeatureSyncController.isFeatureLocked(app, f.id));
+    const hasPolygonSelected = selected.some(f => f.type === 'Polygon' && !isDerived(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
     const hasLineSelected = selected.some(f => isConvertibleLine(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
     const readOnly = typeof document !== 'undefined' && document.body?.classList?.contains('cm-readonly');
     return {
@@ -45,8 +82,21 @@ export class UrbanToolController {
       activeMode: app._urbanMode || null,
       hasPolygonSelected,
       hasLineSelected,
-      readOnly
+      readOnly,
+      selection: UrbanParametricSync.selectionInfo(app, selected)
     };
+  }
+
+  /** Edição de um parâmetro na aba Propriedades: regera o grupo inteiro (um passo de histórico). */
+  static applyProperty(app, groupId, path, value) {
+    if (this.isReadOnly()) return;
+    const master = UrbanParametricSync.findMaster(app.features, groupId);
+    if (!master) return;
+    const res = UrbanParametricSync.regenerate(app, master.id, { [path]: value }, { label: `Editar "${master.name}"` });
+    if (res) {
+      app.layerPanel?.refreshSelectedFeature?.(master, { immediate: true });
+      this.sync(app);
+    }
   }
 
   static sync(app) {
@@ -204,6 +254,9 @@ export class UrbanToolController {
       case 'subdivide-lots':
         this.subdivideSelectedBlocks(app, params);
         break;
+      case 'detect-blocks':
+        this.detectBlocks(app, params);
+        break;
       case 'convert-street':
         this.convertSelectedLinesToStreets(app, params);
         break;
@@ -214,7 +267,7 @@ export class UrbanToolController {
 
   static subdivideSelectedBlocks(app, params = {}) {
     const selected = (SelectionStyleController.getSelectedFeatures(app) || [])
-      .filter(f => f.type === 'Polygon' && !FeatureSyncController.isFeatureLocked(app, f.id));
+      .filter(f => f.type === 'Polygon' && !isDerived(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
 
     if (selected.length === 0) {
       UIToast.notificar({
@@ -228,30 +281,37 @@ export class UrbanToolController {
 
     const layerIds = this.prepareLayers(app, 'subdivide');
     if (!layerIds) return;
-    const created = [];
-    const startNum = Math.max(1, Number(params.startNumber) || 1);
     const baseCode = params.blockCode || 'Q-01';
+    const subdivisao = {
+      lotMode: params.lotMode || 'frontage',
+      frontageMeters: params.frontageMeters ?? 12,
+      lotCount: params.lotCount ?? 8,
+      targetAreaM2: params.targetAreaM2 ?? 300,
+      doubleFront: params.doubleFront !== false,
+      orientationMode: params.orientation === 'manual' ? 'manual' : 'auto',
+      customAngle: Number(params.customAngle) || 0,
+      startNumber: Math.max(1, Number(params.startNumber) || 1),
+      prefix: params.lotPrefix || 'Lote'
+    };
 
+    ShortcutsController.pushHistory(app, 'Subdividir Quadra em Lotes');
+    let total = 0;
     selected.forEach((poly, idx) => {
-      // Quadra desenhada pela ferramenta já tem código próprio; várias seleções ganham códigos sequenciais
-      const code = poly.properties?.quadra
-        || (selected.length > 1 ? UrbanGenerator.incrementCode(baseCode, idx) : baseCode);
-      const lots = UrbanGenerator.subdivideBlockToLots(poly, {
-        mode: params.lotMode || 'frontage',
-        frontageMeters: params.frontageMeters ?? 12,
-        lotCount: params.lotCount ?? 8,
-        targetAreaM2: params.targetAreaM2 ?? 300,
-        doubleFront: params.doubleFront !== false,
-        orientation: params.orientationValue ?? 'auto',
-        blockCode: code,
-        prefix: params.lotPrefix || 'Lote',
-        startNumber: startNum,
-        layerId: layerIds.lots
-      });
-      created.push(...lots);
+      const info = readGroup(poly);
+      if (!info || info.tipo !== 'quadra') {
+        // Polígono comum vira o MESTRE de uma quadra: depois os lotes se editam por parâmetros
+        const code = poly.properties?.quadra
+          || (selected.length > 1 ? UrbanGenerator.incrementCode(baseCode, idx) : baseCode);
+        tagGroup(poly, { groupId: makeId('grp_quadra'), tipo: 'quadra', papel: 'mestre', params: { quadra: code, subdivisao: null } });
+        poly.properties.quadra = code;
+      }
+      // Subdividir de novo a mesma quadra SUBSTITUI os lotes (sem duplicar)
+      const res = UrbanParametricSync.regenerate(app, poly.id, { subdivisao }, { history: false });
+      if (res) total += res.members;
     });
 
-    if (created.length === 0) {
+    this.sync(app);
+    if (total === 0) {
       UIToast.notificar({
         tipo: 'alerta',
         titulo: 'Nenhum lote gerado',
@@ -260,8 +320,126 @@ export class UrbanToolController {
       });
       return;
     }
+    UIToast.notificar({
+      tipo: 'sucesso',
+      titulo: 'Subdividir Quadra em Lotes',
+      mensagem: `${total} lote(s) na camada Lotes. Altere os parâmetros na aba Propriedades quando quiser.`,
+      duracao: 3500
+    });
+  }
 
-    this._commitCreatedFeatures(app, created, 'Subdividir Quadra em Lotes', `${created.length} lote(s) gerado(s) na camada Lotes.`);
+  /**
+   * Acha os espaços fechados pelas ruas (eixos paramétricos) e cria/atualiza as quadras.
+   * Quadras automáticas existentes são atualizadas (e seus lotes regerados); quadras
+   * desenhadas à mão dentro do espaço são respeitadas.
+   */
+  static detectBlocks(app) {
+    const streetMasters = (app.features || []).filter(f => {
+      const g = readGroup(f);
+      return g && g.tipo === 'rua' && g.papel === 'mestre' && f.type === 'LineString' && Array.isArray(f.coordinates);
+    });
+    if (streetMasters.length < 3) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Detectar Quadras',
+        mensagem: 'Trace pelo menos 3 ruas que se encontrem formando um circuito fechado.',
+        duracao: 4000
+      });
+      return;
+    }
+
+    const streets = streetMasters.map(f => {
+      const p = UrbanParametricSync.selectionInfo(app, [f])?.params || {};
+      return { id: f.id, coords: f.coordinates, halfWidth: (Number(p.roadWidth) || 9) / 2 + (Number.isFinite(Number(p.sidewalkWidth)) ? Number(p.sidewalkWidth) : 2.5) };
+    });
+    const faces = detectBlocks(streets, { snapTolerance: 4, minAreaM2: 80 });
+    if (faces.length === 0) {
+      UIToast.notificar({
+        tipo: 'informativo',
+        titulo: 'Detectar Quadras',
+        mensagem: 'Nenhum espaço fechado encontrado. As ruas precisam se encontrar (pontas a até 4 m) e fechar um circuito.',
+        duracao: 5000
+      });
+      return;
+    }
+
+    const layerIds = this.prepareLayers(app, 'block');
+    if (!layerIds) return;
+
+    const blocks = (app.features || []).filter(f => {
+      const g = readGroup(f);
+      return g && g.tipo === 'quadra' && g.papel === 'mestre' && f.type === 'Polygon';
+    });
+    const usedCodes = new Set((app.features || []).map(f => f.properties?.quadra).filter(Boolean));
+    const params = app.urbanPanel?.getParams?.() || {};
+    let nextCode = params.blockCode || 'Q-01';
+    const takeCode = () => {
+      while (usedCodes.has(nextCode)) nextCode = UrbanGenerator.incrementCode(nextCode);
+      usedCodes.add(nextCode);
+      return nextCode;
+    };
+
+    const created = [];
+    const toUpdate = [];
+    let skippedManual = 0;
+    const matchedAuto = new Set();
+
+    for (const face of faces) {
+      const inside = blocks.filter(b => {
+        const r = outerRingOf(b);
+        return r && r.length >= 3 && pointInRing(ringCentroid(r), face.ring);
+      });
+      const auto = inside.find(b => b.properties?.deteccao === 'auto' && !matchedAuto.has(b.id));
+      if (auto) {
+        matchedAuto.add(auto.id);
+        if (!sameRing(outerRingOf(auto), face.ring) && auto.locked !== true) toUpdate.push({ block: auto, ring: face.ring });
+      } else if (inside.length > 0) {
+        skippedManual++;
+      } else {
+        const code = takeCode();
+        const block = UrbanGenerator.formatAsBlock({
+          id: makeId('exp_quadra'),
+          type: 'Polygon',
+          coordinates: face.ring,
+          properties: {},
+          createdAt: new Date().toISOString()
+        }, { blockCode: code, layerId: layerIds.blocks, auto: true });
+        if (block) created.push(block);
+      }
+    }
+    const stale = blocks.filter(b => b.properties?.deteccao === 'auto' && !matchedAuto.has(b.id)).length;
+
+    if (created.length === 0 && toUpdate.length === 0) {
+      UIToast.notificar({
+        tipo: 'informativo',
+        titulo: 'Detectar Quadras',
+        mensagem: skippedManual > 0
+          ? `${faces.length} espaço(s) fechado(s) já têm quadra desenhada à mão; nada a criar.`
+          : 'As quadras já estão atualizadas com as ruas atuais.',
+        duracao: 3500
+      });
+      return;
+    }
+
+    ShortcutsController.pushHistory(app, 'Detectar Quadras');
+    if (created.length > 0) {
+      this._commitCreatedFeatures(app, created, 'Detectar Quadras', '', { skipHistory: true, silent: true });
+    }
+    for (const { block, ring } of toUpdate) {
+      block.coordinates = ring;
+      block.properties = { ...block.properties, ...FeatureGeometryUtils.computeMetricProperties(block) };
+      // Salva o mestre e regera os lotes (se a quadra já foi subdividida)
+      UrbanParametricSync.regenerate(app, block.id, {}, { history: false });
+    }
+    app.urbanPanel?.setParam('blockCode', UrbanGenerator.incrementCode(nextCode));
+    this.sync(app);
+
+    const parts = [];
+    if (created.length) parts.push(`${created.length} quadra(s) criada(s)`);
+    if (toUpdate.length) parts.push(`${toUpdate.length} atualizada(s)`);
+    if (skippedManual) parts.push(`${skippedManual} já tinham quadra manual`);
+    if (stale) parts.push(`${stale} quadra(s) automática(s) não fecham mais espaço (mantidas)`);
+    UIToast.notificar({ tipo: 'sucesso', titulo: 'Detectar Quadras', mensagem: `${parts.join(' · ')}.`, duracao: 5000 });
   }
 
   static convertSelectedLinesToStreets(app, params = {}) {
@@ -285,21 +463,25 @@ export class UrbanToolController {
       const name = selected.length > 1
         ? `${params.streetName || 'Rua Projetada'} ${idx + 1}`
         : (params.streetName || line.name || 'Rua Projetada');
-      created.push(...UrbanGenerator.generateStreetFromAxis(line.coordinates, {
+      const gen = UrbanGenerator.generateStreetFromAxis(line.coordinates, {
         streetName: name,
         roadWidth: params.roadWidth ?? 9,
         sidewalkWidth: params.sidewalkWidth ?? 2.5,
         includeCenterline: params.includeCenterline !== false,
         streetsLayerId: layerIds.streets,
         signageLayerId: layerIds.signage
-      }));
+      });
+      // A linha original VIRA o eixo mestre da rua (sem duplicar o traçado)
+      const axis = gen.find(f => readGroup(f)?.papel === 'mestre');
+      if (axis) axis.id = line.id;
+      created.push(...gen);
     });
 
     if (created.length === 0) {
       this._warnNothingCreated('Converter Eixo em Rua', 'As linhas selecionadas são curtas ou degeneradas demais para gerar uma rua.');
       return;
     }
-    this._commitCreatedFeatures(app, created, 'Gerar Sistema Viário', `${selected.length} rua(s) gerada(s) com pista e calçadas.`);
+    this._commitCreatedFeatures(app, created, 'Gerar Sistema Viário', `${selected.length} rua(s) gerada(s) com pista e calçadas.`, { replaceIds: selected.map(l => l.id) });
   }
 
   /**
@@ -365,8 +547,8 @@ export class UrbanToolController {
         crosswalkDepth: params.crosswalkDepth ?? 3.0,
         layerId: layerIds.signage
       });
-      if (stripes.length > 0) {
-        this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length} barras gerada.`, { selectCreated: false });
+      if (stripes.length > 1) {
+        this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length - 1} barras gerada.`, { selectCreated: false });
       } else {
         this._warnNothingCreated('Criar Faixa de Pedestres', 'A linha precisa ter pelo menos 1 m de largura, atravessando a rua.');
       }
@@ -380,9 +562,13 @@ export class UrbanToolController {
     UIToast.notificar({ tipo: 'alerta', titulo, mensagem, duracao: 3500 });
   }
 
-  static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true } = {}) {
+  static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true, replaceIds = null, skipHistory = false, silent = false } = {}) {
     if (!created || created.length === 0) return;
-    ShortcutsController.pushHistory(app, historyLabel);
+    if (!skipHistory) ShortcutsController.pushHistory(app, historyLabel);
+    if (replaceIds && replaceIds.length > 0) {
+      const gone = new Set(replaceIds);
+      app.features = app.features.filter(f => !gone.has(f.id));
+    }
     app.features.push(...created);
     if (typeof app.saveFeaturesBulk === 'function') {
       app.saveFeaturesBulk(created);
@@ -398,6 +584,7 @@ export class UrbanToolController {
       app.mapEngine?.selectFeatures?.(created.map(f => f.id));
     }
     this.sync(app);
+    if (silent) return;
     UIToast.notificar({
       tipo: 'sucesso',
       titulo: historyLabel,

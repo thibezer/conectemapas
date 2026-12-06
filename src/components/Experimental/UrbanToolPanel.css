@@ -74,7 +74,7 @@
 
 .cm-urb-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 8px 12px;
   background: rgba(255, 255, 255, 0.02);
@@ -227,3 +227,14 @@
 }
 
 .cm-urb-status[hidden] { display: none; }
+
+.cm-urb-selinfo {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  line-height: 1.45;
+}
+
+.cm-urb-selinfo small { color: #94a3b8; }

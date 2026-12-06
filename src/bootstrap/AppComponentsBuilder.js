@@ -32,6 +32,7 @@ import { RibbonViewController } from '../controllers/RibbonViewController.js';
 import { UrbanToolController } from '../controllers/UrbanToolController.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
 import { BasemapCatalog } from '../services/BasemapCatalog.js';
+import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 
 export class AppComponentsBuilder {
   /** Feições atualmente selecionadas (HUD, painel de camadas ou seleção única). */
@@ -706,6 +707,8 @@ export class AppComponentsBuilder {
           FeatureSyncController.notifyLocked(`${lockedIds.length} feição(ões) selecionada(s)`);
         }
         if (featureIds.length === 0) return;
+        // Mestres urbanos levam junto seus membros derivados
+        featureIds.splice(0, featureIds.length, ...UrbanParametricSync.expandDeletion(app.features, featureIds));
         const idSet = new Set(featureIds);
         app.pushHistory(`Exclusão coletiva (${featureIds.length} itens)`);
         app.features = app.features.filter(f => !idSet.has(f.id));
@@ -912,6 +915,7 @@ export class AppComponentsBuilder {
     app.urbanPanel = new UrbanToolPanel({
       getContext: () => UrbanToolController.getContext(app),
       onAction: (act, params) => UrbanToolController.handleAction(app, act, params),
+      onPropertyEdit: (groupId, path, value) => UrbanToolController.applyProperty(app, groupId, path, value),
       onClose: () => app.syncRibbon?.()
     });
 

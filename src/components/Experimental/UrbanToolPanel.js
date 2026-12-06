@@ -20,6 +20,54 @@ const MODE_STATUS = {
   crosswalk: 'Faixa de pedestres: marque dois pontos atravessando a rua. Esc sai.'
 };
 
+const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+
+const TIPO_LABEL = { rua: 'Rua', faixa: 'Faixa de Pedestres', quadra: 'Quadra', placa: 'Placa' };
+
+/** Campos editáveis (aba Propriedades) por tipo de elemento paramétrico. */
+function propFields(info) {
+  const p = info.params || {};
+  switch (info.tipo) {
+    case 'rua':
+      return [
+        { key: 'streetName', label: 'Nome da Via', type: 'text', full: true },
+        { key: 'roadWidth', label: 'Pista de rolamento (m)', type: 'number', min: 2, max: 60, step: 0.5 },
+        { key: 'sidewalkWidth', label: 'Calçada cada lado (m)', type: 'number', min: 0, max: 15, step: 0.5 },
+        { key: 'includeCenterline', label: 'Eixo tracejado na Sinalização', type: 'check', full: true }
+      ];
+    case 'faixa':
+      return [{ key: 'crosswalkDepth', label: 'Profundidade da faixa (m)', type: 'number', min: 1.2, max: 10, step: 0.5, full: true }];
+    case 'placa':
+      return [
+        { key: 'signType', label: 'Tipo de placa', type: 'select', full: true,
+          options: Object.entries(TRAFFIC_SIGN_CATALOG).map(([v, spec]) => [v, spec.label]) },
+        { key: 'detail', label: 'Complemento', type: 'text' },
+        { key: 'rotation', label: 'Orientação (°)', type: 'number', min: 0, max: 360, step: 15 }
+      ];
+    case 'quadra': {
+      const fields = [{ key: 'quadra', label: 'Código da Quadra', type: 'text', full: true }];
+      const s = p.subdivisao;
+      if (s) {
+        const valKey = s.lotMode === 'count' ? 'lotCount' : s.lotMode === 'area' ? 'targetAreaM2' : 'frontageMeters';
+        fields.push(
+          { key: 'subdivisao.lotMode', label: 'Critério de divisão', type: 'select',
+            options: [['frontage', 'Por Testada (m)'], ['count', 'Por Quantidade'], ['area', 'Por Área (m²)']] },
+          { key: `subdivisao.${valKey}`, label: s.lotMode === 'count' ? 'Quantidade de lotes' : s.lotMode === 'area' ? 'Área alvo (m²)' : 'Testada mínima (m)',
+            type: 'number', min: s.lotMode === 'area' ? 20 : s.lotMode === 'count' ? 1 : 2, step: 1 },
+          { key: 'subdivisao.orientationMode', label: 'Orientação', type: 'select', options: [['auto', 'Automática'], ['manual', 'Ângulo manual']] },
+          { key: 'subdivisao.customAngle', label: 'Ângulo (°)', type: 'number', min: -180, max: 180, step: 1, disabled: s.orientationMode !== 'manual' },
+          { key: 'subdivisao.startNumber', label: 'Nº inicial', type: 'number', min: 1, step: 1 },
+          { key: 'subdivisao.prefix', label: 'Prefixo do lote', type: 'text' },
+          { key: 'subdivisao.doubleFront', label: 'Duas fileiras (frente e fundo)', type: 'check', full: true }
+        );
+      }
+      return fields;
+    }
+    default:
+      return [];
+  }
+}
+
 export class UrbanToolPanel {
   /**
    * @param {Object} options
@@ -30,6 +78,7 @@ export class UrbanToolPanel {
   constructor(options = {}) {
     this.onAction = options.onAction || (() => {});
     this.onClose = options.onClose || (() => {});
+    this.onPropertyEdit = options.onPropertyEdit || (() => {});
     this.getContext = options.getContext || (() => ({}));
 
     this.root = null;
@@ -115,7 +164,37 @@ export class UrbanToolPanel {
 
   refresh() {
     if (!this.isOpen || !this.root) return;
+    const sel = (this.getContext() || {}).selection || null;
+    const structSig = sel ? `${sel.groupId}|${sel.tipo}|${sel.params?.subdivisao ? `${sel.params.subdivisao.lotMode}|${sel.params.subdivisao.orientationMode}` : '-'}|${sel.locked}` : '';
+    const groupChanged = (sel?.groupId || '') !== (this._lastSelGroup || '');
+    this._lastSelGroup = sel?.groupId || '';
+    // Selecionou um elemento urbano e não está desenhando: mostra suas propriedades
+    const ctx = this.getContext() || {};
+    if (sel && groupChanged && !ctx.activeMode && this.activeTab !== 'props') {
+      this.activeTab = 'props';
+      this._propsSig = structSig;
+      this.render();
+      return;
+    }
+    if (this.activeTab === 'props') {
+      if (structSig !== this._propsSig) {
+        this.render();
+        return;
+      }
+      this._syncPropValues(sel);
+    }
     this._syncButtonStates();
+  }
+
+  /** Atualiza valores dos campos sem recriar (mantém o foco enquanto o usuário edita). */
+  _syncPropValues(sel) {
+    if (!sel || !this.root) return;
+    this.root.querySelectorAll('[data-prop]').forEach((el) => {
+      if (el === document.activeElement) return;
+      const v = getPath(sel.params, el.dataset.prop);
+      if (el.type === 'checkbox') el.checked = v !== false && !!v;
+      else if (v !== undefined) el.value = v;
+    });
   }
 
   _syncButtonStates() {
@@ -178,7 +257,7 @@ export class UrbanToolPanel {
         <button type="button" class="cm-urb-close" data-act="close" title="Fechar" aria-label="Fechar Estúdio Urbano">×</button>
       </div>
       <div class="cm-urb-tabs" role="tablist">
-        ${[['lotes', 'Quadras/Lotes'], ['ruas', 'Ruas'], ['sinal', 'Sinalização']].map(([id, label]) =>
+        ${[['lotes', 'Quadras'], ['ruas', 'Ruas'], ['sinal', 'Sinal.'], ['props', 'Propriedades']].map(([id, label]) =>
           `<button type="button" role="tab" aria-selected="${this.activeTab === id}" class="cm-urb-tab ${this.activeTab === id ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('')}
       </div>
       <div class="cm-urb-status" data-role="status" role="status" hidden></div>
@@ -186,9 +265,46 @@ export class UrbanToolPanel {
         ${this.activeTab === 'lotes' ? this._renderLotsTab(p, ctx) : ''}
         ${this.activeTab === 'ruas' ? this._renderStreetsTab(p, ctx) : ''}
         ${this.activeTab === 'sinal' ? this._renderSignageTab(p, ctx) : ''}
+        ${this.activeTab === 'props' ? this._renderPropsTab(ctx) : ''}
       </div>
     `;
+    if (this.activeTab === 'props') {
+      const sel = ctx.selection;
+      this._propsSig = sel ? `${sel.groupId}|${sel.tipo}|${sel.params?.subdivisao ? `${sel.params.subdivisao.lotMode}|${sel.params.subdivisao.orientationMode}` : '-'}|${sel.locked}` : '';
+    }
     this._syncButtonStates();
+  }
+
+  _renderPropsTab(ctx) {
+    const sel = ctx.selection;
+    if (!sel) {
+      return `<div class="cm-urb-hint">Selecione uma rua, faixa, quadra, lote ou placa criada pelo Estúdio para editar seus parâmetros aqui. Tudo é regerado na hora, como no Revit.</div>`;
+    }
+    const fields = propFields(sel);
+    const ro = ctx.readOnly || sel.locked;
+    const fieldHtml = fields.map((f) => {
+      const v = getPath(sel.params, f.key);
+      const dis = ro || f.disabled ? 'disabled' : '';
+      const cls = `cm-urb-field${f.full ? ' full' : ''}`;
+      if (f.type === 'check') {
+        return `<div class="${cls}"><label class="cm-urb-check"><input type="checkbox" data-prop="${f.key}" ${v !== false && v ? 'checked' : ''} ${dis} /><span>${esc(f.label)}</span></label></div>`;
+      }
+      if (f.type === 'select') {
+        const opts = f.options.map(([val, lab]) => `<option value="${esc(val)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lab)}</option>`).join('');
+        return `<div class="${cls}"><span class="cm-urb-label">${esc(f.label)}</span><select class="cm-urb-select" data-prop="${f.key}" ${dis}>${opts}</select></div>`;
+      }
+      const num = f.type === 'number';
+      return `<div class="${cls}"><span class="cm-urb-label">${esc(f.label)}</span><input class="cm-urb-input" type="${num ? 'number' : 'text'}" data-prop="${f.key}" value="${esc(v ?? '')}" ${num ? `step="${f.step ?? 1}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''}` : ''} ${dis} /></div>`;
+    }).join('');
+    const origem = sel.selectedPapel === 'mestre' ? '' : ` · selecionado: ${esc(sel.selectedName || sel.selectedPapel)}`;
+    const note = sel.tipo === 'quadra' && !sel.params?.subdivisao
+      ? 'Esta quadra ainda não foi subdividida. Use "Subdividir Seleção" na aba Quadras para gerar os lotes; depois edite-os aqui.'
+      : 'Editar o traçado (vértices) também regera os elementos derivados.';
+    return `
+      <div class="cm-urb-selinfo"><strong>${esc(TIPO_LABEL[sel.tipo] || sel.tipo)}</strong> · ${esc(sel.masterName)}<br><small>${sel.memberCount} elemento(s) no grupo${origem}${sel.locked ? ' · bloqueado' : ''}</small></div>
+      <div class="cm-urb-grid">${fieldHtml}</div>
+      <div class="cm-urb-hint">${note}</div>
+    `;
   }
 
   _renderLotsTab(p, ctx) {
@@ -246,6 +362,7 @@ export class UrbanToolPanel {
         <ui-botao-primario inline data-act="subdivide-lots" ${!ctx.hasPolygonSelected ? 'disabled' : ''}>
           Subdividir Seleção
         </ui-botao-primario>
+        <button type="button" class="cm-urb-btn-sec" data-act="detect-blocks" title="Cria quadras nos espaços fechados pelas ruas">Detectar Quadras</button>
       </div>
     `;
   }
@@ -378,7 +495,30 @@ export class UrbanToolPanel {
       this.onAction(act, this.getParams());
     });
 
+    const handleProp = (e) => {
+      const el = e.target.closest('[data-prop]');
+      if (!el || e.type === 'input' && el.type !== 'checkbox' && el.type !== 'select-one') return false;
+      const sel = (this.getContext() || {}).selection;
+      if (!sel) return true;
+      let value;
+      if (el.type === 'checkbox') value = el.checked;
+      else if (el.type === 'number') {
+        let v = Number(el.value);
+        const cur = getPath(sel.params, el.dataset.prop);
+        if (el.value.trim() === '' || !Number.isFinite(v)) v = Number(cur);
+        const min = el.min !== '' ? Number(el.min) : -Infinity;
+        const max = el.max !== '' ? Number(el.max) : Infinity;
+        v = Math.min(max, Math.max(min, v));
+        el.value = String(v);
+        value = v;
+      } else value = el.value;
+      if (e.type === 'input') return true;
+      this.onPropertyEdit(sel.groupId, el.dataset.prop, value);
+      return true;
+    };
+
     const handleChange = (e) => {
+      if (e.target.closest('[data-prop]')) { if (e.type === 'change') handleProp(e); return; }
       const el = e.target.closest('[data-param]');
       if (!el) return;
       const key = el.dataset.param;

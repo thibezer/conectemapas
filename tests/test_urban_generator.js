@@ -3,8 +3,11 @@ import {
   UrbanGenerator,
   URBAN_LAYER_IDS,
   URBAN_LAYER_DEFS,
-  TRAFFIC_SIGN_CATALOG
+  TRAFFIC_SIGN_CATALOG,
+  readGroup
 } from '../src/services/UrbanGenerator.js';
+import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
+import { detectBlocks } from '../src/services/UrbanBlockDetector.js';
 import {
   EXPERIMENTAL_TAB_ID,
   EXPERIMENTAL_ITEM_IDS,
@@ -138,10 +141,14 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
     ref,
     [ref[0], ref[1] + 9 / perDeg.lng]
   ];
-  const stripes = UrbanGenerator.createCrosswalk(crosswalkLine, { crosswalkDepth: 3 });
+  const all = UrbanGenerator.createCrosswalk(crosswalkLine, { crosswalkDepth: 3 });
+  assert.strictEqual(all[0].type, 'LineString', 'primeiro item é a linha-guia (mestre)');
+  assert.strictEqual(readGroup(all[0]).papel, 'mestre');
+  const stripes = all.slice(1);
   assert(stripes.length >= 8, `Gera múltiplas barras brancas na faixa (${stripes.length})`);
   assert.strictEqual(stripes[0].type, 'Polygon');
   assert.strictEqual(stripes[0].layerId, URBAN_LAYER_IDS.signage);
+  assert.strictEqual(readGroup(stripes[0]).groupId, readGroup(all[0]).groupId, 'barras no mesmo grupo');
   console.log('✔ Sinalização vertical e horizontal passou');
 }
 
@@ -266,6 +273,139 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   assert.strictEqual(app._urbanMode, 'street');
   assert.strictEqual(streets.visible, true, 'camada oculta é reexibida ao desenhar');
   console.log('✔ Camada bloqueada/oculta passou');
+}
+
+{
+  // ---- Elementos paramétricos (grupos) ----
+  const ref = [-23.766, -53.320];
+  const pd = Geodesy.metersPerDegree(ref[0]);
+  const P = (x, y) => [ref[0] + y / pd.lat, ref[1] + x / pd.lng];
+  const saved = [];
+  const removed = [];
+  const app = {
+    layers: UrbanGenerator.ensureUrbanLayers([]).layers,
+    features: [],
+    pushHistory: () => {},
+    saveFeaturesBulk: (l) => saved.push(...l),
+    removeFeaturesBulk: (ids) => removed.push(...ids),
+    mapEngine: { updateFeature() {}, removeFeature() {} }
+  };
+
+  // Rua: eixo mestre + pista + calçada, todos no mesmo grupo
+  const street = UrbanGenerator.generateStreetFromAxis([P(0, 0), P(100, 0)], { streetName: 'Rua A', roadWidth: 8, sidewalkWidth: 2 });
+  app.features.push(...street);
+  const axis = street.find(f => readGroup(f).papel === 'mestre');
+  assert.strictEqual(street.length, 3);
+  assert.strictEqual(new Set(street.map(f => readGroup(f).groupId)).size, 1);
+  const idsBefore = street.map(f => f.id).sort();
+
+  // Alterar largura regera mantendo ids
+  let res = UrbanParametricSync.regenerate(app, axis.id, { roadWidth: 12 }, { history: false });
+  assert.ok(res, 'regenerou');
+  assert.deepStrictEqual(app.features.map(f => f.id).sort(), idsBefore, 'ids preservados');
+  const road = app.features.find(f => readGroup(f).papel === 'pista');
+  assert.ok(road.properties.largura_pista_m.startsWith('12'), 'pista com 12 m');
+  assert.strictEqual(readGroup(axis).params.roadWidth, 12, 'parâmetro gravado no mestre');
+
+  // Calçada 0 remove a calçada; voltar recria
+  res = UrbanParametricSync.regenerate(app, axis.id, { sidewalkWidth: 0 }, { history: false });
+  assert.strictEqual(app.features.filter(f => readGroup(f).papel === 'calcada').length, 0);
+  assert.strictEqual(removed.length, 1);
+  UrbanParametricSync.regenerate(app, axis.id, { sidewalkWidth: 3 }, { history: false });
+  assert.strictEqual(app.features.filter(f => readGroup(f).papel === 'calcada').length, 1);
+
+  // Editar o eixo (vértices) e disparar o gancho regera a pista
+  axis.coordinates = [P(0, 0), P(200, 0)];
+  UrbanParametricSync.onFeatureUpdated(app, axis);
+  const road2 = app.features.find(f => readGroup(f).papel === 'pista');
+  const lngs = road2.coordinates.map(c => c[1]);
+  assert.ok((Math.max(...lngs) - Math.min(...lngs)) * pd.lng > 190, 'pista acompanhou o novo eixo');
+
+  // Excluir o mestre leva os membros
+  const ids = UrbanParametricSync.expandDeletion(app.features, [axis.id]);
+  assert.strictEqual(ids.length, app.features.length, 'exclusão em cascata');
+
+  // Seleção do grupo inteiro (só ao entrar)
+  app._urbanSelGroups = new Set();
+  const road3 = app.features.find(f => readGroup(f).papel === 'pista');
+  const exp = UrbanParametricSync.expandSelection(app, [road3]);
+  assert.strictEqual(exp.length, app.features.length);
+  assert.strictEqual(UrbanParametricSync.expandSelection(app, [road3]), null, 'não reexpande depois');
+
+  // Quadra: subdividir e depois mudar o critério regera os lotes (sem duplicar)
+  const block = UrbanGenerator.formatAsBlock({
+    id: 'q1', type: 'Polygon', coordinates: [P(0, 20), P(100, 20), P(100, 60), P(0, 60)], properties: {}
+  }, { blockCode: 'Q-01' });
+  app.features = [block];
+  const sub = { lotMode: 'frontage', frontageMeters: 10, lotCount: 8, targetAreaM2: 300, doubleFront: false, orientationMode: 'auto', customAngle: 0, startNumber: 1, prefix: 'Lote' };
+  res = UrbanParametricSync.regenerate(app, 'q1', { subdivisao: sub }, { history: false });
+  assert.strictEqual(res.members, 10, '10 lotes de 10 m em 100 m');
+  res = UrbanParametricSync.regenerate(app, 'q1', { 'subdivisao.frontageMeters': 20 }, { history: false });
+  assert.strictEqual(app.features.filter(f => readGroup(f).papel === 'lote').length, 5, 'substitui, não duplica');
+  UrbanParametricSync.regenerate(app, 'q1', { quadra: 'Q-09' }, { history: false });
+  assert.ok(app.features.find(f => readGroup(f).papel === 'lote').name.startsWith('Q-09'), 'renomear quadra renomeia lotes');
+  assert.strictEqual(app.features.find(f => f.id === 'q1').name, 'Quadra Q-09');
+
+  // Placa: trocar tipo e rotação
+  const sign = UrbanGenerator.createTrafficSign(P(5, 5), { signType: 'pare' });
+  app.features = [sign];
+  UrbanParametricSync.regenerate(app, sign.id, { signType: 'semaforo', rotation: 90 }, { history: false });
+  assert.strictEqual(app.features[0].properties.codigo_placa, 'semaforo');
+  assert.strictEqual(app.features[0].style.markerRotation, 90);
+  console.log('✔ Elementos paramétricos (rua, quadra, placa) passaram');
+
+  // ---- Detecção de quadras ----
+  const hw = 7;
+  const square = [
+    { id: 'a', coords: [P(2, 0), P(98, 0)], halfWidth: hw },
+    { id: 'b', coords: [P(100, 2), P(100, 98)], halfWidth: hw },
+    { id: 'c', coords: [P(98, 100), P(2, 100)], halfWidth: hw },
+    { id: 'd', coords: [P(0, 98), P(0, 2)], halfWidth: hw }
+  ];
+  let faces = detectBlocks(square);
+  assert.strictEqual(faces.length, 1, 'circuito com folgas de 2 m fecha uma quadra');
+  assert.ok(Math.abs(faces[0].areaM2 - 84 * 84) < 120, `área ~84x84 (${faces[0].areaM2.toFixed(0)})`);
+  faces = detectBlocks(square.slice(0, 3));
+  assert.strictEqual(faces.length, 0, 'circuito aberto não gera quadra');
+  const hash = [
+    { id: 'h1', coords: [P(-50, 0), P(150, 0)], halfWidth: hw },
+    { id: 'h2', coords: [P(-50, 100), P(150, 100)], halfWidth: hw },
+    { id: 'v1', coords: [P(0, -50), P(0, 150)], halfWidth: hw },
+    { id: 'v2', coords: [P(100, -50), P(100, 150)], halfWidth: hw }
+  ];
+  faces = detectBlocks(hash);
+  assert.strictEqual(faces.length, 1, 'cruzamentos em # fecham a quadra central');
+  assert.ok(Math.abs(faces[0].areaM2 - 86 * 86) < 5);
+  // Ruas mais largas em um lado deixam a quadra menor
+  const wide = hash.map(s => (s.id === 'h1' ? { ...s, halfWidth: 12 } : s));
+  assert.ok(detectBlocks(wide)[0].areaM2 < faces[0].areaM2, 'recuo respeita a largura de cada rua');
+  console.log('✔ Detecção de quadras passou');
+
+  // Fluxo do controlador: 4 ruas → Detectar Quadras → subdividir → mexer na rua regera a quadra
+  const app2 = {
+    layers: UrbanGenerator.ensureUrbanLayers([]).layers,
+    features: [],
+    pushHistory: () => {},
+    saveFeaturesBulk: () => {},
+    removeFeaturesBulk: () => {},
+    saveMetadata: () => {},
+    refreshMapAndTable: () => {},
+    mapEngine: { updateFeature() {}, removeFeature() {}, selectFeatures() {} },
+    headerBar: { syncItems() {} }
+  };
+  [[P(0, 0), P(100, 0)], [P(100, 0), P(100, 100)], [P(100, 100), P(0, 100)], [P(0, 100), P(0, 0)]].forEach((axisPts, i) => {
+    app2.features.push(...UrbanGenerator.generateStreetFromAxis(axisPts, { streetName: `Rua ${i}`, roadWidth: 9, sidewalkWidth: 2.5 }));
+  });
+  UrbanToolController.detectBlocks(app2);
+  const autoBlocks = app2.features.filter(f => readGroup(f)?.tipo === 'quadra' && readGroup(f).papel === 'mestre');
+  assert.strictEqual(autoBlocks.length, 1, 'uma quadra detectada');
+  assert.strictEqual(autoBlocks[0].properties.deteccao, 'auto');
+  UrbanToolController.detectBlocks(app2);
+  assert.strictEqual(app2.features.filter(f => readGroup(f)?.tipo === 'quadra').length, 1, 'rodar de novo não duplica');
+  UrbanParametricSync.regenerate(app2, autoBlocks[0].id, { subdivisao: { lotMode: 'count', lotCount: 6, doubleFront: true } }, { history: false });
+  const lots1 = app2.features.filter(f => readGroup(f)?.papel === 'lote').length;
+  assert.ok(lots1 >= 4, `lotes gerados (${lots1})`);
+  console.log('✔ Fluxo Detectar Quadras (controlador) passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');

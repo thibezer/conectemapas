@@ -19,6 +19,7 @@ const ICONES = {
   eixoRua: svg('<path d="M3 12h18"/><path d="M5 7h14"/><path d="M5 17h14"/>'),
   placa: svg('<polygon points="12 2 21 7 21 15 12 20 3 15 3 7 12 2"/><line x1="12" y1="20" x2="12" y2="23"/>'),
   faixa: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/>'),
+  detectar: svg('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><circle cx="17" cy="17" r="3"/><path d="m19.2 19.2 2 2"/>'),
   camadas: svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>')
 };
 
@@ -26,6 +27,7 @@ export const EXPERIMENTAL_ITEM_IDS = [
   'exp-toggle-panel',
   'exp-draw-block',
   'exp-subdivide-lots',
+  'exp-detect-blocks',
   'exp-draw-street',
   'exp-convert-street',
   'exp-place-sign',
@@ -74,6 +76,13 @@ export function buildExperimentalTab() {
             tamanho: 'grande',
             disabled: true,
             rotuloAcessivel: 'Subdividir o polígono selecionado em lotes paramétricos'
+          },
+          {
+            id: 'exp-detect-blocks',
+            rotulo: 'Detectar Quadras',
+            icone: ICONES.detectar,
+            tamanho: 'grande',
+            rotuloAcessivel: 'Criar quadras nos espaços fechados pelas ruas'
           }
         ]
       },
@@ -161,6 +170,7 @@ export function computeExperimentalState({
     'exp-toggle-panel': { ativo: !!panelOpen, disabled: false },
     'exp-draw-block': { ativo: activeMode === 'block', disabled: !!readOnly },
     'exp-subdivide-lots': { disabled: !!readOnly || !hasPolygonSelected },
+    'exp-detect-blocks': { disabled: !!readOnly },
     'exp-draw-street': { ativo: activeMode === 'street', disabled: !!readOnly },
     'exp-convert-street': { disabled: !!readOnly || !hasLineSelected },
     'exp-place-sign': { ativo: activeMode === 'sign', disabled: !!readOnly },
