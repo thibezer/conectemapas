@@ -5,6 +5,7 @@
    ========================================================================== */
 
 import { GeometryVersionManager } from '../services/GeometryVersionManager.js';
+import { UrbanToolController } from '../controllers/UrbanToolController.js';
 
 export class AppGeometryCoordinator {
   static getToolName(tool) {
@@ -29,6 +30,9 @@ export class AppGeometryCoordinator {
 
   static setDrawingTool(app, tool) {
     if (!app.mapEngine) return;
+    if (!app._settingUrbanTool && app._urbanMode) {
+      UrbanToolController.clearMode(app);
+    }
     // Regra 2 do GEMINI.md: limpa buffers antes de trocar de ferramenta
     app.mapEngine.resetDrawingState();
     app.mapEngine.setTool(tool);

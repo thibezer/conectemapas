@@ -315,6 +315,8 @@ export class ShortcutsController {
     if ((tool === 'measure' || tool === 'measure-area') && !app.mapEngine?.isDrawing) {
       app.mapEngine.clearMeasurement();
       app.setDrawingTool?.('select');
+    } else if (app._urbanMode && !app.mapEngine?.isDrawing) {
+      app.setDrawingTool?.('select');
     }
     if (app.mapEngine) {
       app.mapEngine.clearSelection();

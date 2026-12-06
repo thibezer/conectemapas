@@ -18,6 +18,13 @@ const MODE_TO_MAP_TOOL = {
   crosswalk: 'line'
 };
 
+const MODE_TO_LAYER_KEY = {
+  block: 'blocks',
+  street: 'streets',
+  sign: 'signage',
+  crosswalk: 'signage'
+};
+
 export class UrbanToolController {
   static getContext(app) {
     const selected = SelectionStyleController.getSelectedFeatures(app) || [];
@@ -69,22 +76,42 @@ export class UrbanToolController {
     };
   }
 
+  static clearMode(app) {
+    if (!app._urbanMode) return;
+    app._urbanMode = null;
+    this.sync(app);
+  }
+
   static setMode(app, mode) {
     const next = app._urbanMode === mode ? null : mode;
     app._urbanMode = next;
     if (next && MODE_TO_MAP_TOOL[next]) {
+      const layerIds = this.ensureLayers(app, false);
+      const targetLayerId = layerIds[MODE_TO_LAYER_KEY[next]];
+      const targetLayer = (app.layers || []).find(l => l.id === targetLayerId);
+      if (targetLayer) {
+        if (targetLayer.locked) targetLayer.locked = false;
+        app.mapEngine?.setActiveDrawingLayer?.(targetLayer);
+      }
       app._settingUrbanTool = true;
       app.setDrawingTool?.(MODE_TO_MAP_TOOL[next]);
       app._settingUrbanTool = false;
+      if (app.mapEngine && app.mapEngine.activeTool !== MODE_TO_MAP_TOOL[next]) {
+        app._urbanMode = null;
+      }
     } else {
+      app._settingUrbanTool = true;
       app.setDrawingTool?.('select');
+      app._settingUrbanTool = false;
     }
     this.sync(app);
   }
 
   static clearModeIfExternalTool(app, tool) {
-    if (app._settingUrbanTool) return;
-    if (app._urbanMode && tool !== MODE_TO_MAP_TOOL[app._urbanMode]) {
+    if (app._settingUrbanTool || !app._urbanMode) return;
+    // Ignora 'select' intermediário disparado por CanvasMapEngine._handleKitCreated antes de onFeatureCreated
+    if (tool === 'select') return;
+    if (tool !== MODE_TO_MAP_TOOL[app._urbanMode]) {
       app._urbanMode = null;
     }
   }
@@ -232,7 +259,7 @@ export class UrbanToolController {
         layerId: layerIds.blocks
       });
       if (block) {
-        this._commitCreatedFeatures(app, [block], 'Criar Quadra', `Quadra ${params.blockCode || 'Q-01'} adicionada.`);
+        this._commitCreatedFeatures(app, [block], 'Criar Quadra', `Quadra ${params.blockCode || 'Q-01'} adicionada.`, { selectCreated: false });
       }
       return true;
     }
@@ -247,7 +274,7 @@ export class UrbanToolController {
         signageLayerId: layerIds.signage
       });
       if (created.length > 0) {
-        this._commitCreatedFeatures(app, created, 'Traçar Rua', `${params.streetName || 'Rua'} criada com pista e calçadas.`);
+        this._commitCreatedFeatures(app, created, 'Traçar Rua', `${params.streetName || 'Rua'} criada com pista e calçadas.`, { selectCreated: false });
       }
       return true;
     }
@@ -260,7 +287,7 @@ export class UrbanToolController {
         layerId: layerIds.signage
       });
       if (sign) {
-        this._commitCreatedFeatures(app, [sign], 'Inserir Sinalização', `Placa "${sign.name}" inserida.`);
+        this._commitCreatedFeatures(app, [sign], 'Inserir Sinalização', `Placa "${sign.name}" inserida.`, { selectCreated: false });
       }
       return true;
     }
@@ -271,7 +298,7 @@ export class UrbanToolController {
         layerId: layerIds.signage
       });
       if (stripes.length > 0) {
-        this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length} barras gerada.`);
+        this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length} barras gerada.`, { selectCreated: false });
       }
       return true;
     }
@@ -279,7 +306,7 @@ export class UrbanToolController {
     return false;
   }
 
-  static _commitCreatedFeatures(app, created, historyLabel, toastMsg) {
+  static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true } = {}) {
     if (!created || created.length === 0) return;
     ShortcutsController.pushHistory(app, historyLabel);
     app.features.push(...created);
@@ -293,7 +320,9 @@ export class UrbanToolController {
       FeatureSyncController.recordAudit(app, `${historyLabel}: ${created.length} item(ns)`, 'Urbanismo');
     }
     app.refreshMapAndTable?.();
-    app.mapEngine?.selectFeatures?.(created.map(f => f.id));
+    if (selectCreated) {
+      app.mapEngine?.selectFeatures?.(created.map(f => f.id));
+    }
     this.sync(app);
     UIToast.notificar({
       tipo: 'sucesso',

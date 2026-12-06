@@ -78,7 +78,39 @@ export class UrbanToolPanel {
   }
 
   refresh() {
-    if (this.isOpen) this.render();
+    if (!this.isOpen || !this.root) return;
+    this._syncButtonStates();
+  }
+
+  _syncButtonStates() {
+    if (!this.root) return;
+    const ctx = this.getContext() || {};
+    const setBtn = (act, { active = false, disabled = false, text = null } = {}) => {
+      const el = this.root.querySelector(`[data-act="${act}"]`);
+      if (!el) return;
+      el.classList.toggle('active', !!active);
+      if (disabled) el.setAttribute('disabled', '');
+      else el.removeAttribute('disabled');
+      if (text !== null) el.textContent = text;
+    };
+    setBtn('draw-block', {
+      active: ctx.activeMode === 'block',
+      text: ctx.activeMode === 'block' ? 'Desenhando Quadra…' : 'Desenhar Quadra'
+    });
+    setBtn('subdivide-lots', { disabled: !ctx.hasPolygonSelected });
+    setBtn('draw-street', {
+      active: ctx.activeMode === 'street',
+      text: ctx.activeMode === 'street' ? 'Traçando Rua…' : 'Traçar Nova Rua'
+    });
+    setBtn('convert-street', { disabled: !ctx.hasLineSelected });
+    setBtn('place-sign', {
+      active: ctx.activeMode === 'sign',
+      text: ctx.activeMode === 'sign' ? 'Clicando Placa…' : 'Inserir Placa'
+    });
+    setBtn('place-crosswalk', {
+      active: ctx.activeMode === 'crosswalk',
+      text: ctx.activeMode === 'crosswalk' ? 'Desenhando Faixa…' : 'Faixa Pedestres'
+    });
   }
 
   getParams() {

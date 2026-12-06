@@ -11,6 +11,8 @@ import {
   buildExperimentalTab,
   computeExperimentalState
 } from '../src/components/ExperimentalRibbon.js';
+import { UrbanToolController } from '../src/controllers/UrbanToolController.js';
+import { AppGeometryCoordinator } from '../src/bootstrap/AppGeometryCoordinator.js';
 import { Geodesy } from '../src/services/Geodesy.js';
 import { FeatureGeometryUtils } from '../src/services/MapEngine/FeatureGeometryUtils.js';
 
@@ -168,6 +170,57 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   assert.strictEqual(activeState['exp-subdivide-lots'].disabled, false);
   assert.strictEqual(activeState['exp-convert-street'].disabled, false);
   console.log('✔ Aba Experimental da Ribbon passou');
+}
+
+// ---- 6. Fluxo de desenho interativo (onToolChange('select') antes de onFeatureCreated) ----
+{
+  const synced = [];
+  const savedBatches = [];
+  const app = {
+    layers: [],
+    features: [],
+    historyUndo: [],
+    historyRedo: [],
+    _urbanMode: null,
+    _settingUrbanTool: false,
+    urbanPanel: { isOpen: false, getParams: () => ({ streetName: 'Rua Teste', roadWidth: 8, sidewalkWidth: 2, signType: 'pare' }), refresh: () => {} },
+    headerBar: { syncItems: (s) => synced.push(s) },
+    saveMetadata: () => {},
+    saveFeaturesBulk: (list) => savedBatches.push(list),
+    refreshMapAndTable: () => {},
+    mapEngine: {
+      activeTool: 'select',
+      setActiveDrawingLayer: () => {},
+      resetDrawingState: () => {},
+      setTool: (t) => { app.mapEngine.activeTool = t; }
+    },
+    setDrawingTool: (t) => AppGeometryCoordinator.setDrawingTool(app, t)
+  };
+
+  // Ativa modo Traçar Rua
+  UrbanToolController.setMode(app, 'street');
+  assert.strictEqual(app._urbanMode, 'street');
+  assert.strictEqual(app.mapEngine.activeTool, 'line');
+  assert.strictEqual(app.layers.length, 4, 'Camadas urbanas criadas automaticamente antes de desenhar');
+
+  // Simula transição intermediária de _handleKitCreated: onToolChange('select') antes de onFeatureCreated
+  UrbanToolController.clearModeIfExternalTool(app, 'select');
+  assert.strictEqual(app._urbanMode, 'street', 'Transição intermediária para select não apaga _urbanMode');
+
+  const ref = [-23.766, -53.320];
+  const perDeg = Geodesy.metersPerDegree(ref[0]);
+  const consumed = UrbanToolController.handleDrawing(app, {
+    type: 'LineString',
+    coordinates: [ref, [ref[0], ref[1] + 50 / perDeg.lng]]
+  });
+  assert.strictEqual(consumed, true, 'handleDrawing consumiu a linha da rua');
+  assert.strictEqual(savedBatches.length, 1);
+  assert.strictEqual(app.features.length, 3, 'Rua gerou calçada, pista e eixo');
+
+  // Troca explícita para select pela barra/Esc deve sair do modo urbano
+  app.setDrawingTool('select');
+  assert.strictEqual(app._urbanMode, null, 'setDrawingTool(select) encerra o modo experimental');
+  console.log('✔ Fluxo completo UrbanToolController + _handleKitCreated passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');
