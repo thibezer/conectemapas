@@ -13,6 +13,13 @@ const esc = (s) => String(s ?? '')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
+const MODE_STATUS = {
+  block: 'Desenhando quadra: clique para marcar os vértices e dê duplo clique para concluir. Esc sai.',
+  street: 'Traçando rua: clique para marcar o eixo e dê duplo clique para concluir. Esc sai.',
+  sign: 'Inserindo placa: clique no mapa onde ela deve ficar. Esc sai.',
+  crosswalk: 'Faixa de pedestres: marque dois pontos atravessando a rua. Esc sai.'
+};
+
 export class UrbanToolPanel {
   /**
    * @param {Object} options
@@ -50,6 +57,32 @@ export class UrbanToolPanel {
       signRotation: 0,
       crosswalkDepth: 3.0
     };
+    this._defaults = { ...this.params };
+  }
+
+  /** Troca de aba (re-renderiza se o painel estiver aberto). */
+  setTab(tab) {
+    if (this.activeTab === tab) return;
+    this.activeTab = tab;
+    if (this.isOpen) this.render();
+  }
+
+  /** Atualiza um parâmetro por código (ex.: próximo código de quadra) e reflete no campo. */
+  setParam(key, value) {
+    this.params[key] = value;
+    if (!this.isOpen) return;
+    const el = this.root.querySelector(`[data-param="${key}"]`);
+    if (el && el !== document.activeElement) el.value = value;
+  }
+
+  /** Mantém o painel dentro da janela (após arrastar, redimensionar ou abrir). */
+  _clampToViewport() {
+    if (!this.root || !this.root.style.left) return;
+    const rect = this.root.getBoundingClientRect();
+    const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxTop = Math.max(8, window.innerHeight - 48);
+    this.root.style.left = `${Math.min(maxLeft, Math.max(8, rect.left))}px`;
+    this.root.style.top = `${Math.min(maxTop, Math.max(8, rect.top))}px`;
   }
 
   get isOpen() {
@@ -65,11 +98,14 @@ export class UrbanToolPanel {
       this.root = document.createElement('div');
       this.root.id = 'cm-urban-studio';
       this.root.className = 'cm-urb-window';
+      this.root.setAttribute('role', 'dialog');
+      this.root.setAttribute('aria-label', 'Estúdio Urbano');
       document.body.appendChild(this.root);
       this._bindEvents();
     }
     this.root.style.display = 'flex';
     this.render();
+    this._clampToViewport();
   }
 
   close() {
@@ -85,11 +121,13 @@ export class UrbanToolPanel {
   _syncButtonStates() {
     if (!this.root) return;
     const ctx = this.getContext() || {};
+    const ro = !!ctx.readOnly;
     const setBtn = (act, { active = false, disabled = false, text = null } = {}) => {
       const el = this.root.querySelector(`[data-act="${act}"]`);
       if (!el) return;
       el.classList.toggle('active', !!active);
-      if (disabled) el.setAttribute('disabled', '');
+      if (/^(draw-|place-)/.test(act)) el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (disabled || ro) el.setAttribute('disabled', '');
       else el.removeAttribute('disabled');
       if (text !== null) el.textContent = text;
     };
@@ -98,6 +136,12 @@ export class UrbanToolPanel {
       text: ctx.activeMode === 'block' ? 'Desenhando Quadra…' : 'Desenhar Quadra'
     });
     setBtn('subdivide-lots', { disabled: !ctx.hasPolygonSelected });
+    const status = this.root.querySelector('[data-role="status"]');
+    if (status) {
+      const msg = ro ? 'Projeto somente leitura: ferramentas desativadas.' : (MODE_STATUS[ctx.activeMode] || '');
+      status.textContent = msg;
+      status.hidden = !msg;
+    }
     setBtn('draw-street', {
       active: ctx.activeMode === 'street',
       text: ctx.activeMode === 'street' ? 'Traçando Rua…' : 'Traçar Nova Rua'
@@ -131,19 +175,20 @@ export class UrbanToolPanel {
           Estúdio Urbano
           <span class="cm-urb-badge">Experimental</span>
         </span>
-        <button type="button" class="cm-urb-close" data-act="close" title="Fechar">×</button>
+        <button type="button" class="cm-urb-close" data-act="close" title="Fechar" aria-label="Fechar Estúdio Urbano">×</button>
       </div>
       <div class="cm-urb-tabs" role="tablist">
-        <button type="button" class="cm-urb-tab ${this.activeTab === 'lotes' ? 'active' : ''}" data-tab="lotes">Quadras/Lotes</button>
-        <button type="button" class="cm-urb-tab ${this.activeTab === 'ruas' ? 'active' : ''}" data-tab="ruas">Ruas</button>
-        <button type="button" class="cm-urb-tab ${this.activeTab === 'sinal' ? 'active' : ''}" data-tab="sinal">Sinalização</button>
+        ${[['lotes', 'Quadras/Lotes'], ['ruas', 'Ruas'], ['sinal', 'Sinalização']].map(([id, label]) =>
+          `<button type="button" role="tab" aria-selected="${this.activeTab === id}" class="cm-urb-tab ${this.activeTab === id ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('')}
       </div>
+      <div class="cm-urb-status" data-role="status" role="status" hidden></div>
       <div class="cm-urb-body">
         ${this.activeTab === 'lotes' ? this._renderLotsTab(p, ctx) : ''}
         ${this.activeTab === 'ruas' ? this._renderStreetsTab(p, ctx) : ''}
         ${this.activeTab === 'sinal' ? this._renderSignageTab(p, ctx) : ''}
       </div>
     `;
+    this._syncButtonStates();
   }
 
   _renderLotsTab(p, ctx) {
@@ -171,7 +216,7 @@ export class UrbanToolPanel {
         </div>
         <div class="cm-urb-field">
           <span class="cm-urb-label">${modeLabel}</span>
-          <input class="cm-urb-input" type="number" min="1" step="1" data-param="${modeField}" value="${Number(modeVal) || 1}" />
+          <input class="cm-urb-input" type="number" min="${p.lotMode === 'area' ? 20 : p.lotMode === 'count' ? 1 : 2}" step="1" data-param="${modeField}" value="${Number(modeVal) || 1}" />
         </div>
         <div class="cm-urb-field">
           <span class="cm-urb-label">Orientação</span>
@@ -218,7 +263,7 @@ export class UrbanToolPanel {
         </div>
         <div class="cm-urb-field">
           <span class="cm-urb-label">Calçada cada lado (m)</span>
-          <input class="cm-urb-input" type="number" min="0" step="0.5" data-param="sidewalkWidth" value="${Number(p.sidewalkWidth) ?? 2.5}" />
+          <input class="cm-urb-input" type="number" min="0" step="0.5" data-param="sidewalkWidth" value="${Number.isFinite(Number(p.sidewalkWidth)) ? Number(p.sidewalkWidth) : 2.5}" />
         </div>
         <div class="cm-urb-field full">
           <label class="cm-urb-check">
@@ -306,9 +351,12 @@ export class UrbanToolPanel {
       if (!dragging) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
-      this.root.style.left = `${Math.max(8, origLeft + dx)}px`;
-      this.root.style.top = `${Math.max(8, origTop + dy)}px`;
+      const maxLeft = Math.max(8, window.innerWidth - this.root.offsetWidth - 8);
+      const maxTop = Math.max(8, window.innerHeight - 48);
+      this.root.style.left = `${Math.min(maxLeft, Math.max(8, origLeft + dx))}px`;
+      this.root.style.top = `${Math.min(maxTop, Math.max(8, origTop + dy))}px`;
     });
+    window.addEventListener('resize', () => this._clampToViewport());
 
     window.addEventListener('mouseup', () => { dragging = false; });
 
@@ -337,7 +385,16 @@ export class UrbanToolPanel {
       if (el.type === 'checkbox') {
         this.params[key] = el.checked;
       } else if (el.type === 'number') {
-        this.params[key] = Number(el.value);
+        let v = Number(el.value);
+        if (e.type === 'change') {
+          // Ao confirmar: vazio/inválido volta ao padrão e o valor é limitado a min/max do campo
+          if (el.value.trim() === '' || !Number.isFinite(v)) v = this._defaults[key];
+          const min = el.min !== '' ? Number(el.min) : -Infinity;
+          const max = el.max !== '' ? Number(el.max) : Infinity;
+          v = Math.min(max, Math.max(min, v));
+          el.value = String(v);
+        }
+        if (Number.isFinite(v) && el.value.trim() !== '') this.params[key] = v;
       } else {
         this.params[key] = el.value;
       }

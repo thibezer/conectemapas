@@ -35,6 +35,8 @@ export const TRAFFIC_SIGN_CATALOG = {
   pedestre: { label: 'Travessia Pedestres (A-32b)', icon: 'warning', color: '#f59e0b', size: 24 }
 };
 
+const MAX_LOT_COLUMNS = 500;
+
 function makeId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -179,6 +181,30 @@ function lineIntersection2D(p1, d1, p2, d2) {
 
 export class UrbanGenerator {
   /**
+   * Próximo código sequencial: "Q-01" → "Q-02", "Rua A" → "Rua B", "Av. Central" → "Av. Central 2".
+   * @param {string} value
+   * @param {number} [steps=1]
+   */
+  static incrementCode(value, steps = 1) {
+    let s = String(value ?? '').trim();
+    if (!s) return s;
+    for (let i = 0; i < steps; i++) {
+      const num = s.match(/^(.*?)(\d+)$/);
+      if (num) {
+        s = num[1] + String(Number(num[2]) + 1).padStart(num[2].length, '0');
+        continue;
+      }
+      const letter = s.match(/^(.*?(?:^|[^A-Za-zÀ-ÿ]))([A-Y])$/);
+      if (letter) {
+        s = letter[1] + String.fromCharCode(letter[2].charCodeAt(0) + 1);
+        continue;
+      }
+      s = `${s} 2`;
+    }
+    return s;
+  }
+
+  /**
    * Garante que as 4 camadas padrão existam no projeto sem duplicar IDs ou nomes.
    * @param {Array} layers Lista atual de camadas do app
    * @returns {{ layers: Array, added: Array }}
@@ -282,6 +308,8 @@ export class UrbanGenerator {
       cols = Math.max(1, Math.floor(totalWidth / frontageMeters));
     }
 
+    // Proteção contra parâmetros extremos (ex.: testada de 2 m em gleba de km)
+    cols = Math.min(cols, MAX_LOT_COLUMNS);
     const sliceWidth = totalWidth / cols;
     const yRanges = rows === 2
       ? [[minY, minY + totalDepth / 2], [minY + totalDepth / 2, maxY]]
@@ -421,7 +449,8 @@ export class UrbanGenerator {
   static generateStreetFromAxis(axisCoords, opts = {}) {
     const streetName = String(opts.streetName || 'Rua Projetada').trim() || 'Rua Projetada';
     const roadWidth = Math.max(2, Number(opts.roadWidth) || 9);
-    const sidewalkWidth = Math.max(0, Number(opts.sidewalkWidth) ?? 2.5);
+    const sidewalkRaw = Number(opts.sidewalkWidth);
+    const sidewalkWidth = Number.isFinite(sidewalkRaw) && opts.sidewalkWidth !== '' && opts.sidewalkWidth != null ? Math.max(0, sidewalkRaw) : 2.5;
     const totalWidth = roadWidth + sidewalkWidth * 2;
     const streetsLayerId = opts.streetsLayerId || URBAN_LAYER_IDS.streets;
     const signageLayerId = opts.signageLayerId || URBAN_LAYER_IDS.signage;

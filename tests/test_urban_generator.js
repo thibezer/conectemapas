@@ -183,7 +183,7 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
     historyRedo: [],
     _urbanMode: null,
     _settingUrbanTool: false,
-    urbanPanel: { isOpen: false, getParams: () => ({ streetName: 'Rua Teste', roadWidth: 8, sidewalkWidth: 2, signType: 'pare' }), refresh: () => {} },
+    urbanPanel: { isOpen: false, getParams: () => ({ streetName: 'Rua Teste', roadWidth: 8, sidewalkWidth: 2, signType: 'pare' }), refresh: () => {}, setParam: () => {}, setTab: () => {} },
     headerBar: { syncItems: (s) => synced.push(s) },
     saveMetadata: () => {},
     saveFeaturesBulk: (list) => savedBatches.push(list),
@@ -221,6 +221,51 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   app.setDrawingTool('select');
   assert.strictEqual(app._urbanMode, null, 'setDrawingTool(select) encerra o modo experimental');
   console.log('✔ Fluxo completo UrbanToolController + _handleKitCreated passou');
+}
+
+{
+  // Códigos sequenciais
+  assert.strictEqual(UrbanGenerator.incrementCode('Q-01'), 'Q-02');
+  assert.strictEqual(UrbanGenerator.incrementCode('Q-09'), 'Q-10');
+  assert.strictEqual(UrbanGenerator.incrementCode('Rua A'), 'Rua B');
+  assert.strictEqual(UrbanGenerator.incrementCode('Av. Central'), 'Av. Central 2');
+  assert.strictEqual(UrbanGenerator.incrementCode('Q-01', 3), 'Q-04');
+  console.log('✔ incrementCode passou');
+}
+
+{
+  // Calçada omitida não pode gerar NaN (usa 2,5 m padrão)
+  const ref = [-23.766, -53.320];
+  const perDeg = Geodesy.metersPerDegree(ref[0]);
+  const feats = UrbanGenerator.generateStreetFromAxis([ref, [ref[0], ref[1] + 50 / perDeg.lng]], { roadWidth: 8 });
+  const sidewalk = feats.find(f => f.properties.tipo_urbano === 'calcada');
+  assert.ok(sidewalk, 'calçada gerada com largura padrão');
+  assert.ok(sidewalk.coordinates.every(c => Number.isFinite(c[0]) && Number.isFinite(c[1])), 'sem NaN nas coordenadas');
+  const noWalk = UrbanGenerator.generateStreetFromAxis([ref, [ref[0], ref[1] + 50 / perDeg.lng]], { sidewalkWidth: 0 });
+  assert.ok(!noWalk.some(f => f.properties.tipo_urbano === 'calcada'), 'calçada 0 não gera passeio');
+  console.log('✔ Calçada padrão/zero passou');
+}
+
+{
+  // Somente leitura e camada bloqueada/oculta
+  const toasts = [];
+  const app = {
+    layers: [], features: [],
+    mapEngine: { activeTool: 'select', setActiveDrawingLayer() {}, resetDrawingState() {}, setTool(t) { this.activeTool = t; } },
+    setDrawingTool(t) { this.mapEngine.activeTool = t; },
+    saveMetadata() {}, refreshMapAndTable() {}
+  };
+  UrbanToolController.ensureLayers(app, false);
+  app.layers.find(l => l.id === URBAN_LAYER_IDS.blocks).locked = true;
+  UrbanToolController.setMode(app, 'block');
+  assert.strictEqual(app._urbanMode, null, 'camada bloqueada impede o modo (não desbloqueia sozinha)');
+
+  const streets = app.layers.find(l => l.id === URBAN_LAYER_IDS.streets);
+  streets.visible = false;
+  UrbanToolController.setMode(app, 'street');
+  assert.strictEqual(app._urbanMode, 'street');
+  assert.strictEqual(streets.visible, true, 'camada oculta é reexibida ao desenhar');
+  console.log('✔ Camada bloqueada/oculta passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');

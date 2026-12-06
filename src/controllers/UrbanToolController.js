@@ -18,18 +18,27 @@ const MODE_TO_MAP_TOOL = {
   crosswalk: 'line'
 };
 
-const MODE_TO_LAYER_KEY = {
-  block: 'blocks',
-  street: 'streets',
-  sign: 'signage',
-  crosswalk: 'signage'
+/** Camadas urbanas que cada ação grava (para checar bloqueio/visibilidade). */
+const MODE_LAYER_KEYS = {
+  block: ['blocks'],
+  street: ['streets', 'signage'],
+  sign: ['signage'],
+  crosswalk: ['signage'],
+  subdivide: ['lots'],
+  convert: ['streets', 'signage']
 };
+
+/** Camada ativa de desenho de cada modo. */
+const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage' };
+
+const isConvertibleLine = (f) =>
+  f.type === 'LineString' && f.properties?.tipo_urbano !== 'sinalizacao_horizontal';
 
 export class UrbanToolController {
   static getContext(app) {
     const selected = SelectionStyleController.getSelectedFeatures(app) || [];
     const hasPolygonSelected = selected.some(f => f.type === 'Polygon' && !FeatureSyncController.isFeatureLocked(app, f.id));
-    const hasLineSelected = selected.some(f => f.type === 'LineString' && !FeatureSyncController.isFeatureLocked(app, f.id));
+    const hasLineSelected = selected.some(f => isConvertibleLine(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
     const readOnly = typeof document !== 'undefined' && document.body?.classList?.contains('cm-readonly');
     return {
       panelOpen: !!app.urbanPanel?.isOpen,
@@ -76,6 +85,39 @@ export class UrbanToolController {
     };
   }
 
+  static isReadOnly() {
+    return typeof document !== 'undefined' && !!document.body?.classList?.contains('cm-readonly');
+  }
+
+  /**
+   * Garante as camadas urbanas, recusa se alguma estiver bloqueada e torna visíveis as ocultas
+   * (senão o que for criado "some" do mapa).
+   * @returns {Object|null} ids das camadas ou null se a ação deve ser abortada
+   */
+  static prepareLayers(app, actionKey) {
+    const ids = this.ensureLayers(app, false);
+    const layers = (MODE_LAYER_KEYS[actionKey] || [])
+      .map(k => (app.layers || []).find(l => l.id === ids[k]))
+      .filter(Boolean);
+    const locked = layers.filter(l => l.locked);
+    if (locked.length > 0) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Camada bloqueada',
+        mensagem: `Desbloqueie a camada ${locked.map(l => `"${l.name}"`).join(', ')} para usar esta ferramenta.`,
+        duracao: 4500
+      });
+      return null;
+    }
+    const hidden = layers.filter(l => l.visible === false);
+    if (hidden.length > 0) {
+      hidden.forEach(l => { l.visible = true; });
+      app.saveMetadata?.(true);
+      app.refreshMapAndTable?.(true);
+    }
+    return ids;
+  }
+
   static clearMode(app) {
     if (!app._urbanMode) return;
     app._urbanMode = null;
@@ -86,13 +128,15 @@ export class UrbanToolController {
     const next = app._urbanMode === mode ? null : mode;
     app._urbanMode = next;
     if (next && MODE_TO_MAP_TOOL[next]) {
-      const layerIds = this.ensureLayers(app, false);
-      const targetLayerId = layerIds[MODE_TO_LAYER_KEY[next]];
-      const targetLayer = (app.layers || []).find(l => l.id === targetLayerId);
-      if (targetLayer) {
-        if (targetLayer.locked) targetLayer.locked = false;
-        app.mapEngine?.setActiveDrawingLayer?.(targetLayer);
+      const layerIds = this.prepareLayers(app, next);
+      if (!layerIds) {
+        app._urbanMode = null;
+        this.sync(app);
+        return;
       }
+      const targetLayerId = layerIds[MODE_ACTIVE_LAYER[next]];
+      const targetLayer = (app.layers || []).find(l => l.id === targetLayerId);
+      if (targetLayer) app.mapEngine?.setActiveDrawingLayer?.(targetLayer);
       app._settingUrbanTool = true;
       app.setDrawingTool?.(MODE_TO_MAP_TOOL[next]);
       app._settingUrbanTool = false;
@@ -131,21 +175,30 @@ export class UrbanToolController {
   }
 
   static handleAction(app, act, params = {}) {
+    if (this.isReadOnly()) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Somente leitura',
+        mensagem: 'Este projeto está em modo somente leitura; as ferramentas urbanas estão desativadas.',
+        duracao: 3500
+      });
+      return;
+    }
     switch (act) {
       case 'draw-block':
-        if (app.urbanPanel) app.urbanPanel.activeTab = 'lotes';
+        app.urbanPanel?.setTab('lotes');
         this.setMode(app, 'block');
         break;
       case 'draw-street':
-        if (app.urbanPanel) app.urbanPanel.activeTab = 'ruas';
+        app.urbanPanel?.setTab('ruas');
         this.setMode(app, 'street');
         break;
       case 'place-sign':
-        if (app.urbanPanel) app.urbanPanel.activeTab = 'sinal';
+        app.urbanPanel?.setTab('sinal');
         this.setMode(app, 'sign');
         break;
       case 'place-crosswalk':
-        if (app.urbanPanel) app.urbanPanel.activeTab = 'sinal';
+        app.urbanPanel?.setTab('sinal');
         this.setMode(app, 'crosswalk');
         break;
       case 'subdivide-lots':
@@ -173,11 +226,16 @@ export class UrbanToolController {
       return;
     }
 
-    const layerIds = this.ensureLayers(app, false);
+    const layerIds = this.prepareLayers(app, 'subdivide');
+    if (!layerIds) return;
     const created = [];
-    let startNum = Math.max(1, Number(params.startNumber) || 1);
+    const startNum = Math.max(1, Number(params.startNumber) || 1);
+    const baseCode = params.blockCode || 'Q-01';
 
-    for (const poly of selected) {
+    selected.forEach((poly, idx) => {
+      // Quadra desenhada pela ferramenta já tem código próprio; várias seleções ganham códigos sequenciais
+      const code = poly.properties?.quadra
+        || (selected.length > 1 ? UrbanGenerator.incrementCode(baseCode, idx) : baseCode);
       const lots = UrbanGenerator.subdivideBlockToLots(poly, {
         mode: params.lotMode || 'frontage',
         frontageMeters: params.frontageMeters ?? 12,
@@ -185,20 +243,19 @@ export class UrbanToolController {
         targetAreaM2: params.targetAreaM2 ?? 300,
         doubleFront: params.doubleFront !== false,
         orientation: params.orientationValue ?? 'auto',
-        blockCode: params.blockCode || 'Q-01',
+        blockCode: code,
         prefix: params.lotPrefix || 'Lote',
         startNumber: startNum,
         layerId: layerIds.lots
       });
-      startNum += lots.length;
       created.push(...lots);
-    }
+    });
 
     if (created.length === 0) {
       UIToast.notificar({
         tipo: 'alerta',
         titulo: 'Nenhum lote gerado',
-        mensagem: 'A área selecionada é pequena demais para os parâmetros informados.',
+        mensagem: 'A área selecionada é pequena demais para os parâmetros informados (reduza a testada, a área alvo ou a quantidade).',
         duracao: 3500
       });
       return;
@@ -209,19 +266,20 @@ export class UrbanToolController {
 
   static convertSelectedLinesToStreets(app, params = {}) {
     const selected = (SelectionStyleController.getSelectedFeatures(app) || [])
-      .filter(f => f.type === 'LineString' && !FeatureSyncController.isFeatureLocked(app, f.id));
+      .filter(f => isConvertibleLine(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
 
     if (selected.length === 0) {
       UIToast.notificar({
         tipo: 'alerta',
         titulo: 'Converter Eixo em Rua',
-        mensagem: 'Selecione uma ou mais linhas no mapa para gerar o sistema viário.',
+        mensagem: 'Selecione uma ou mais linhas (que não sejam sinalização) no mapa para gerar o sistema viário.',
         duracao: 3500
       });
       return;
     }
 
-    const layerIds = this.ensureLayers(app, false);
+    const layerIds = this.prepareLayers(app, 'convert');
+    if (!layerIds) return;
     const created = [];
     selected.forEach((line, idx) => {
       const name = selected.length > 1
@@ -237,9 +295,11 @@ export class UrbanToolController {
       }));
     });
 
-    if (created.length > 0) {
-      this._commitCreatedFeatures(app, created, 'Gerar Sistema Viário', `${selected.length} rua(s) gerada(s) com pista e calçadas.`);
+    if (created.length === 0) {
+      this._warnNothingCreated('Converter Eixo em Rua', 'As linhas selecionadas são curtas ou degeneradas demais para gerar uma rua.');
+      return;
     }
+    this._commitCreatedFeatures(app, created, 'Gerar Sistema Viário', `${selected.length} rua(s) gerada(s) com pista e calçadas.`);
   }
 
   /**
@@ -251,15 +311,17 @@ export class UrbanToolController {
     if (!mode || !rawFeature) return false;
 
     const params = app.urbanPanel?.getParams?.() || {};
-    const layerIds = this.ensureLayers(app, false);
+    const layerIds = this.prepareLayers(app, mode);
+    if (!layerIds) return true;
 
     if (mode === 'block' && rawFeature.type === 'Polygon') {
-      const block = UrbanGenerator.formatAsBlock(rawFeature, {
-        blockCode: params.blockCode || 'Q-01',
-        layerId: layerIds.blocks
-      });
+      const code = params.blockCode || 'Q-01';
+      const block = UrbanGenerator.formatAsBlock(rawFeature, { blockCode: code, layerId: layerIds.blocks });
       if (block) {
-        this._commitCreatedFeatures(app, [block], 'Criar Quadra', `Quadra ${params.blockCode || 'Q-01'} adicionada.`, { selectCreated: false });
+        this._commitCreatedFeatures(app, [block], 'Criar Quadra', `Quadra ${code} adicionada.`, { selectCreated: false });
+        app.urbanPanel?.setParam('blockCode', UrbanGenerator.incrementCode(code));
+      } else {
+        this._warnNothingCreated('Criar Quadra', 'Não foi possível criar a quadra com este desenho.');
       }
       return true;
     }
@@ -274,7 +336,11 @@ export class UrbanToolController {
         signageLayerId: layerIds.signage
       });
       if (created.length > 0) {
-        this._commitCreatedFeatures(app, created, 'Traçar Rua', `${params.streetName || 'Rua'} criada com pista e calçadas.`, { selectCreated: false });
+        const name = params.streetName || 'Rua Projetada';
+        this._commitCreatedFeatures(app, created, 'Traçar Rua', `${name} criada com pista e calçadas.`, { selectCreated: false });
+        app.urbanPanel?.setParam('streetName', UrbanGenerator.incrementCode(name));
+      } else {
+        this._warnNothingCreated('Traçar Rua', 'O eixo é curto demais. Trace uma linha com pelo menos dois pontos distintos.');
       }
       return true;
     }
@@ -288,6 +354,8 @@ export class UrbanToolController {
       });
       if (sign) {
         this._commitCreatedFeatures(app, [sign], 'Inserir Sinalização', `Placa "${sign.name}" inserida.`, { selectCreated: false });
+      } else {
+        this._warnNothingCreated('Inserir Sinalização', 'Posição inválida para a placa.');
       }
       return true;
     }
@@ -299,11 +367,17 @@ export class UrbanToolController {
       });
       if (stripes.length > 0) {
         this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length} barras gerada.`, { selectCreated: false });
+      } else {
+        this._warnNothingCreated('Criar Faixa de Pedestres', 'A linha precisa ter pelo menos 1 m de largura, atravessando a rua.');
       }
       return true;
     }
 
     return false;
+  }
+
+  static _warnNothingCreated(titulo, mensagem) {
+    UIToast.notificar({ tipo: 'alerta', titulo, mensagem, duracao: 3500 });
   }
 
   static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true } = {}) {
