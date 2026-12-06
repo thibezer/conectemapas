@@ -286,3 +286,88 @@ test('Fase 3: PrintExporter - Consistência Tela vs Exportação (Grade, Rosa do
   const wrapped = PrintExporter.wrapTextLines(ctx, 'Linha muito longa para caber em uma unica linha estreita', 80);
   assert.ok(wrapped.length >= 3, 'Texto longo deve ser quebrado em múltiplas linhas');
 });
+
+test('Fase 3: PrintAtlasEngine - Restauração ao desativar, reset, atlas.total=0 e segurança de expressões', () => {
+  let setViewArgs = null;
+  const mockLeafletMap = {
+    fitBounds: () => {},
+    setView: (center, zoom, opts) => { setViewArgs = { center, zoom, opts }; },
+    getCenter: () => ({ lat: -15.795, lng: -47.875 }),
+    getZoom: () => 16
+  };
+  const mapItem = {
+    id: 'item-map-main',
+    type: 'map',
+    view: { center: [-20.0, -40.0], zoom: 12 },
+    scale: 25000
+  };
+  const refreshedItems = [];
+  const mockComposer = {
+    projectName: 'Atlas Seguro',
+    layers: [{ id: 'l1', name: 'Lotes' }, { id: 'l2', name: 'Linhas' }],
+    features: [
+      {
+        id: 'f1',
+        layerId: 'l1',
+        type: 'Polygon',
+        name: 'Lote 01',
+        coordinates: [[[-89.9, -179.9], [-89.9, -179.5], [-89.5, -179.5], [-89.5, -179.9]], [[95, 200]]],
+        properties: { _cm: { secret: true }, normal: 'OK' }
+      },
+      {
+        id: 'f2',
+        layerId: 'l2',
+        type: 'LineString',
+        name: 'Linha 01',
+        coordinates: [[-15.79, -47.88], [-15.80, -47.87]]
+      }
+    ],
+    items: [
+      mapItem,
+      { id: 'v1', type: 'table_vertices' }
+    ],
+    leafletMaps: new Map([['item-map-main', mockLeafletMap]]),
+    refreshItemContent: (it) => refreshedItems.push(it.id)
+  };
+
+  const engine = new PrintAtlasEngine(mockComposer);
+  engine.setLayerId('l1');
+  engine.setEnabled(true);
+
+  // Mudou view e scale ao ativar
+  assert.deepStrictEqual(mapItem.view, { center: [-15.795, -47.875], zoom: 16 });
+  assert.notStrictEqual(mapItem.scale, 25000);
+
+  // refreshComposerVisuals não deve duplicar table_vertices
+  assert.strictEqual(refreshedItems.filter(id => id === 'v1').length, 1, 'table_vertices deve ser atualizado apenas uma vez');
+
+  // Segurança em expressões: hasOwnProperty e chaves '_'
+  assert.strictEqual(engine.evaluateExpressions('[% toString %] [% constructor %]'), '[% toString %] [% constructor %]');
+  assert.strictEqual(engine.evaluateExpressions('[% _cm %] [% prop._cm %] [% normal %]'), '[% _cm %] [% prop._cm %] OK');
+
+  // Coordenadas fora de [-90, 90] / [-180, 180] ignoradas no computeFeatureBounds
+  const b = PrintAtlasEngine.computeFeatureBounds(mockComposer.features[0]);
+  assert.strictEqual(b.maxLat, -89.5);
+  assert.strictEqual(b.maxLng, -179.5);
+
+  // Desativar restaura view, scale e chama setView no Leaflet
+  engine.setEnabled(false);
+  assert.deepStrictEqual(mapItem.view, { center: [-20.0, -40.0], zoom: 12 });
+  assert.strictEqual(mapItem.scale, 25000);
+  assert.deepStrictEqual(setViewArgs, { center: [-20.0, -40.0], zoom: 12, opts: { animate: false } });
+
+  // reset() desativa e limpa layerId/currentIndex
+  engine.setEnabled(true);
+  engine.reset();
+  assert.strictEqual(engine.enabled, false);
+  assert.strictEqual(engine.layerId, '');
+  assert.deepStrictEqual(mapItem.view, { center: [-20.0, -40.0], zoom: 12 });
+
+  // atlas.total retorna '0' quando vazio
+  assert.strictEqual(engine.evaluateExpressions('[% atlas.total %]'), '0');
+
+  // Área não deve ser calculada para LineString
+  engine.setLayerId('l2');
+  engine.setEnabled(true);
+  assert.strictEqual(engine.evaluateExpressions('Area:[% feature.area_m2 %]'), 'Area:');
+});

@@ -52,15 +52,18 @@ export class PrintImageUtils {
 
     const original = await PrintImageUtils.readAsDataURL(file);
     const img = await PrintImageUtils.loadImage(original);
-    const natW = img.naturalWidth || img.width;
-    const natH = img.naturalHeight || img.height;
+    const rawW = img.naturalWidth || img.width;
+    const rawH = img.naturalHeight || img.height;
+    const isSvg = file.type === 'image/svg+xml';
+    const natW = rawW > 0 ? rawW : (isSvg ? 300 : 0);
+    const natH = rawH > 0 ? rawH : (isSvg ? 300 : 0);
 
-    if (file.type === 'image/svg+xml' && original.length <= PrintImageUtils.MAX_SVG_CHARS) {
+    if (isSvg && original.length <= PrintImageUtils.MAX_SVG_CHARS) {
       return { dataUrl: original, width: natW, height: natH, resized: false };
     }
 
-    const { width, height } = PrintImageUtils.fitWithin(natW, natH);
-    if (width === natW && height === natH && original.length <= PrintImageUtils.MAX_DATA_URL_CHARS && file.type !== 'image/svg+xml') {
+    const { width, height } = PrintImageUtils.fitWithin(natW || 300, natH || 300);
+    if (width === natW && height === natH && original.length <= PrintImageUtils.MAX_DATA_URL_CHARS && !isSvg) {
       return { dataUrl: original, width, height, resized: false };
     }
 

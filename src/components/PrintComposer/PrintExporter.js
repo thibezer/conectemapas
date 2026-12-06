@@ -36,42 +36,43 @@ export class PrintExporter {
       const { canvas, usedFallback } = rendered;
       if (!canvas) return;
 
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          throw new Error('Falha ao gerar arquivo de imagem.');
-        }
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => {
+          if (!b) reject(new Error('Falha ao gerar arquivo de imagem.'));
+          else resolve(b);
+        }, 'image/png');
+      });
 
-        const cleanName = (composer.projectName || 'prancha')
-          .toLowerCase()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/\s+/g, '_');
-        const fileName = `${cleanName}_prancha_${dpi}dpi.png`;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+      const cleanName = (composer.projectName || 'prancha')
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .replace(/\s+/g, '_');
+      const fileName = `${cleanName}_prancha_${dpi}dpi.png`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
 
-        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
 
-        if (usedFallback) {
-          UIToast.notificar({
-            tipo: 'alerta',
-            titulo: 'Exportação Concluída com Salvaguarda',
-            mensagem: 'Os tiles de satélite restringiram leitura por CORS. A prancha foi exportada em fundo técnico com todos os vetores, grade, tabelas e selo nítidos.',
-            duracao: 6500
-          });
-        } else {
-          UIToast.notificar({
-            tipo: 'sucesso',
-            titulo: 'Imagem Gerada',
-            mensagem: `${fileName} (${canvas.width}×${canvas.height} px) baixada com sucesso!`,
-            duracao: 4000
-          });
-        }
-      }, 'image/png');
+      if (usedFallback) {
+        UIToast.notificar({
+          tipo: 'alerta',
+          titulo: 'Exportação Concluída com Salvaguarda',
+          mensagem: 'Os tiles de satélite restringiram leitura por CORS. A prancha foi exportada em fundo técnico com todos os vetores, grade, tabelas e selo nítidos.',
+          duracao: 6500
+        });
+      } else {
+        UIToast.notificar({
+          tipo: 'sucesso',
+          titulo: 'Imagem Gerada',
+          mensagem: `${fileName} (${canvas.width}×${canvas.height} px) baixada com sucesso!`,
+          duracao: 4000
+        });
+      }
     } catch (err) {
       console.error('[PrintExporter] Erro na exportação de imagem:', err);
       UIToast.notificar({
@@ -169,7 +170,7 @@ export class PrintExporter {
       }
     }
 
-    return { canvas, usedFallback };
+    return { canvas, usedFallback: usedFallback || Boolean(canvas?._rasterBlocked) };
   }
 
   /**
@@ -196,6 +197,7 @@ export class PrintExporter {
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 
     await this.paintSheet(ctx, composer, scaleFactor, wPx, hPx, includeTiles);
+    if (ctx.rasterBlocked) canvas._rasterBlocked = true;
     return canvas;
   }
 
@@ -315,6 +317,11 @@ export class PrintExporter {
       const cw = domEl.offsetWidth || w;
       const ch = domEl.offsetHeight || h;
       const frameW = domEl.parentElement?.clientWidth || cw;
+      const frameH = domEl.parentElement?.clientHeight || ch;
+      if (!(cw > 0) || !(ch > 0) || !(frameW > 0) || !(frameH > 0) || !(w > 0) || !(h > 0)) {
+        ctx.restore();
+        return;
+      }
       // px de exportação por px CSS (a escala do item na prancheta não conta: o contêiner é medido sem ela)
       const s = w / frameW;
       const rot = ((Number(item.rotation) || 0) * Math.PI) / 180;
@@ -334,7 +341,7 @@ export class PrintExporter {
         const spun = domEl.style.transform;
         domEl.style.transform = 'none';
         const mapRect = domEl.getBoundingClientRect();
-        const screenPerCss = mapRect.width / cw || 1;
+        const screenPerCss = (mapRect.width > 0 && cw > 0) ? mapRect.width / cw : 1;
         const tiles = Array.from(domEl.querySelectorAll('.leaflet-tile-pane img'))
           .filter(img => img.complete && img.naturalWidth > 0)
           .map((img) => {
@@ -875,8 +882,8 @@ export class PrintExporter {
     ctx.fillRect(x, y, w, h);
     if (border > 0) {
       ctx.strokeStyle = item.strokeColor
-        ? PrintItemsManager.sanitizeColor(item.strokeColor, '#000000')
-        : '#000000';
+        ? PrintItemsManager.sanitizeColor(item.strokeColor, '#334155')
+        : '#334155';
       ctx.lineWidth = border;
       ctx.strokeRect(x + border / 2, y + border / 2, w - border, h - border);
     }
@@ -897,7 +904,7 @@ export class PrintExporter {
 
     if (showTitle) {
       const titleH = fs * 1.15;
-      const hdrColor = item.headerColor ? PrintItemsManager.sanitizeColor(item.headerColor, '#000000') : '#000000';
+      const hdrColor = item.headerColor ? PrintItemsManager.sanitizeColor(item.headerColor, '#111827') : '#111827';
       ctx.fillStyle = hdrColor;
       ctx.font = `bold ${fs}px ${family}`;
       ctx.textAlign = 'left';
@@ -919,26 +926,48 @@ export class PrintExporter {
     const colW = (textW - gap * (cols - 1)) / cols;
     const align = ['left', 'center', 'right', 'justify'].includes(item.textAlign) ? item.textAlign : 'left';
     const lineStep = fs * 1.35;
-    ctx.fillStyle = item.textColor ? PrintItemsManager.sanitizeColor(item.textColor, '#000000') : '#000000';
+    ctx.fillStyle = item.textColor ? PrintItemsManager.sanitizeColor(item.textColor, '#1f2937') : '#1f2937';
     ctx.font = `${fs}px ${family}`;
     ctx.textBaseline = 'middle';
-    const lines = this.wrapTextLines(ctx, evalAtlas(item.text || PrintItemsManager.TEXT_BLOCK_DEFAULT_TEXT), colW);
+    const rawBody = evalAtlas(item.text || PrintItemsManager.TEXT_BLOCK_DEFAULT_TEXT);
+    const wrappedEntries = [];
+    for (const para of String(rawBody ?? '').split('\n')) {
+      const pLines = this.wrapTextLines(ctx, para, colW);
+      pLines.forEach((t, idx) => wrappedEntries.push({ text: t, isLastInPara: idx === pLines.length - 1 }));
+    }
     const capPerCol = Math.max(1, Math.floor((bottom - first) / lineStep));
     const totalCap = capPerCol * cols;
 
-    lines.slice(0, totalCap).forEach((line, i) => {
+    wrappedEntries.slice(0, totalCap).forEach((entry, i) => {
       const colIdx = Math.floor(i / capPerCol);
       const rowIdx = i % capPerCol;
       const cx0 = left + colIdx * (colW + gap);
       const cy = first + rowIdx * lineStep + lineStep / 2;
-      const cut = lines.length > totalCap && i === totalCap - 1;
-      const drawLine = cut ? PrintTitleBlockRenderer.fit(ctx, `${line} …`, colW) : line;
+      const cut = wrappedEntries.length > totalCap && i === totalCap - 1;
+      const drawLine = cut ? PrintTitleBlockRenderer.fit(ctx, `${entry.text} …`, colW) : entry.text;
       if (align === 'center') {
         ctx.textAlign = 'center';
         ctx.fillText(drawLine, cx0 + colW / 2, cy);
       } else if (align === 'right') {
         ctx.textAlign = 'right';
         ctx.fillText(drawLine, cx0 + colW, cy);
+      } else if (align === 'justify' && !entry.isLastInPara && !cut) {
+        const words = drawLine.trim().split(/\s+/).filter(Boolean);
+        if (words.length > 1 && typeof ctx.measureText === 'function') {
+          const wordsW = words.reduce((s, word) => s + ctx.measureText(word).width, 0);
+          const spaceW = (colW - wordsW) / (words.length - 1);
+          if (Number.isFinite(spaceW) && spaceW > 0) {
+            ctx.textAlign = 'left';
+            let wx = cx0;
+            for (const word of words) {
+              ctx.fillText(word, wx, cy);
+              wx += ctx.measureText(word).width + spaceW;
+            }
+            return;
+          }
+        }
+        ctx.textAlign = 'left';
+        ctx.fillText(drawLine, cx0, cy);
       } else {
         ctx.textAlign = 'left';
         ctx.fillText(drawLine, cx0, cy);
@@ -975,12 +1004,13 @@ export class PrintExporter {
    * Renderiza Imagem / Logotipo em Alta Resolução respeitando objectFit ('contain' ou 'cover')
    */
   static async drawImageItem(ctx, item, x, y, w, h, scaleFactor = PrintCanvasEngine.BASE_PX_PER_MM) {
-    if (!item.imageUrl) return;
+    if (!item.imageUrl) return { usedFallback: false };
     const k = (Number(scaleFactor) || PrintCanvasEngine.BASE_PX_PER_MM) / PrintCanvasEngine.BASE_PX_PER_MM;
     return new Promise((resolve) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        let usedFallback = false;
         try {
           const iw = img.naturalWidth || img.width || w;
           const ih = img.naturalHeight || img.height || h;
@@ -1003,7 +1033,7 @@ export class PrintExporter {
           if (item.opacity != null && 'globalAlpha' in ctx) {
             ctx.globalAlpha = Math.min(1, Math.max(0.05, Number(item.opacity) || 1));
           }
-          if (fit === 'cover' && typeof ctx.beginPath === 'function' && typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
+          if (typeof ctx.beginPath === 'function' && typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
             ctx.beginPath();
             ctx.rect(x, y, w, h);
             ctx.clip();
@@ -1016,12 +1046,42 @@ export class PrintExporter {
             ctx.strokeRect(x + strokeW / 2, y + strokeW / 2, w - strokeW, h - strokeW);
           }
           ctx.restore();
-        } catch (e) {}
-        resolve();
+        } catch (e) {
+          console.warn('[PrintExporter] Imagem omitida por restrição de CORS ou falha de desenho:', e);
+          ctx.rasterBlocked = true;
+          usedFallback = true;
+          try { ctx.restore(); } catch (_) {}
+        }
+        resolve({ usedFallback });
       };
-      img.onerror = () => resolve();
+      img.onerror = () => {
+        console.warn('[PrintExporter] Imagem não carregada (possível bloqueio de CORS):', item.imageUrl);
+        ctx.rasterBlocked = true;
+        resolve({ usedFallback: true });
+      };
       img.src = item.imageUrl;
     });
+  }
+
+  /**
+   * Traça retângulo (arredondado quando radius > 0) sem depender de ctx.roundRect
+   */
+  static _roundedRectPath(ctx, x, y, w, h, radius) {
+    const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+    if (r <= 0 || typeof ctx.moveTo !== 'function' || typeof ctx.quadraticCurveTo !== 'function') {
+      if (typeof ctx.rect === 'function') ctx.rect(x, y, w, h);
+      return;
+    }
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    if (typeof ctx.closePath === 'function') ctx.closePath();
   }
 
   /**
@@ -1034,6 +1094,7 @@ export class PrintExporter {
       composer = null;
     }
     const k = scaleFactor / PrintCanvasEngine.BASE_PX_PER_MM;
+    const radius = Math.max(0, (Number(item.borderRadius) || 0) * k);
 
     ctx.save();
     const rot = Number(item.rotation) || 0;
@@ -1044,17 +1105,29 @@ export class PrintExporter {
     }
     if (item.fillColor) {
       ctx.fillStyle = PrintItemsManager.sanitizeColor(item.fillColor, 'transparent');
-      ctx.fillRect(x, y, w, h);
+      if (radius > 0 && typeof ctx.beginPath === 'function' && typeof ctx.fill === 'function') {
+        ctx.beginPath();
+        this._roundedRectPath(ctx, x, y, w, h, radius);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, w, h);
+      }
     }
     const strokeW = (Number(item.strokeWidth) || 0) * k;
     if (strokeW > 0) {
       ctx.strokeStyle = PrintItemsManager.sanitizeColor(item.strokeColor, '#000000');
       ctx.lineWidth = strokeW;
-      ctx.strokeRect(x + strokeW / 2, y + strokeW / 2, w - strokeW, h - strokeW);
+      if (radius > 0 && typeof ctx.beginPath === 'function' && typeof ctx.stroke === 'function') {
+        ctx.beginPath();
+        this._roundedRectPath(ctx, x + strokeW / 2, y + strokeW / 2, w - strokeW, h - strokeW, Math.max(0, radius - strokeW / 2));
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(x + strokeW / 2, y + strokeW / 2, w - strokeW, h - strokeW);
+      }
     }
-    if (typeof ctx.beginPath === 'function' && typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
+    if (typeof ctx.beginPath === 'function' && typeof ctx.clip === 'function') {
       ctx.beginPath();
-      ctx.rect(x, y, w, h);
+      this._roundedRectPath(ctx, x, y, w, h, radius);
       ctx.clip();
     }
     const fontSize = (Number(item.fontSize) || 10) * k;
@@ -1124,6 +1197,7 @@ export class PrintExporter {
       });
 
       let pdf = null;
+      let usedFallback = false;
       composer.exporting = true;
       composer.selectItem?.(null);
 
@@ -1149,7 +1223,8 @@ export class PrintExporter {
           }
 
           // Mesma página vetorial do PDF de uma prancha
-          await this.renderSheetToPdfPage(pdf, composer, dpi);
+          const pageRes = await this.renderSheetToPdfPage(pdf, composer, dpi);
+          if (pageRes?.usedFallback) usedFallback = true;
         }
       } finally {
         progress.done();
@@ -1172,12 +1247,21 @@ export class PrintExporter {
         const fileName = `${cleanName}_caderno_${sheets.length}_pranchas.pdf`;
         pdf.save(fileName);
 
-        UIToast.notificar({
-          tipo: 'sucesso',
-          titulo: 'Caderno de Pranchas Gerado',
-          mensagem: `PDF com ${sheets.length} pranchas salvo como ${fileName}.`,
-          duracao: 4500
-        });
+        if (usedFallback) {
+          UIToast.notificar({
+            tipo: 'alerta',
+            titulo: 'Caderno Gerado com Salvaguarda',
+            mensagem: `PDF com ${sheets.length} pranchas salvo como ${fileName}. Alguns fundos/imagens restringiram CORS e foram omitidos.`,
+            duracao: 6000
+          });
+        } else {
+          UIToast.notificar({
+            tipo: 'sucesso',
+            titulo: 'Caderno de Pranchas Gerado',
+            mensagem: `PDF com ${sheets.length} pranchas salvo como ${fileName}.`,
+            duracao: 4500
+          });
+        }
       }
     } catch (err) {
       console.error('[PrintExporter] Erro ao exportar todas as pranchas:', err);

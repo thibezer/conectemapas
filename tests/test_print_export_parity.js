@@ -4,6 +4,8 @@
    diferente do da tela (≈3× menor / sobrepostos) e a tabela cortava vértices em silêncio.
    ========================================================================== */
 import assert from 'assert';
+import { jsPDF } from 'jspdf';
+import { PdfVectorContext } from '../src/components/PrintComposer/PdfVectorContext.js';
 import { PrintItemsManager } from '../src/components/PrintComposer/PrintItemsManager.js';
 import { PrintExporter } from '../src/components/PrintComposer/PrintExporter.js';
 import { PrintLegendRenderer } from '../src/components/PrintComposer/PrintLegendRenderer.js';
@@ -14,14 +16,17 @@ const K = EXP / BASE;
 
 /** Contexto que registra fontes e textos (largura = 0,5 em por letra, como uma fonte média) */
 function recorder() {
-  const log = { texts: [], fonts: [], arcs: [], polys: 0 };
+  const log = { texts: [], fonts: [], arcs: [], polys: 0, quadCurves: 0, rects: [] };
   let font = '';
   const ctx = {
-    save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, closePath() {}, clip() {}, rect() {},
-    moveTo() {}, lineTo() {}, arc(x, y, r) { log.arcs.push(r); }, fill() { log.polys++; }, stroke() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, closePath() {}, clip() {},
+    rect(x, y, w, h) { log.rects.push({ x, y, w, h }); },
+    moveTo() {}, lineTo() {},
+    quadraticCurveTo() { log.quadCurves++; },
+    arc(x, y, r) { log.arcs.push(r); }, fill() { log.polys++; }, stroke() {},
     fillRect() {}, strokeRect() {}, setLineDash() {},
     set font(v) { font = v; log.fonts.push(v); }, get font() { return font; },
-    measureText(t) { const px = parseFloat(/([\d.]+)px/.exec(font)?.[1] || 10); return { width: String(t).length * px * 0.5 }; },
+    measureText(t) { const px = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] || 10); return { width: String(t).length * px * 0.5 }; },
     fillText(t, x, y) { log.texts.push({ t: String(t), x, y, font }); }
   };
   return { ctx, log };
@@ -132,6 +137,119 @@ const sizeOf = (font) => parseFloat(/([\d.]+)px/.exec(font)[1]);
   } catch { /* o contexto de teste não cobre o desenho da amostra */ }
   const name = log.texts.find(t => t.t.startsWith('Área'));
   assert.ok(name && name.t.endsWith('…'), `nome encurtado (${name?.t})`);
+}
+
+// --- Legenda muito baixa: sem erro nem dimensões/raios negativos ---
+{
+  const { ctx, log } = recorder();
+  const gPoint = { kind: 'point', fill: { color: '#ef4444', opacity: 1 }, stroke: { color: '#000000', widthMm: 0.35 }, point: { sizeMm: 4, icon: 'circulo' }, label: {} };
+  ctx.setLineDash = () => {};
+  ctx.lineWidth = 1;
+  PrintLegendRenderer.draw(ctx, {
+    entries: [
+      { name: 'Ponto A', isFilter: false, graphics: gPoint },
+      { name: 'Ponto B', isFilter: false, graphics: gPoint },
+      { name: 'Ponto C', isFilter: false, graphics: gPoint }
+    ],
+    wMm: 40,
+    hMm: 2,
+    pxPerMm: 10,
+    title: 'LEGENDA'
+  });
+  assert.ok(log.arcs.every(r => Number.isFinite(r) && r >= 0), 'legenda muito baixa não gera raio negativo ou NaN');
+}
+
+// --- Rótulo com borderRadius: traça curvas quadráticas para fundo, borda e clip ---
+{
+  const { ctx, log } = recorder();
+  PrintExporter.drawLabelItem(ctx, {
+    text: 'BORDA ARREDONDADA',
+    fontSize: 10,
+    fillColor: '#ffffff',
+    strokeColor: '#000000',
+    strokeWidth: 1,
+    borderRadius: 6,
+    width: 80,
+    height: 20
+  }, 0, 0, Math.round(80 * EXP), Math.round(20 * EXP), null, EXP);
+  assert.strictEqual(log.quadCurves, 12, 'borderRadius usa 4 curvas para fundo + 4 para borda + 4 para clip');
+}
+
+// --- Bloco de texto com alinhamento justify ---
+{
+  const { ctx, log } = recorder();
+  const item = {
+    showTitle: false,
+    text: 'primeira segunda terceira quarta quinta sexta\núltima linha',
+    textAlign: 'justify',
+    fontSize: 10,
+    width: 60,
+    height: 40
+  };
+  PrintExporter.drawTextBlockItem(ctx, item, 0, 0, Math.round(60 * EXP), Math.round(40 * EXP), null, EXP);
+  // A primeira linha quebra e tem mais de uma palavra -> justificada palavra por palavra
+  const firstWord = log.texts.find(t => t.t === 'primeira');
+  const secondWord = log.texts.find(t => t.t === 'segunda');
+  assert.ok(firstWord && secondWord && secondWord.x > firstWord.x, 'linha justificada desenha palavras separadas com espaçamento distribuído');
+  // Última linha do parágrafo não é justificada (fica inteira)
+  assert.ok(log.texts.some(t => t.t === 'última linha'), 'última linha do parágrafo não é esticada');
+}
+
+// --- PdfVectorContext: _parseFont malformado, pxPerMm <= 0 e drawImage rotacionado ---
+{
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [297, 210], compress: false });
+  const vctxSafe = new PdfVectorContext(pdf, { pxPerMm: 0 });
+  assert.strictEqual(vctxSafe.pxPerMm, 1, 'pxPerMm <= 0 cai no fallback 1');
+
+  for (const badFont of ['.px sans-serif', 'bold .px Arial', '', null]) {
+    vctxSafe.font = badFont;
+    const parsed = vctxSafe._parseFont();
+    assert.strictEqual(parsed.sizePx, 10, `_parseFont("${badFont}") retorna 10 e nunca NaN`);
+    assert.ok(Number.isFinite(parsed.sizePx), 'sizePx sempre finito');
+  }
+
+  // drawImage rotacionado usa canvas auxiliar na caixa envolvente correta
+  const prevDoc = globalThis.document;
+  const auxTransforms = [];
+  const addedImages = [];
+  const origAddImage = pdf.addImage.bind(pdf);
+  pdf.addImage = (data, fmt, x, y, w, h, ...rest) => {
+    addedImages.push({ fmt, x, y, w, h });
+    return origAddImage('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'PNG', x, y, w, h, ...rest);
+  };
+  globalThis.document = {
+    createElement: (tag) => {
+      if (tag !== 'canvas') return {};
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          setTransform: (...args) => auxTransforms.push(args),
+          drawImage: () => {}
+        }),
+        toDataURL: () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+      };
+    }
+  };
+  try {
+    const vctxRot = new PdfVectorContext(pdf, { pxPerMm: 10 });
+    vctxRot.save();
+    vctxRot.translate(500, 500);
+    vctxRot.rotate(Math.PI / 4); // 45 graus
+    const fakeImg = { naturalWidth: 100, naturalHeight: 50, width: 100, height: 50 };
+    vctxRot.drawImage(fakeImg, -100, -50, 200, 100);
+    vctxRot.restore();
+
+    assert.strictEqual(auxTransforms.length, 1, 'drawImage rotacionado renderiza no canvas auxiliar com setTransform');
+    assert.strictEqual(addedImages.length, 1, 'drawImage rotacionado adiciona imagem ao PDF');
+    // Caixa 20x10 mm girada 45° tem caixa envolvente quadrada de lado (20+10)*cos(45°) ≈ 21.21 mm
+    const expectedSide = (20 + 10) * Math.SQRT1_2;
+    assert.ok(Math.abs(addedImages[0].w - expectedSide) < 0.05, `largura da caixa envolvente = ${expectedSide.toFixed(2)} mm (veio ${addedImages[0].w.toFixed(2)})`);
+    assert.ok(Math.abs(addedImages[0].h - expectedSide) < 0.05, `altura da caixa envolvente = ${expectedSide.toFixed(2)} mm (veio ${addedImages[0].h.toFixed(2)})`);
+    assert.strictEqual(addedImages[0].fmt, 'PNG', 'imagem rotacionada usa PNG transparente');
+  } finally {
+    globalThis.document = prevDoc;
+  }
 }
 
 console.log('🎉 PARIDADE TELA × EXPORTAÇÃO DOS ITENS VALIDADA!');

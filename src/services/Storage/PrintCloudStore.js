@@ -74,8 +74,8 @@ export class PrintCloudStore {
   }
 
   /** { ok, rev } | { conflict: serverRow } | { locked: holder } */
-  async saveSheet(sheet, order, baseRev) {
-    const r = await this._post('print_save_sheet', { sheetJson: JSON.stringify(sheet), order, baseRev: baseRev ?? null });
+  async saveSheet(sheet, order, baseRev, { keepalive = false } = {}) {
+    const r = await this._post('print_save_sheet', { sheetJson: JSON.stringify(sheet), order, baseRev: baseRev ?? null }, { keepalive });
     if (r.status === 423) return { ok: false, locked: r.data.holder || 'Outro operador' };
     if (r.status === 409) return { ok: false, conflict: rowOut(r.data.sheet) };
     if (!r.ok) return { ok: false, status: r.status, error: r.data.error };

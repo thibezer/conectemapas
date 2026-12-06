@@ -138,7 +138,7 @@ export class PrintSheetsManager {
     this.saveToStorage();
 
     // Carrega na UI do compositor
-    this.composer.paperSize = target.paperSize;
+    this.composer.paperSize = JSON.parse(JSON.stringify(target.paperSize));
     this.composer.showAbntMargins = target.showAbntMargins !== false;
     this.composer.items = PrintDrawing.cloneItems(target.items);
     this.composer.manualGuides = target.manualGuides ? JSON.parse(JSON.stringify(target.manualGuides)) : { x: [], y: [] };
@@ -175,9 +175,10 @@ export class PrintSheetsManager {
 
     // Mesma folha da prancha atual: herda também as margens personalizadas
     const curPaper = this.composer.paperSize;
-    const paperSize = curPaper && curPaper.id === paperSizeKey
-      ? { ...curPaper }
+    const basePaper = curPaper && curPaper.id === paperSizeKey
+      ? curPaper
       : (this.composer.paperSizes[paperSizeKey] || this.composer.paperSizes.A4_L);
+    const paperSize = JSON.parse(JSON.stringify(basePaper));
     const margins = PrintItemsManager.sheetMargins(paperSize);
     const count = this.sheets.length + 1;
     const sheetNum = String(count).padStart(2, '0');
@@ -254,9 +255,10 @@ export class PrintSheetsManager {
     const newSheet = {
       id: `sheet-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
       name: newName,
-      paperSize: { ...cur.paperSize },
+      paperSize: JSON.parse(JSON.stringify(cur.paperSize)),
       showAbntMargins: cur.showAbntMargins,
       items: clonedItems,
+      manualGuides: cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] },
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -318,12 +320,8 @@ export class PrintSheetsManager {
     this.saveToStorage();
 
     // Se a excluída for a ativa, vai para a anterior ou primeira
-    if (wasActive) {
-      const nextIndex = Math.max(0, index - 1);
-      this.activeSheetId = this.sheets[nextIndex].id;
-      this.saveToStorage();
-      const target = this.sheets[nextIndex];
-      this.composer.paperSize = target.paperSize;
+    const applySheetToComposer = (target) => {
+      this.composer.paperSize = JSON.parse(JSON.stringify(target.paperSize));
       this.composer.showAbntMargins = target.showAbntMargins !== false;
       this.composer.items = PrintDrawing.cloneItems(target.items);
       this.composer.manualGuides = target.manualGuides ? JSON.parse(JSON.stringify(target.manualGuides)) : { x: [], y: [] };
@@ -335,10 +333,26 @@ export class PrintSheetsManager {
       this.composer.updatePropertiesPanel();
       setTimeout(() => this.composer.canvasEngine.zoomFit(), 50);
       this.composer.cloud?.onActiveSheetChanged(null);
+    };
+
+    if (wasActive) {
+      const nextIndex = Math.max(0, index - 1);
+      this.activeSheetId = this.sheets[nextIndex].id;
+      this.saveToStorage();
+      applySheetToComposer(this.sheets[nextIndex]);
     }
 
     this.updateSheetNumbersInTitleBlocks();
     this.renderSheetsSelectorDOM();
+
+    const showDeletedToast = () => {
+      UIToast.notificar({
+        tipo: 'sucesso',
+        titulo: 'Prancha Removida',
+        mensagem: `A prancha "${deleted.name}" foi excluída.`,
+        duracao: 2500
+      });
+    };
 
     if (delPromise && typeof delPromise.then === 'function') {
       delPromise.then((allowed) => {
@@ -347,20 +361,21 @@ export class PrintSheetsManager {
           if (!this.sheets.some(s => s.id === deleted.id)) {
             const restoreIdx = Math.min(index, this.sheets.length);
             this.sheets.splice(restoreIdx, 0, deleted);
+            if (wasActive) {
+              this.activeSheetId = deleted.id;
+              applySheetToComposer(deleted);
+            }
             this.updateSheetNumbersInTitleBlocks();
             this.saveToStorage({ skipCloud: true });
             this.renderSheetsSelectorDOM();
           }
+        } else {
+          showDeletedToast();
         }
       }).catch(() => {});
+    } else {
+      showDeletedToast();
     }
-
-    UIToast.notificar({
-      tipo: 'sucesso',
-      titulo: 'Prancha Removida',
-      mensagem: `A prancha "${deleted.name}" foi excluída.`,
-      duracao: 2500
-    });
   }
 
   /**
@@ -496,6 +511,14 @@ export class PrintSheetsManager {
       return true;
     } catch (e) {
       console.warn('[PrintSheetsManager] Falha ao salvar pré-definições:', e);
+      UIToast.notificar({
+        tipo: 'erro',
+        titulo: 'Pré-definições não salvas',
+        mensagem: e?.name === 'QuotaExceededError'
+          ? 'O espaço de armazenamento do navegador acabou. Libere espaço para salvar novas pré-definições.'
+          : 'Não foi possível salvar as pré-definições no navegador.',
+        duracao: 6000
+      });
       return false;
     }
   }
@@ -551,6 +574,14 @@ export class PrintSheetsManager {
       return true;
     } catch (e) {
       console.warn('[PrintSheetsManager] Biblioteca não salva:', e);
+      UIToast.notificar({
+        tipo: 'erro',
+        titulo: 'Biblioteca não salva',
+        mensagem: e?.name === 'QuotaExceededError'
+          ? 'O espaço de armazenamento do navegador acabou. Libere espaço para salvar a biblioteca de impressão.'
+          : 'Não foi possível salvar a biblioteca de impressão no navegador.',
+        duracao: 6000
+      });
       return false;
     }
   }

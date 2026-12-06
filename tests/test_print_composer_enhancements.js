@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import assert from 'assert';
+import { UIToast } from '@thibezer/ui-components-kit';
 import { PrintSmartGuides } from '../src/components/PrintComposer/PrintSmartGuides.js';
 import { PrintSheetsManager } from '../src/components/PrintComposer/PrintSheetsManager.js';
 import { PrintAlignmentHelper } from '../src/components/PrintComposer/PrintAlignmentHelper.js';
@@ -189,6 +190,108 @@ reopened.scheduleSave();
 reopened.flushPendingSave();
 const raw = JSON.parse(mockLocalStorage.getItem(PrintSheetsManager.STORAGE_PREFIX + 'proj-auto'));
 assert.strictEqual(raw.find(s => s.id === editedSheetId).items.find(i => i.type === 'map').locked, false, 'flush deve gravar a edição pendente');
+
+// 2c. Clonagem de manualGuides e paperSize (margins) em duplicateCurrentSheet, switchToSheet e createSheet
+{
+  mockLocalStorage.clear();
+  const customPapers = {
+    A4_L: { id: 'A4_L', name: 'A4 Paisagem', width: 297, height: 210, margins: { top: 10, right: 10, bottom: 10, left: 25 } }
+  };
+  const isoComposer = {
+    ...mockComposer,
+    paperSizes: customPapers,
+    paperSize: customPapers.A4_L,
+    manualGuides: { x: [50], y: [30] },
+    items: [],
+    cloud: null,
+    resetHistory: () => {}
+  };
+  const isoMgr = new PrintSheetsManager(isoComposer);
+  isoComposer.sheetsManager = isoMgr;
+  isoMgr.init('proj-iso', 'Projeto Iso', customPapers);
+  isoComposer.manualGuides = { x: [50, 120], y: [30] };
+  isoMgr.saveCurrentStateFromComposer();
+
+  // duplicateCurrentSheet copia manualGuides sem compartilhar referência
+  isoMgr.duplicateCurrentSheet();
+  const dup = isoMgr.getCurrentSheet();
+  assert.deepStrictEqual(dup.manualGuides, { x: [50, 120], y: [30] }, 'duplicateCurrentSheet deve copiar manualGuides');
+  isoComposer.manualGuides.x.push(200);
+  assert.deepStrictEqual(dup.manualGuides.x, [50, 120], 'Alterar manualGuides do compositor não deve mutar a cópia salva');
+
+  // switchToSheet clona paperSize.margins
+  const firstId = isoMgr.sheets[0].id;
+  isoMgr.switchToSheet(firstId);
+  isoComposer.paperSize.margins.top = 99;
+  assert.strictEqual(isoMgr.sheets[0].paperSize.margins.top, 10, 'switchToSheet não deve compartilhar referência de margins');
+
+  // createSheet clona paperSize.margins
+  isoMgr.createSheet('Nova A4', 'A4_L', 'basic');
+  const created = isoMgr.getCurrentSheet();
+  isoComposer.paperSize.margins.left = 77;
+  assert.notStrictEqual(created.paperSize.margins.left, 77, 'createSheet não deve compartilhar referência de margins');
+  assert.strictEqual(customPapers.A4_L.margins.left, 25, 'Dicionário original paperSizes não deve ser mutado');
+}
+
+// 2d. deleteSheet restaura activeSheetId e não exibe toast de sucesso quando nuvem recusa
+{
+  mockLocalStorage.clear();
+  const origNotificar = UIToast.notificar;
+  const toasts = [];
+  UIToast.notificar = (opts) => toasts.push(opts);
+  try {
+    const cloudComposer = {
+      ...mockComposer,
+      paperSizes,
+      paperSize: paperSizes.A4_L,
+      items: [],
+      cloud: {
+        onSheetDeleted: async () => false,
+        onActiveSheetChanged: () => {},
+        onLocalChange: () => {}
+      },
+      resetHistory: () => {}
+    };
+    const delMgr = new PrintSheetsManager(cloudComposer);
+    cloudComposer.sheetsManager = delMgr;
+    delMgr.init('proj-del', 'Projeto Del', paperSizes);
+    delMgr.createSheet('Prancha 02', 'A4_L', 'basic');
+    const activeBefore = delMgr.activeSheetId;
+    toasts.length = 0;
+
+    delMgr.deleteSheet(activeBefore);
+    await new Promise(r => setTimeout(r, 20));
+
+    assert.strictEqual(delMgr.sheets.length, 2, 'Prancha recusada pela nuvem deve ser restaurada');
+    assert.strictEqual(delMgr.activeSheetId, activeBefore, 'activeSheetId deve ser restaurado quando a prancha ativa recusada volta');
+    assert.strictEqual(toasts.some(t => t.tipo === 'sucesso' && t.titulo === 'Prancha Removida'), false, 'Não deve exibir toast de sucesso quando exclusão é recusada');
+  } finally {
+    UIToast.notificar = origNotificar;
+  }
+}
+
+// 2e. savePresets e saveLibrary notificam via UIToast em QuotaExceededError
+{
+  const origSetItem = globalThis.localStorage.setItem;
+  const origNotificar = UIToast.notificar;
+  const toasts = [];
+  UIToast.notificar = (opts) => toasts.push(opts);
+  globalThis.localStorage.setItem = () => {
+    const err = new Error('Quota exceeded');
+    err.name = 'QuotaExceededError';
+    throw err;
+  };
+  try {
+    const quotaMgr = new PrintSheetsManager(mockComposer);
+    assert.strictEqual(quotaMgr.savePresets([{ id: 'p1', paperSizeId: 'A4_L' }]), false);
+    assert.strictEqual(quotaMgr.saveLibrary({ filters: [], viewTemplates: [] }), false);
+    assert.strictEqual(toasts.length, 2, 'savePresets e saveLibrary devem notificar via UIToast em QuotaExceededError');
+    assert.ok(toasts.every(t => t.tipo === 'erro'), 'Notificações de quota devem ser do tipo erro');
+  } finally {
+    globalThis.localStorage.setItem = origSetItem;
+    UIToast.notificar = origNotificar;
+  }
+}
 
 console.log('✔ PrintSheetsManager validado com sucesso!');
 

@@ -457,6 +457,52 @@ assert.strictEqual(PrintViewResolver.resolve(catFeatures.find(f => f.id === 'c2'
 assert.strictEqual(PrintViewResolver.resolve(catFeatures.find(f => f.id === 'c5'), catCtx).fill.color, CATEGORY_PALETTES.urbano.colors[0], '"Comercial " cai no mesmo grupo de "comercial"');
 assert.ok(PrintViewResolver.legendEntries(catView, { features: catFeatures, layers, library: catLib }).some(e => e.name === 'uso: residencial'), 'Cada valor vira item da legenda');
 assert.strictEqual(PrintCategoryFilters.build(catFeatures, { field: 'prop:inexistente' }).filters.length, 0);
+
+// Correções: hiddenReason (layerDefaults + precedência de filtros), applyOverride NaN, mixWithWhite cores nomeadas, templates e categorias
+const ldView = {
+  ...PrintViewResolver.emptyView(),
+  layerDefaults: { visible: false, minScale: 500, maxScale: 5000 },
+  layers: { casas: { visible: true } }
+};
+assert.deepStrictEqual(visibleIds(ldView, 2000), ['c1', 'c2', 'c3'], 'layerDefaults.visible=false oculta demais camadas, mas layerOv.visible=true sobrescreve');
+const ldCtx = { ...PrintViewResolver.prepare(ldView, { features, layers, library }), view: ldView };
+assert.strictEqual(PrintViewResolver.hiddenReason(features.find(f => f.id === 'r1'), ldCtx), 'layer');
+assert.strictEqual(PrintViewResolver.hiddenReason(features.find(f => f.id === 'c1'), { ...ldCtx, scale: 10000 }), 'scale', 'layerDefaults.maxScale aplicado quando layerOv não define');
+
+// Precedência de filtros: filtro do topo com visible:true vence filtro abaixo com visible:false
+const precView = {
+  ...PrintViewResolver.emptyView(),
+  filters: [
+    { filterId: 'f-com', enabled: true, visible: true },
+    { filterId: 'f-casas', enabled: true, visible: false }
+  ]
+};
+assert.deepStrictEqual(visibleIds(precView), ['c1', 'a1', 'r1'], 'Filtro do topo com visible:true mantém c1 visível apesar do filtro abaixo');
+
+// applyOverride opacity NaN e mixWithWhite com cores nomeadas
+const gNan = { fill: { color: 'red', opacity: 0.4 }, stroke: { color: 'blue', widthMm: 0.2, casing: { color: null, widthMm: 0 }, altColor: null, decor: 'nenhum' }, point: { icon: 'circulo', sizeMm: 2 }, label: { dxMm: 0, dyMm: 0 }, text: { color: 'black' } };
+PrintViewResolver.applyOverride(gNan, { fill: { opacity: 'invalido' } });
+assert.strictEqual(gNan.fill.opacity, 0.4, 'Opacidade inválida mantém o valor anterior em vez de NaN');
+assert.strictEqual(PrintViewResolver.mixWithWhite('red', 0.5), '#ff8080', 'mixWithWhite suporta cores CSS nomeadas');
+assert.strictEqual(PrintViewResolver.mixWithWhite('cor_desconhecida', 0.5), 'cor_desconhecida', 'Fallback seguro para cor desconhecida');
+
+// PrintViewTemplates.assign com layers/features fotografa followProject e duplicate(null) retorna null
+const fpView = { ...PrintViewResolver.emptyView(), followProject: true };
+PrintViewTemplates.assign(fpView, 't1', layers, features);
+assert.strictEqual(fpView.followProject, false);
+assert.deepStrictEqual(fpView.layers.arvores, { visible: false });
+assert.deepStrictEqual(fpView.elements.c3, { visible: false });
+assert.strictEqual(PrintViewTemplates.duplicate(null), null);
+
+// PrintCategoryFilters ignora excluídas e evita colisão de ID no mesmo ms
+const catWithDeleted = [
+  ...catFeatures,
+  { id: 'c-del', layerId: 'casas', is_deleted: true, properties: { uso: 'fantasma' } }
+];
+assert.ok(!PrintCategoryFilters.distinctValues(catWithDeleted, 'prop:uso', ['casas']).some(v => v.value === 'fantasma'), 'Excluídas ignoradas');
+const b1 = PrintCategoryFilters.build(catFeatures, { field: 'prop:uso', layerIds: ['casas'] });
+const b2 = PrintCategoryFilters.build(catFeatures, { field: 'prop:uso', layerIds: ['casas'] });
+assert.notStrictEqual(b1.filters[0].id, b2.filters[0].id, 'IDs padrão não colidem no mesmo ms');
 console.log('✔ Mapa temático validado');
 
 console.log('\n🎉 TESTES DAS VISTAS DE MAPA PASSARAM!');

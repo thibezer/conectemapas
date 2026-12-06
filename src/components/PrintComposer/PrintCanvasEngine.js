@@ -708,7 +708,7 @@ export class PrintCanvasEngine {
       editor.remove();
       if (commit && val !== item.text) {
         item.text = val;
-        this.composer.refreshItemContent(item.id);
+        this.composer.refreshItemContent(item);
         this.composer.updatePropertiesPanel();
         this.composer.pushHistoryState('Editar Texto na Folha');
       }

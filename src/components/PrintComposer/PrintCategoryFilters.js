@@ -19,6 +19,7 @@ export const CATEGORY_PALETTES = {
 export const MAX_CATEGORIES = 24;
 
 const FIXED_FIELDS = { name: 'Nome', category: 'Categoria', type: 'Tipo de geometria' };
+let _catSeq = 0;
 
 export const PrintCategoryFilters = {
   /** Valor do campo usado para agrupar (`prop:<chave>` ou campo fixo) */
@@ -35,6 +36,7 @@ export const PrintCategoryFilters = {
   distinctValues(features, field, layerIds = []) {
     const groups = new Map();
     (features || []).forEach(f => {
+      if (!f || f.is_deleted || f._deleted || f.deleted_at) return;
       if (layerIds.length && !layerIds.includes(f.layerId)) return;
       const v = this.valueOf(f, field);
       if (v === '') return;
@@ -55,9 +57,10 @@ export const PrintCategoryFilters = {
    * Filtros (para a biblioteca) e entradas da vista (com a cor de cada valor).
    * Só os `MAX_CATEGORIES` valores mais comuns; o resto fica com o estilo da camada.
    */
-  build(features, { field, layerIds = [], palette = 'vivas', idPrefix = `cat-${Date.now().toString(36)}` }) {
+  build(features, { field, layerIds = [], palette = 'vivas', idPrefix = `cat-${Date.now().toString(36)}-${++_catSeq}` }) {
     const colors = (CATEGORY_PALETTES[palette] || CATEGORY_PALETTES.vivas).colors;
-    const values = this.distinctValues(features, field, layerIds).slice(0, MAX_CATEGORIES);
+    const allValues = this.distinctValues(features, field, layerIds);
+    const values = allValues.slice(0, MAX_CATEGORIES);
     const label = this.fieldLabel(field);
     const filters = [];
     const entries = [];
@@ -73,6 +76,6 @@ export const PrintCategoryFilters = {
       const color = colors[i % colors.length];
       entries.push({ filterId: id, enabled: true, fill: { color, opacity: 0.8 }, stroke: { color } });
     });
-    return { filters, entries, total: this.distinctValues(features, field, layerIds).length };
+    return { filters, entries, total: allValues.length };
   }
 };

@@ -258,14 +258,21 @@ export const PrintViewResolver = {
       if (layer?.visible === false || feat.visible === false) return 'project';
     }
     const layerOv = view.layers?.[feat.layerId];
-    if (layerOv?.visible === false) return 'layer';
-    if (!this.inScaleRange(layerOv, ctx.scale)) return 'scale';
+    const layerVisible = (layerOv && has(layerOv, 'visible'))
+      ? layerOv.visible
+      : view.layerDefaults?.visible;
+    if (layerVisible === false) return 'layer';
+    const effLayerOv = (view.layerDefaults || layerOv)
+      ? { ...(view.layerDefaults || {}), ...(layerOv || {}) }
+      : null;
+    if (!this.inScaleRange(effLayerOv, ctx.scale)) return 'scale';
 
     const el = view.elements?.[feat.id];
     if (el && has(el, 'visible')) return el.visible !== false ? null : 'element';
 
     for (const f of ctx.filters) {
-      if (f.entry.visible === false && f.ids.has(String(feat.id))) return 'filter';
+      if (!f.ids.has(String(feat.id))) continue;
+      if (has(f.entry, 'visible')) return f.entry.visible === false ? 'filter' : null;
     }
     return null;
   },
@@ -385,7 +392,7 @@ export const PrintViewResolver = {
     if (has(s, 'decor')) g.stroke.decor = LINE_DECORS[s.decor] ? s.decor : 'nenhum';
     const f = ov.fill || {};
     if (has(f, 'color')) g.fill.color = f.color;
-    if (has(f, 'opacity')) g.fill.opacity = Math.min(1, Math.max(0, Number(f.opacity)));
+    if (has(f, 'opacity')) g.fill.opacity = clampNum(f.opacity, 0, 1, g.fill.opacity);
     if (has(f, 'pattern')) g.fill.pattern = FILL_PATTERNS[f.pattern] ? f.pattern : 'solido';
     if (has(f, 'hatchAngle')) g.fill.hatch.angle = clampNum(f.hatchAngle, 0, 180, null);
     if (has(f, 'hatchSpacingMm')) g.fill.hatch.spacingMm = clampNum(f.hatchSpacingMm, HATCH_SPACING_MM.min, HATCH_SPACING_MM.max, HATCH_SPACING_MM.default);
@@ -460,6 +467,22 @@ export const PrintViewResolver = {
 
   parseRgb(color) {
     const v = typeof color === 'string' ? color.trim() : '';
+    if (!v) return null;
+    const named = {
+      black: [0, 0, 0],
+      white: [255, 255, 255],
+      red: [255, 0, 0],
+      green: [0, 128, 0],
+      blue: [0, 0, 255],
+      yellow: [255, 255, 0],
+      orange: [255, 165, 0],
+      purple: [128, 0, 128],
+      gray: [128, 128, 128],
+      grey: [128, 128, 128],
+      cyan: [0, 255, 255],
+      magenta: [255, 0, 255]
+    }[v.toLowerCase()];
+    if (named) return [...named];
     let m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i);
     if (m) {
       const h = m[1].length === 3 ? m[1].split('').map(c => c + c).join('') : m[1];

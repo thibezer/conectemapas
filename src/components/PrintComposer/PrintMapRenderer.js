@@ -220,23 +220,32 @@ export const PrintMapRenderer = {
       }
       return inside;
     };
+    const projPt = (ll) => {
+      const p = project(ll);
+      return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+    };
     for (const { f, g } of candidates) {
       if (g.kind === 'polygon') {
-        const polys = this.polygonsOf(f.coordinates).map(rings => rings.map(r => r.map(ll => project(ll))));
+        const polys = this.polygonsOf(f.coordinates)
+          .map(rings => rings.map(r => r.map(projPt).filter(Boolean)).filter(r => r.length >= 3))
+          .filter(rings => rings.length > 0);
         // evenodd: dentro de um número ímpar de anéis (furo não conta)
         if (polys.some(rings => rings.filter(r => inRing(point, r)).length % 2 === 1)) return f;
         if (polys.some(rings => rings.some(r => r.some((pt, i) => distSeg(point, pt, r[(i + 1) % r.length]) <= tolerance)))) return f;
       } else if (g.kind === 'line') {
-        const parts = this.linesOf(f.coordinates).map(pts => pts.map(ll => project(ll)));
+        const parts = this.linesOf(f.coordinates)
+          .map(pts => pts.map(projPt).filter(Boolean))
+          .filter(pts => pts.length >= 2);
         if (parts.some(pts => pts.some((pt, i) => i > 0 && distSeg(point, pts[i - 1], pt) <= tolerance))) return f;
       } else {
         const ll = this.pointOf(f.coordinates);
         if (!ll) continue;
-        const p = project(ll);
+        const p = projPt(ll);
+        if (!p) continue;
         let r = tolerance + 2;
         if (g.kind === 'circle') {
-          const edge = project([ll[0] + (Number(f.radius) > 0 ? Number(f.radius) : 500) / 111320, ll[1]]);
-          r = Math.max(r, Math.hypot(edge.x - p.x, edge.y - p.y));
+          const edge = projPt([ll[0] + (Number(f.radius) > 0 ? Number(f.radius) : 500) / 111320, ll[1]]);
+          if (edge) r = Math.max(r, Math.hypot(edge.x - p.x, edge.y - p.y));
         }
         if (Math.hypot(point.x - p.x, point.y - p.y) <= r) return f;
       }
@@ -308,8 +317,15 @@ export const PrintMapRenderer = {
       }
     };
 
+    const projPt = (ll) => {
+      const p = project(ll);
+      return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+    };
+
     if (g.kind === 'polygon') {
-      const polys = this.polygonsOf(f.coordinates).map(rings => rings.map(r => this._decimateProjected(r.map(ll => project(ll)))));
+      const polys = this.polygonsOf(f.coordinates)
+        .map(rings => rings.map(r => this._decimateProjected(r.map(projPt).filter(Boolean))).filter(r => r.length >= 3))
+        .filter(rings => rings.length > 0);
       if (!polys.length) return null;
       const traceOutline = () => {
         ctx.beginPath();
@@ -331,7 +347,9 @@ export const PrintMapRenderer = {
     }
 
     if (g.kind === 'line') {
-      const parts = this.linesOf(f.coordinates).map(p => this._decimateProjected(p.map(ll => project(ll))));
+      const parts = this.linesOf(f.coordinates)
+        .map(p => this._decimateProjected(p.map(projPt).filter(Boolean)))
+        .filter(p => p.length >= 2);
       if (!parts.length || !strokeOn) return parts.length ? this.lineAnchor(parts) : null;
       strokeAll(() => { ctx.beginPath(); parts.forEach(tracePath); }, parts, false);
       return this.lineAnchor(parts);
@@ -339,11 +357,13 @@ export const PrintMapRenderer = {
 
     const ll = this.pointOf(f.coordinates);
     if (!ll) return null;
-    const p = project(ll);
+    const p = projPt(ll);
+    if (!p) return null;
 
     if (g.kind === 'circle') {
       const r = Number(f.radius) > 0 ? Number(f.radius) : 500;
-      const edge = project([ll[0] + r / 111320, ll[1]]);
+      const edge = projPt([ll[0] + r / 111320, ll[1]]);
+      if (!edge) return null;
       const rPx = Math.hypot(edge.x - p.x, edge.y - p.y);
       const traceCircle = () => { ctx.beginPath(); ctx.arc(p.x, p.y, rPx, 0, Math.PI * 2); };
       traceCircle();
@@ -570,11 +590,13 @@ export const PrintMapRenderer = {
     ctx.setLineDash([]);
     if (pattern === 'pontos') {
       const r = Math.max(0.4, widthPx * 1.4);
+      // Teto de ~15.000 pontos no grid para evitar milhões de iterações em polígonos gigantes
+      const dotSpacing = Math.max(spacing, (R * 2) / Math.sqrt(15000));
       ctx.translate(cx, cy);
       if (customAngle) ctx.rotate((-angle0 * Math.PI) / 180);
       ctx.beginPath();
-      for (let x = -R; x <= R; x += spacing) {
-        for (let y = -R; y <= R; y += spacing) {
+      for (let x = -R; x <= R; x += dotSpacing) {
+        for (let y = -R; y <= R; y += dotSpacing) {
           ctx.moveTo(x + r, y);
           ctx.arc(x, y, r, 0, Math.PI * 2);
         }
@@ -614,9 +636,12 @@ export const PrintMapRenderer = {
         best = { x: cx / (6 * a), y: cy / (6 * a), angle: 0 };
       }
     });
-    if (best && Number.isFinite(best.x)) return best;
-    const all = polys.flatMap(rings => rings[0]);
-    return { x: all.reduce((s, p) => s + p.x, 0) / all.length, y: all.reduce((s, p) => s + p.y, 0) / all.length, angle: 0 };
+    if (best && Number.isFinite(best.x) && Number.isFinite(best.y)) return best;
+    const all = polys.flatMap(rings => rings[0] || []);
+    if (!all.length) return null;
+    const ax = all.reduce((s, p) => s + p.x, 0) / all.length;
+    const ay = all.reduce((s, p) => s + p.y, 0) / all.length;
+    return Number.isFinite(ax) && Number.isFinite(ay) ? { x: ax, y: ay, angle: 0 } : null;
   },
 
   /** Meio da parte mais longa, alinhado ao segmento e sempre legível (não fica de cabeça para baixo) */
@@ -645,8 +670,9 @@ export const PrintMapRenderer = {
   drawLabel(ctx, { anchor, g, f }, pxPerMm) {
     const text = PrintViewResolver.labelText(f, g.label.text);
     if (!text) return;
-    const style = { sizePt: g.label.sizePt, color: g.label.color, halo: g.label.halo, font: g.label.font, bold: g.label.bold };
-    const sizePx = g.label.sizePt * PT_TO_MM * pxPerMm;
+    const safeSizePt = Number.isFinite(Number(g.label.sizePt)) && Number(g.label.sizePt) > 0 ? Number(g.label.sizePt) : 7;
+    const style = { sizePt: safeSizePt, color: g.label.color, halo: g.label.halo, font: g.label.font, bold: g.label.bold };
+    const sizePx = safeSizePt * PT_TO_MM * pxPerMm;
     const lift = sizePx * 0.7 + g.stroke.widthMm * pxPerMm;
     // Chamada: texto deslocado, sem girar, com linha-guia saindo da feição
     const dx = (Number(g.label.dxMm) || 0) * pxPerMm;
@@ -686,7 +712,8 @@ export const PrintMapRenderer = {
    */
   drawCurvedText(ctx, text, pts, pathLen, { sizePt, color, halo, font, bold, lift = 0 }, pxPerMm) {
     if (!pts || pts.length < 2) return false;
-    const sizePx = Math.max(1, sizePt * PT_TO_MM * pxPerMm);
+    const safeSizePt = Number.isFinite(Number(sizePt)) && Number(sizePt) > 0 ? Number(sizePt) : 7;
+    const sizePx = Math.max(1, safeSizePt * PT_TO_MM * pxPerMm);
     const path = pts[pts.length - 1].x < pts[0].x ? [...pts].reverse() : pts;
     const cum = [0];
     for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
@@ -741,7 +768,8 @@ export const PrintMapRenderer = {
 
   /** Texto em pt de papel, multilinha, com halo branco opcional e família de fonte */
   drawText(ctx, text, x, y, { sizePt, color, halo, align = 'center', bold = false, font }, pxPerMm) {
-    const sizePx = Math.max(1, sizePt * PT_TO_MM * pxPerMm);
+    const safeSizePt = Number.isFinite(Number(sizePt)) && Number(sizePt) > 0 ? Number(sizePt) : 7;
+    const sizePx = Math.max(1, safeSizePt * PT_TO_MM * pxPerMm);
     const lines = String(text).split('\n');
     ctx.save();
     ctx.font = `${bold ? 'bold ' : ''}${sizePx}px ${PrintFonts.css(font)}`;

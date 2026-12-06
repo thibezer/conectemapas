@@ -108,7 +108,14 @@ export class PrintComposerModal {
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => {
         this.sheetsManager.flushPendingSave();
-        if (this.isOpen) this.cloud?.stop({ keepalive: true });
+        if (this.isOpen) {
+          if (this._libraryPushTimer) {
+            clearTimeout(this._libraryPushTimer);
+            this._libraryPushTimer = null;
+            this.cloud?.pushLibrary();
+          }
+          this.cloud?.stop({ keepalive: true });
+        }
       });
     }
   }
@@ -153,7 +160,7 @@ export class PrintComposerModal {
   captureState(actionName) {
     return {
       paperSizeId: this.paperSize.id,
-      paperSize: { ...this.paperSize },
+      paperSize: JSON.parse(JSON.stringify(this.paperSize)),
       showAbntMargins: this.showAbntMargins,
       items: JSON.parse(JSON.stringify(this.items || [])),
       manualGuides: JSON.parse(JSON.stringify(this.manualGuides || { x: [], y: [] })),
@@ -204,9 +211,9 @@ export class PrintComposerModal {
   applyHistorySnapshot(state) {
     if (!state) return;
     if (state.paperSize?.width) {
-      this.paperSize = { ...state.paperSize };
+      this.paperSize = JSON.parse(JSON.stringify(state.paperSize));
     } else if (state.paperSizeId && this.paperSizes[state.paperSizeId]) {
-      this.paperSize = this.paperSizes[state.paperSizeId];
+      this.paperSize = JSON.parse(JSON.stringify(this.paperSizes[state.paperSizeId]));
     }
     this.showAbntMargins = state.showAbntMargins !== false;
     this.items = PrintDrawing.cloneItems(state.items);
@@ -489,7 +496,10 @@ export class PrintComposerModal {
     if (!fromCloud) {
       // Edições em rajada (cor arrastada no modelo) viram um envio só
       clearTimeout(this._libraryPushTimer);
-      this._libraryPushTimer = setTimeout(() => this.cloud?.pushLibrary(), 800);
+      this._libraryPushTimer = setTimeout(() => {
+        this._libraryPushTimer = null;
+        this.cloud?.pushLibrary();
+      }, 800);
     }
   }
 
@@ -569,8 +579,18 @@ export class PrintComposerModal {
     this.clearTempStates();
     this.visibilityDialog?.close();
     this.shortcutsDialog?.close();
+    if (this.sheetsManager) {
+      this.sheetsManager.flushPendingSave?.();
+      if (!this.readOnly && !this.exporting) {
+        this.sheetsManager.saveCurrentStateFromComposer();
+      }
+    }
+    if (this._libraryPushTimer) {
+      clearTimeout(this._libraryPushTimer);
+      this._libraryPushTimer = null;
+      this.cloud?.pushLibrary();
+    }
     this.cloud?.stop();
-    if (this.sheetsManager) this.sheetsManager.saveCurrentStateFromComposer();
     this.destroyLeafletMaps();
     if (this.canvasEngine) this.canvasEngine.destroy();
     const modal = document.getElementById('cm-print-composer-modal');
@@ -887,7 +907,7 @@ export class PrintComposerModal {
              data-item-type="${item.type}"
              style="left: ${xPx}px; top: ${yPx}px; width: ${wPx}px; height: ${hPx}px; z-index: ${index + 1};">
           <div class="cm-item-scaler" style="${this.getScalerStyle(item)}">${this.getItemInnerContent(item)}</div>
-          ${isSel && !item.locked ? this.getResizeHandlesHTML() : ''}
+          ${isSel && !item.locked && (!this.selectedItemIds || this.selectedItemIds.size <= 1) ? this.getResizeHandlesHTML() : ''}
         </div>
       `;
     }).join('');
@@ -971,6 +991,12 @@ export class PrintComposerModal {
       this.selectedItemIds.add(itemId);
     }
 
+    this._syncSelectionDOM();
+    this.updatePropertiesPanel();
+  }
+
+  _syncSelectionDOM() {
+    if (typeof document === 'undefined') return;
     // Remove classes selected e alças anteriores em todos os itens
     document.querySelectorAll('.cm-print-item').forEach(el => {
       const id = el.getAttribute('data-item-id');
@@ -986,14 +1012,21 @@ export class PrintComposerModal {
         }
       }
     });
-
-    this.updatePropertiesPanel();
   }
 
   selectItems(itemIds = []) {
+    if (this.selectedGuide) {
+      this.selectedGuide = null;
+      this.canvasEngine?.renderManualGuides?.();
+    }
+    const validIds = new Set(this.items.map(i => i.id));
     this.selectedItemIds.clear();
-    itemIds.forEach(id => this.selectedItemIds.add(id));
-    this.selectItem(this.selectedItemId, { additive: false });
+    itemIds.forEach(id => {
+      if (validIds.has(id)) this.selectedItemIds.add(id);
+    });
+    if (this.selectedItemIds.size > 0) this.panelTab = 'item';
+    this._syncSelectionDOM();
+    this.updatePropertiesPanel();
   }
 
   deleteItems(itemIds = []) {
@@ -1436,15 +1469,17 @@ export class PrintComposerModal {
 
   /** Redesenha só o conteúdo de um item; mapas só atualizam grade e escala (o Leaflet não é recriado) */
   refreshItemContent(item) {
-    if (item.type === 'map' || item.type === 'inset_map') {
-      this.mapRefreshers.get(item.id)?.();
-      this.redrawMapVectors(item.id);
+    const target = typeof item === 'string' ? this.items.find(i => i.id === item) : item;
+    if (!target) return;
+    if (target.type === 'map' || target.type === 'inset_map') {
+      this.mapRefreshers.get(target.id)?.();
+      this.redrawMapVectors(target.id);
       return;
     }
-    const scaler = document.querySelector(`[data-item-id="${item.id}"] > .cm-item-scaler`);
-    if (scaler) scaler.innerHTML = this.getItemInnerContent(item);
-    if (PrintItemsManager.CANVAS_ITEM_TYPES.has(item.type)) this.drawItemCanvas(item);
-    if (item.type === 'table_vertices') this.refreshTableContinuations(item.id);
+    const scaler = document.querySelector(`[data-item-id="${target.id}"] > .cm-item-scaler`);
+    if (scaler) scaler.innerHTML = this.getItemInnerContent(target);
+    if (PrintItemsManager.CANVAS_ITEM_TYPES.has(target.type)) this.drawItemCanvas(target);
+    if (target.type === 'table_vertices') this.refreshTableContinuations(target.id);
   }
 
   /** Refaz as tabelas de continuação (em cadeia) de uma tabela: o início delas depende do que cabe nela */
@@ -1617,7 +1652,7 @@ export class PrintComposerModal {
       return false;
     }
     this.items = this.items.filter(i => i.id !== itemId);
-    if (this.selectedItemId === itemId) this.selectedItemId = null;
+    this.selectedItemIds?.delete(itemId);
     this.renderAllItems();
     this.updatePropertiesPanel();
     this.pushHistoryState('Excluir Item');
@@ -1764,7 +1799,7 @@ export class PrintComposerModal {
         if (k === 'columns' && it.type !== 'text_block') return;
         it[k] = v;
       });
-      this.refreshItemContent(it.id);
+      this.refreshItemContent(it);
     });
     this.updatePropertiesPanel();
     this.pushHistoryState(targets.length > 1 ? `Colar Estilo (${targets.length} itens)` : 'Colar Estilo');

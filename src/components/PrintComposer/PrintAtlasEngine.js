@@ -20,6 +20,7 @@ export class PrintAtlasEngine {
     this.currentIndex = 0;
     this.marginPct = 15; // 15% de respiro ao redor do polígono
     this.mapItemId = 'item-map-main';
+    this._savedMapStates = null;
   }
 
   /**
@@ -42,11 +43,69 @@ export class PrintAtlasEngine {
   }
 
   /**
+   * Salva um snapshot leve do enquadramento original (view e scale) dos itens de mapa
+   */
+  _saveMapStates() {
+    if (this._savedMapStates) return;
+    const states = new Map();
+    (this.composer.items || []).forEach(it => {
+      if (it.type !== 'map') return;
+      states.set(it.id, {
+        view: it.view ? {
+          center: Array.isArray(it.view.center) ? [...it.view.center] : it.view.center,
+          zoom: it.view.zoom
+        } : null,
+        hadView: 'view' in it,
+        scale: it.scale,
+        hadScale: 'scale' in it
+      });
+    });
+    this._savedMapStates = states;
+  }
+
+  /**
+   * Restaura o enquadramento original salvo dos itens de mapa e do Leaflet
+   */
+  _restoreMapStates() {
+    if (!this._savedMapStates) return;
+    (this.composer.items || []).forEach(it => {
+      if (it.type !== 'map') return;
+      const saved = this._savedMapStates.get(it.id);
+      if (!saved) return;
+      if (saved.view) {
+        it.view = {
+          center: Array.isArray(saved.view.center) ? [...saved.view.center] : saved.view.center,
+          zoom: saved.view.zoom
+        };
+      } else if (!saved.hadView) {
+        delete it.view;
+      } else {
+        it.view = saved.view;
+      }
+      if (saved.hadScale) {
+        it.scale = saved.scale;
+      } else {
+        delete it.scale;
+      }
+      const leafletMap = this.composer.leafletMaps?.get(it.id);
+      if (leafletMap && typeof leafletMap.setView === 'function' && saved.view && Array.isArray(saved.view.center) && Number.isFinite(saved.view.zoom)) {
+        leafletMap.setView(saved.view.center, saved.view.zoom, { animate: false });
+      }
+    });
+    this._savedMapStates = null;
+  }
+
+  /**
    * Ativa ou desativa o gerador de Atlas
    */
   setEnabled(enabled) {
-    this.enabled = !!enabled;
+    const next = !!enabled;
+    const wasEnabled = this.enabled;
+    this.enabled = next;
     if (this.enabled) {
+      if (!wasEnabled) {
+        this._saveMapStates();
+      }
       if (!this.layerId) {
         // Seleciona por padrão a primeira camada que contém polígonos
         const polyLayer = (this.composer.layers || []).find(l => {
@@ -57,9 +116,19 @@ export class PrintAtlasEngine {
       this.currentIndex = 0;
       this.applyCurrentFeature();
     } else {
+      this._restoreMapStates();
       this.refreshComposerVisuals();
     }
     this.updateAtlasUI();
+  }
+
+  /**
+   * Reseta o Atlas desativando-o e restaurando o enquadramento original
+   */
+  reset() {
+    this.setEnabled(false);
+    this.layerId = '';
+    this.currentIndex = 0;
   }
 
   setLayerId(layerId) {
@@ -118,7 +187,7 @@ export class PrintAtlasEngine {
       if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
         const lat = coords[0];
         const lng = coords[1];
-        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
           if (lat < minLat) minLat = lat;
           if (lat > maxLat) maxLat = lat;
           if (lng < minLng) minLng = lng;
@@ -160,8 +229,14 @@ export class PrintAtlasEngine {
     const padLat = Math.max(0.0001, latSpan * pad);
     const padLng = Math.max(0.0001, lngSpan * pad);
 
-    const southWest = [bounds.minLat - padLat, bounds.minLng - padLng];
-    const northEast = [bounds.maxLat + padLat, bounds.maxLng + padLng];
+    const southWest = [
+      Math.max(-90, bounds.minLat - padLat),
+      Math.max(-180, bounds.minLng - padLng)
+    ];
+    const northEast = [
+      Math.min(90, bounds.maxLat + padLat),
+      Math.min(180, bounds.maxLng + padLng)
+    ];
 
     leafletMap.fitBounds([southWest, northEast], { animate: false });
 
@@ -190,15 +265,6 @@ export class PrintAtlasEngine {
         this.composer.refreshItemContent?.(it);
       }
     });
-
-    // Se houver tabela de vértices, atualiza para mirar na feição ativa do Atlas
-    const feat = this.getCurrentFeature();
-    if (feat) {
-      const vertItem = this.composer.items.find(i => i.type === 'table_vertices');
-      if (vertItem && !vertItem.targetFeatureId) {
-        this.composer.refreshItemContent?.(vertItem);
-      }
-    }
   }
 
   /**
@@ -216,7 +282,9 @@ export class PrintAtlasEngine {
     let areaM2 = '';
     let perimeter = props['Perímetro'] || '';
 
-    if (feat && feat.coordinates) {
+    const featType = String(feat?.type || '').toLowerCase();
+    const isPoly = featType === 'polygon' || featType === 'multipolygon';
+    if (feat && feat.coordinates && isPoly) {
       const m2 = FeatureGeometryUtils.calculatePolygonArea?.(feat.coordinates) || 0;
       if (m2 > 0) {
         areaM2 = `${Math.round(m2).toLocaleString('pt-BR')} m²`;
@@ -249,18 +317,23 @@ export class PrintAtlasEngine {
       'date': new Date().toLocaleDateString('pt-BR'),
       'data': new Date().toLocaleDateString('pt-BR'),
       'atlas.index': String((this.currentIndex || 0) + 1),
-      'atlas.total': String(this.getCoverageFeatures().length || 1)
+      'atlas.total': String(this.getCoverageFeatures().length)
     };
 
-    // Mescla propriedades customizadas da feição
+    const hasOwn = Object.prototype.hasOwnProperty;
+    // Mescla propriedades customizadas da feição (ignora chaves internas iniciadas por '_')
     Object.keys(props).forEach(k => {
+      if (k.startsWith('_')) return;
       vars[`prop.${k}`] = props[k];
-      if (vars[k] === undefined) vars[k] = props[k];
+      if (!hasOwn.call(vars, k)) vars[k] = props[k];
     });
 
     return text.replace(/\[%\s*([^%]+?)\s*%\]|\{\s*([^}]+?)\s*\}|\[@\s*([^\]]+?)\s*\]/g, (match, p1, p2, p3) => {
       const key = (p1 || p2 || p3 || '').trim();
-      return vars[key] !== undefined ? vars[key] : (props[key] !== undefined ? props[key] : match);
+      if (!key || key.startsWith('_') || key.startsWith('prop._')) return match;
+      if (hasOwn.call(vars, key) && vars[key] !== undefined) return vars[key];
+      if (hasOwn.call(props, key) && props[key] !== undefined) return props[key];
+      return match;
     });
   }
 
@@ -284,7 +357,11 @@ export class PrintAtlasEngine {
       mensagem: `Gerando ${features.length} pranchas em PDF (${dpi} DPI)...`
     });
 
+    const wasEnabled = this.enabled;
     const originalIndex = this.currentIndex;
+    if (!wasEnabled) {
+      this._saveMapStates();
+    }
     this.composer.exporting = true;
 
     try {
@@ -333,7 +410,12 @@ export class PrintAtlasEngine {
     } finally {
       this.composer.exporting = false;
       this.currentIndex = originalIndex;
-      this.applyCurrentFeature();
+      if (!wasEnabled) {
+        this._restoreMapStates();
+        this.refreshComposerVisuals();
+      } else {
+        this.applyCurrentFeature();
+      }
       progress.done();
     }
   }

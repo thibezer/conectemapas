@@ -39,6 +39,7 @@ export class PrintCloudSync {
     this._renewTimer = null;
     this._pushTimer = null;
     this._pushing = null;
+    this._pushQueue = Promise.resolve();
   }
 
   get enabled() {
@@ -64,7 +65,9 @@ export class PrintCloudSync {
     }
     if (!this.active) return;
     await this.adoptInitial(data);
+    if (!this.active) return;
     await this.acquireActive();
+    if (!this.active) return;
     this.startTimers();
   }
 
@@ -74,13 +77,21 @@ export class PrintCloudSync {
     clearInterval(this._pollTimer);
     clearInterval(this._renewTimer);
     this._pollTimer = this._renewTimer = null;
+    let pendingPush = null;
     if (this._pushTimer) {
       clearTimeout(this._pushTimer);
       this._pushTimer = null;
-      this.pushNow();
+      pendingPush = this.pushNow(null, { keepalive });
     }
-    if (this.lock.mine && this.lock.sheetId) this.store.release(this.lock.sheetId, { keepalive }).catch(() => {});
+    const releaseSheetId = (this.lock.mine && this.lock.sheetId) ? this.lock.sheetId : null;
     this.lock = { sheetId: null, mine: null, holder: null };
+    if (releaseSheetId) {
+      const release = () => {
+        this.store.release(releaseSheetId, { keepalive }).catch(() => {});
+      };
+      if (pendingPush) pendingPush.finally(release);
+      else release();
+    }
   }
 
   startTimers() {
@@ -140,7 +151,9 @@ export class PrintCloudSync {
 
     // Migração / pranchas criadas sem conexão: sobem agora (travando cada uma)
     if (this.canWrite()) {
-      for (const sheet of (cloud.length ? localOnly : sm.sheets)) {
+      const toUpload = cloud.length ? localOnly : (known.size ? sm.sheets.filter(s => !known.has(s.id)) : sm.sheets);
+      for (const sheet of toUpload) {
+        if (!this.active) return;
         await this.pushSheet(sheet, { releaseAfter: sheet.id !== sm.activeSheetId });
       }
     }
@@ -214,7 +227,9 @@ export class PrintCloudSync {
       this.store.release(previousId).catch(() => {});
     }
     this.lock = { sheetId: null, mine: null, holder: null };
+    const targetId = this.sheetsManager.activeSheetId;
     await this.acquireActive();
+    if (!this.active || this.sheetsManager.activeSheetId !== targetId) return;
     // Se a nova prancha ativa tiver alterações locais ainda não enviadas (ex.: recém-criada ou duplicada), envia
     const cur = this.sheetsManager?.getCurrentSheet?.();
     if (cur && this.lock.mine !== false && !this.composer.readOnly && this.pushed.get(cur.id) !== JSON.stringify(cur)) {
@@ -233,23 +248,33 @@ export class PrintCloudSync {
     }, PrintCloudSync.PUSH_DELAY_MS);
   }
 
-  pushNow(sheetId = null) {
+  pushNow(sheetId = null, { keepalive = false } = {}) {
     if (this._pushTimer) { clearTimeout(this._pushTimer); this._pushTimer = null; }
     const sm = this.sheetsManager;
     const sheet = sheetId ? sm.sheets.find(s => s.id === sheetId) : sm.getCurrentSheet();
     if (!sheet || this.lock.mine === false || this.composer.readOnly || !this.canWrite()) return null;
     if (this.pushed.get(sheet.id) === JSON.stringify(sheet)) return null;
-    this._pushing = this.pushSheet(sheet);
+    this._pushing = this.pushSheet(sheet, { keepalive });
     return this._pushing;
   }
 
-  async pushSheet(sheet, { releaseAfter = false } = {}) {
+  _enqueuePush(fn) {
+    const next = this._pushQueue.then(fn, fn);
+    this._pushQueue = next.catch(() => {});
+    return next;
+  }
+
+  pushSheet(sheet, { releaseAfter = false, keepalive = false } = {}) {
+    return this._enqueuePush(() => this._doPushSheet(sheet, { releaseAfter, keepalive }));
+  }
+
+  async _doPushSheet(sheet, { releaseAfter = false, keepalive = false } = {}) {
     const sm = this.sheetsManager;
     const json = JSON.stringify(sheet);
     const order = Math.max(0, sm.sheets.findIndex(s => s.id === sheet.id));
     let res;
     try {
-      res = await this.store.saveSheet(sheet, order, this.sheetRevs.get(sheet.id) ?? 0);
+      res = await this.store.saveSheet(sheet, order, this.sheetRevs.get(sheet.id) ?? 0, { keepalive });
     } catch (e) {
       return false; // sem conexão: o próximo salvamento tenta de novo (o JSON continua diferente)
     }
@@ -259,7 +284,7 @@ export class PrintCloudSync {
       const known = this.knownIds();
       known.add(sheet.id);
       this.saveKnownIds(known);
-      if (releaseAfter) this.store.release(sheet.id).catch(() => {});
+      if (releaseAfter) this.store.release(sheet.id, { keepalive }).catch(() => {});
       return true;
     }
     if (res.locked) {
@@ -286,12 +311,22 @@ export class PrintCloudSync {
       name: `${mine.name} (sua versão)`
     };
     const idx = sm.sheets.findIndex(s => s.id === mine.id);
-    if (serverRow?.sheet) {
-      sm.sheets[idx] = { ...serverRow.sheet, id: mine.id };
-      this.sheetRevs.set(mine.id, serverRow.rev);
-      this.pushed.set(mine.id, JSON.stringify(sm.sheets[idx]));
+    if (idx === -1) {
+      if (serverRow?.sheet) {
+        const restored = { ...serverRow.sheet, id: mine.id };
+        sm.sheets.push(restored);
+        this.sheetRevs.set(mine.id, serverRow.rev);
+        this.pushed.set(mine.id, JSON.stringify(restored));
+      }
+      sm.sheets.push(copy);
+    } else {
+      if (serverRow?.sheet) {
+        sm.sheets[idx] = { ...serverRow.sheet, id: mine.id };
+        this.sheetRevs.set(mine.id, serverRow.rev);
+        this.pushed.set(mine.id, JSON.stringify(sm.sheets[idx]));
+      }
+      sm.sheets.splice(idx + 1, 0, copy);
     }
-    sm.sheets.splice(idx + 1, 0, copy);
     sm.updateSheetNumbersInTitleBlocks();
     sm.saveToStorage({ skipCloud: true });
     if (mine.id === sm.activeSheetId) this.composer.loadActiveSheetIntoComposer();
@@ -312,6 +347,10 @@ export class PrintCloudSync {
       const res = await this.store.deleteSheet(sheetId);
       if (res.locked) {
         UIToast.notificar({ tipo: 'alerta', titulo: 'Prancha não excluída na nuvem', mensagem: `${res.locked} está editando esta prancha.`, duracao: 4000 });
+        return false;
+      }
+      if (res.ok === false) {
+        UIToast.notificar({ tipo: 'erro', titulo: 'Erro ao excluir prancha', mensagem: 'Não foi possível excluir a prancha na nuvem. Tente novamente.', duracao: 4000 });
         return false;
       }
       this.sheetRevs.delete(sheetId);
@@ -358,6 +397,17 @@ export class PrintCloudSync {
     let listChanged = false;
     let activeChanged = false;
     let activeDeleted = false;
+    let known = null;
+    let knownChanged = false;
+
+    // Se outro operador já está segurando a prancha ativa, atualiza a trava antes de aplicar as folhas
+    // para que a edição remota da prancha ativa não seja ignorada.
+    const activeLock = (data.locks || []).find(l => l.sheetId === sm.activeSheetId);
+    const stolenByOther = Boolean(activeLock && activeLock.clientId !== this.clientId);
+    if (stolenByOther) {
+      this.lock = { sheetId: sm.activeSheetId, mine: false, holder: activeLock.userName };
+      this.composer.setReadOnly(true, activeLock.userName);
+    }
 
     (data.sheets || []).forEach(row => {
       if (row.clientId === this.clientId && !row.deleted) {
@@ -386,9 +436,14 @@ export class PrintCloudSync {
         if (row.id === sm.activeSheetId) activeChanged = true;
       } else {
         sm.sheets.splice(Math.min(row.order, sm.sheets.length), 0, incoming);
+        if (!known) known = this.knownIds();
+        known.add(row.id);
+        knownChanged = true;
       }
       listChanged = true;
     });
+
+    if (knownChanged) this.saveKnownIds(known);
 
     if (listChanged) {
       if (!sm.sheets.length) return; // nunca fica sem prancha: a próxima carga resolve
@@ -408,11 +463,9 @@ export class PrintCloudSync {
     }
 
     // Travas: quem está só visualizando vê quando a prancha fica livre
-    const activeLock = (data.locks || []).find(l => l.sheetId === sm.activeSheetId);
-    if (this.lock.mine === false && this.canWrite()) {
-      const holder = activeLock && activeLock.clientId !== this.clientId ? activeLock.userName : null;
-      this.lock.holder = holder;
-      this.composer.setReadOnly(true, holder, { free: !holder });
+    if (!stolenByOther && this.lock.mine === false && this.canWrite()) {
+      this.lock.holder = null;
+      this.composer.setReadOnly(true, null, { free: true });
     }
 
     if (data.library && data.library.rev > this.libraryRev) {

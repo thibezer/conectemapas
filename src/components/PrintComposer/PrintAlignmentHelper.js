@@ -320,7 +320,7 @@ export class PrintAlignmentHelper {
     items.forEach(it => {
       if (composer.paperSize) PrintItemsManager.clampItemToPaper(it, composer.paperSize);
       composer.updateItemPositionDOM?.(it);
-      composer.refreshItemContent?.(it.id);
+      composer.refreshItemContent?.(it);
     });
     composer.updatePropertiesPanel?.();
     composer.pushHistoryState?.(historyLabel);

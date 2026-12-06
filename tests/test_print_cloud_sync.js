@@ -7,6 +7,7 @@
 
 import assert from 'assert';
 import { PrintCloudSync } from '../src/components/PrintComposer/PrintCloudSync.js';
+import { PrintCloudStore } from '../src/services/Storage/PrintCloudStore.js';
 
 console.log('--- Teste do PrintCloudSync ---');
 
@@ -213,6 +214,197 @@ const sheet = (id, name = id) => ({ id, name, items: [{ id: 'm', type: 'map' }] 
   assert.strictEqual(allowed, false, 'onSheetDeleted deve retornar false quando a prancha está travada na nuvem');
   sync.stop({ keepalive: false });
   console.log('✔ Exclusão recusada na nuvem quando prancha está travada por outro operador');
+}
+
+// 9. PrintCloudStore.saveSheet repassa keepalive ao fetch
+{
+  let capturedOpts = null;
+  const cloudStore = new PrintCloudStore({
+    projectId: 'p1',
+    clientId: 'me',
+    baseUrl: 'http://test.invalid/api.php',
+    headers: (extra) => extra || {},
+    fetchImpl: async (_url, opts) => {
+      capturedOpts = opts;
+      return { ok: true, status: 200, json: async () => ({ ok: true, rev: 11 }) };
+    }
+  });
+  await cloudStore.saveSheet(sheet('a'), 0, 10, { keepalive: true });
+  assert.strictEqual(capturedOpts.keepalive, true, 'saveSheet deve repassar keepalive=true para _post');
+  await cloudStore.saveSheet(sheet('a'), 0, 10);
+  assert.strictEqual(capturedOpts.keepalive, false, 'saveSheet sem opção deve usar keepalive=false');
+  console.log('✔ PrintCloudStore.saveSheet repassa keepalive');
+}
+
+// 10. Fila serializada (_enqueuePush): dois pushNow simultâneos não enviam com o mesmo baseRev
+{
+  const composer = makeComposer([sheet('a', 'v0')], 'a');
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const savedRevs = [];
+  let revCounter = 5;
+  const st = fakeStore({
+    async changes() { return { rev: 5, sheets: [{ id: 'a', order: 0, rev: 5, sheet: sheet('a', 'v0') }], locks: [], library: null }; },
+    async saveSheet(sh, _order, baseRev) {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      savedRevs.push(baseRev);
+      await new Promise(r => setTimeout(r, 20));
+      inFlight--;
+      return { ok: true, rev: ++revCounter };
+    }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  await sync.start();
+
+  composer.sheetsManager.sheets[0].name = 'v1';
+  const p1 = sync.pushNow();
+  composer.sheetsManager.sheets[0].name = 'v2';
+  const p2 = sync.pushNow();
+  await Promise.all([p1, p2]);
+
+  assert.strictEqual(maxInFlight, 1, 'Nunca deve haver dois saveSheet simultâneos');
+  assert.deepStrictEqual(savedRevs, [5, 6], 'Segundo envio deve usar o rev atualizado pelo primeiro');
+  sync.stop({ keepalive: false });
+  console.log('✔ Fila serializada evita saveSheet simultâneo');
+}
+
+// 11. stop({ keepalive: true }) com _pushTimer pendente envia com keepalive e só libera a trava no finally
+{
+  const composer = makeComposer([sheet('a', 'original')], 'a');
+  let resolveSave;
+  const savePromise = new Promise(r => { resolveSave = r; });
+  const events = [];
+  const st = fakeStore({
+    async changes() { return { rev: 2, sheets: [{ id: 'a', order: 0, rev: 2, sheet: sheet('a', 'original') }], locks: [], library: null }; },
+    async saveSheet(sh, _order, _baseRev, opts) {
+      events.push(['save', sh.id, Boolean(opts?.keepalive)]);
+      await savePromise;
+      return { ok: true, rev: 3 };
+    },
+    async release(id, opts) {
+      events.push(['release', id, Boolean(opts?.keepalive)]);
+      return {};
+    }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  await sync.start();
+
+  composer.sheetsManager.sheets[0].name = 'alterada';
+  sync.onLocalChange(); // agenda _pushTimer
+  sync.stop({ keepalive: true });
+  await Promise.resolve();
+
+  // Antes de saveSheet resolver, release ainda não pode ter sido chamado
+  assert.deepStrictEqual(events, [['save', 'a', true]], 'stop deve enviar com keepalive e aguardar antes de liberar a trava');
+  resolveSave();
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepStrictEqual(events, [['save', 'a', true], ['release', 'a', true]], 'release deve rodar no finally após saveSheet com keepalive');
+  console.log('✔ stop com _pushTimer pendente envia com keepalive antes de release');
+}
+
+// 12. start()/adoptInitial(): não adquire trava após stop() e não ressuscita pranchas conhecidas quando nuvem está vazia
+{
+  delete store['cm_print_cloud_known_p1'];
+  store['cm_print_cloud_known_p1'] = JSON.stringify(['excluida']);
+  const composer = makeComposer([sheet('excluida'), sheet('novaLocal')], 'novaLocal');
+  const st = fakeStore({
+    async changes() { return { rev: 5, sheets: [], locks: [], library: null }; }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  await sync.start();
+  assert.deepStrictEqual(st.log.filter(l => l[0] === 'save').map(l => l[1]), ['novaLocal'], 'Com nuvem vazia, não ressuscita prancha já conhecida');
+  sync.stop({ keepalive: false });
+
+  // stop() durante adoptInitial não adquire trava órfã
+  delete store['cm_print_cloud_known_p1'];
+  const composer2 = makeComposer([sheet('a'), sheet('b')], 'a');
+  const st2 = fakeStore({
+    async saveSheet(sh) {
+      st2.log.push(['save', sh.id]);
+      sync2.stop({ keepalive: false }); // simula fechar modal no meio da migração
+      return { ok: true, rev: 1 };
+    }
+  });
+  const sync2 = new PrintCloudSync(composer2, st2, { clientId: 'me' });
+  await sync2.start();
+  assert.strictEqual(st2.log.filter(l => l[0] === 'lock').length, 0, 'Não deve adquirir trava após stop()');
+  assert.deepStrictEqual(st2.log.filter(l => l[0] === 'save').map(l => l[1]), ['a'], 'Loop de pushSheet deve parar ao dar stop()');
+  console.log('✔ start/adoptInitial respeita stop() e não ressuscita excluídas');
+}
+
+// 13. resolveConflict com idx === -1 (prancha removida por poll concorrente)
+{
+  const composer = makeComposer([sheet('outra')], 'outra');
+  const sync = new PrintCloudSync(composer, fakeStore(), { clientId: 'me' });
+  sync.active = true;
+  sync.resolveConflict(sheet('removida', 'minha'), { rev: 9, sheet: sheet('removida', 'do servidor') });
+  assert.strictEqual(composer.sheetsManager.sheets[-1], undefined, 'Não deve atribuir sm.sheets[-1]');
+  assert.deepStrictEqual(composer.sheetsManager.sheets.map(s => s.name), ['outra', 'do servidor', 'minha (sua versão)']);
+  console.log('✔ resolveConflict trata idx === -1 com segurança');
+}
+
+// 14. applyRemote: adiciona nova prancha a knownIds e detecta roubo de trava em data.locks
+{
+  store['cm_print_cloud_known_p1'] = JSON.stringify(['a']);
+  const composer = makeComposer([sheet('a', 'original')], 'a');
+  const st = fakeStore({
+    async changes() { return { rev: 2, sheets: [{ id: 'a', order: 0, rev: 2, sheet: sheet('a', 'original') }], locks: [], library: null }; }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  await sync.start();
+  assert.strictEqual(sync.lock.mine, true);
+
+  sync.applyRemote({
+    rev: 10,
+    sheets: [
+      { id: 'a', order: 0, rev: 9, clientId: 'bruno', sheet: sheet('a', 'editada por Bruno') },
+      { id: 'nova', order: 1, rev: 10, clientId: 'bruno', sheet: sheet('nova', 'Nova') }
+    ],
+    locks: [{ sheetId: 'a', clientId: 'bruno', userName: 'Bruno' }]
+  });
+
+  assert.strictEqual(sync.lock.mine, false, 'Trava deve mudar para mine=false quando outro clientId segura a ativa');
+  assert.strictEqual(sync.lock.holder, 'Bruno');
+  assert.strictEqual(composer.readOnly, true);
+  assert.strictEqual(composer.sheetsManager.sheets[0].name, 'editada por Bruno', 'Edição remota da ativa não deve ser pulada');
+  assert.ok(sync.knownIds().has('nova'), 'Prancha nova recebida em applyRemote deve ser adicionada a knownIds');
+  sync.stop({ keepalive: false });
+  console.log('✔ applyRemote atualiza knownIds e detecta trava de outro operador');
+}
+
+// 15. onActiveSheetChanged aborta pushNow se activeSheetId mudar durante await acquireActive()
+{
+  const composer = makeComposer([sheet('a'), sheet('b'), sheet('c')], 'b');
+  const st = fakeStore({
+    async lock(id) {
+      st.log.push(['lock', id]);
+      if (id === 'b') {
+        composer.sheetsManager.activeSheetId = 'c'; // usuário trocou de novo no meio do await
+      }
+      return { ok: true };
+    }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  sync.active = true;
+  sync.pushed.set('a', JSON.stringify(composer.sheetsManager.sheets[0]));
+  await sync.onActiveSheetChanged('a');
+  assert.strictEqual(st.log.filter(l => l[0] === 'save').length, 0, 'Não deve chamar pushNow se activeSheetId mudou durante acquireActive');
+  console.log('✔ onActiveSheetChanged aborta pushNow quando activeSheetId muda durante await');
+}
+
+// 16. onSheetDeleted com erro HTTP (res.ok === false) não remove de knownIds
+{
+  store['cm_print_cloud_known_p1'] = JSON.stringify(['a', 'b']);
+  const composer = makeComposer([sheet('a'), sheet('b')], 'a');
+  const st = fakeStore({
+    async deleteSheet() { return { ok: false }; }
+  });
+  const sync = new PrintCloudSync(composer, st, { clientId: 'me' });
+  const allowed = await sync.onSheetDeleted('b');
+  assert.strictEqual(allowed, false, 'Erro HTTP deve retornar false');
+  assert.ok(sync.knownIds().has('b'), 'Erro HTTP não deve remover a prancha de knownIds');
+  console.log('✔ onSheetDeleted preserva knownIds em erro HTTP');
 }
 
 console.log('\n🎉 TESTES DO PRINTCLOUDSYNC PASSARAM!');

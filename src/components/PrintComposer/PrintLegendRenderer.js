@@ -55,14 +55,14 @@ export const PrintLegendRenderer = {
     if (!entries.length) {
       PrintMapRenderer.drawText(ctx, 'Nenhuma camada visível', W / 2, top + (H - top) / 2, { sizePt: 7, color: '#555555', halo: false }, pxPerMm);
     } else {
-      const avail = H - top - mm(this.PAD_MM);
+      const avail = Math.max(1, H - top - mm(this.PAD_MM));
       // Colunas: as entradas enchem uma coluna de cada vez (1 a 3)
       const cols = Math.max(1, Math.min(3, Math.round(Number(columns)) || 1, entries.length));
       const perCol = Math.ceil(entries.length / cols);
-      const colW = (W - mm(this.PAD_MM) * 2) / cols;
-      const row = Math.min(mm(this.ROW_MM), avail / perCol);
-      const sw = Math.min(mm(this.SWATCH_W_MM), row * 1.8);
-      const sh = Math.min(mm(this.SWATCH_H_MM), row * 0.7);
+      const colW = Math.max(1, (W - mm(this.PAD_MM) * 2) / cols);
+      const row = Math.max(1, Math.min(mm(this.ROW_MM), avail / perCol));
+      const sw = Math.max(1, Math.min(mm(this.SWATCH_W_MM), row * 1.8));
+      const sh = Math.max(1, Math.min(mm(this.SWATCH_H_MM), row * 0.7));
       const fontPt = Math.max(4, Math.min(6.5, (row / pxPerMm) / PT_TO_MM * 0.6));
       entries.forEach((e, i) => {
         const cy = top + mm(this.PAD_MM) / 2 + row * ((i % perCol) + 0.5);

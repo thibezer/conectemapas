@@ -93,7 +93,19 @@ export const PrintViewTemplates = {
   },
 
   /** Vincula: as seções incluídas passam a vir do modelo (mudar o modelo muda o mapa) */
-  assign(viewConfig, templateId) {
+  assign(viewConfig, templateId, layers = null, features = null) {
+    if (viewConfig.followProject && (Array.isArray(layers) || Array.isArray(features))) {
+      viewConfig.layers = viewConfig.layers && typeof viewConfig.layers === 'object' ? viewConfig.layers : {};
+      viewConfig.elements = viewConfig.elements && typeof viewConfig.elements === 'object' ? viewConfig.elements : {};
+      (layers || []).forEach(l => {
+        if (l?.visible === false) viewConfig.layers[l.id] = { ...(viewConfig.layers[l.id] || {}), visible: false };
+      });
+      (features || []).forEach(f => {
+        if (f?.visible === false && !(f.is_deleted || f._deleted || f.deleted_at)) {
+          viewConfig.elements[f.id] = { ...(viewConfig.elements[f.id] || {}), visible: false };
+        }
+      });
+    }
     viewConfig.templateId = templateId || null;
     viewConfig.followProject = false;
   },
@@ -131,9 +143,10 @@ export const PrintViewTemplates = {
 
   /** Cópia editável de um modelo (pronto ou do projeto) */
   duplicate(tpl, id = `tpl-${Date.now().toString(36)}`) {
+    if (!tpl || typeof tpl !== 'object') return null;
     const copy = clone(tpl);
     delete copy.builtin;
-    return { ...copy, id, name: `${tpl.name} (cópia)` };
+    return { ...copy, id, name: `${tpl.name || 'Modelo'} (cópia)` };
   },
 
   /** Quantos mapas usam o modelo (em todas as pranchas) */

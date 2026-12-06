@@ -131,7 +131,8 @@ export class PdfVectorContext {
     this.rasterBlocked = false;
     this.k = pdf.internal.scaleFactor;
     this.pageH = pdf.internal.pageSize.getHeight();
-    this.pxPerMm = pxPerMm;
+    const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : 1;
+    this.pxPerMm = safePxPerMm;
 
     this.fillStyle = '#000000';
     this.strokeStyle = '#000000';
@@ -149,7 +150,7 @@ export class PdfVectorContext {
     this._start = { x: 0, y: 0 };
 
     // user(px, y p/ baixo) -> pt da página (y p/ cima)
-    const s = this.k / pxPerMm;
+    const s = this.k / safePxPerMm;
     this._m = [s, 0, 0, -s, 0, this.pageH * this.k];
     this._m0 = this._m.slice(); // base do `setTransform` absoluto
     this._alpha = { fill: 1, stroke: 1 };
@@ -206,7 +207,10 @@ export class PdfVectorContext {
   }
 
   translate(x, y) { this._concat([1, 0, 0, 1, x, y]); }
-  scale(x, y) { this._concat([x, 0, 0, y, 0, 0]); }
+  scale(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this._concat([x, 0, 0, y, 0, 0]);
+  }
   rotate(a) {
     const c = Math.cos(a), s = Math.sin(a);
     this._concat([c, s, -s, c, 0, 0]);
@@ -387,9 +391,10 @@ export class PdfVectorContext {
   // ----- Texto ------------------------------------------------------------
 
   _parseFont() {
-    const m = /^(.*?)([\d.]+)px\s*(.*)$/.exec(this.font.trim());
+    const m = /^(.*?)(\d+(?:\.\d+)?)px\s*(.*)$/.exec(String(this.font || '').trim());
     const prefix = (m ? m[1] : '').toLowerCase();
-    const sizePx = m ? parseFloat(m[2]) : 10;
+    const parsed = m ? parseFloat(m[2]) : 10;
+    const sizePx = Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
     const family = ((m ? m[3] : '').split(',')[0] || '').replace(/['"]/g, '').trim().toLowerCase();
     const bold = /\bbold\b|\b[6-9]00\b/.test(prefix);
     const italic = /\bitalic\b|\boblique\b/.test(prefix);
@@ -478,14 +483,59 @@ export class PdfVectorContext {
   drawImage(src, dx, dy, dw, dh) {
     if (arguments.length < 5) throw new Error('PdfVectorContext.drawImage exige (imagem, x, y, largura, altura).');
     if (![dx, dy, dw, dh].every(Number.isFinite) || dw === 0 || dh === 0) return;
-    const enc = this._encodeRaster(src); // antes de emitir qualquer operador: falha sem sujar a página
-    if (!enc) return;
-    const p0 = apply(this._m, dx, dy);
-    const p1 = apply(this._m, dx + dw, dy + dh);
-    const xMm = Math.min(p0.x, p1.x) / this.k;
-    const yMm = this.pageH - Math.max(p0.y, p1.y) / this.k;
-    const wMm = Math.abs(p1.x - p0.x) / this.k;
-    const hMm = Math.abs(p1.y - p0.y) / this.k;
+
+    const hasRotOrShear = Math.abs(this._m[1]) > 1e-6 || Math.abs(this._m[2]) > 1e-6;
+    let enc = null;
+    let xMm, yMm, wMm, hMm;
+
+    if (hasRotOrShear && typeof document !== 'undefined') {
+      const c00 = apply(this._m, dx, dy);
+      const c10 = apply(this._m, dx + dw, dy);
+      const c01 = apply(this._m, dx, dy + dh);
+      const c11 = apply(this._m, dx + dw, dy + dh);
+      const minPtX = Math.min(c00.x, c10.x, c01.x, c11.x);
+      const maxPtX = Math.max(c00.x, c10.x, c01.x, c11.x);
+      const minPtY = Math.min(c00.y, c10.y, c01.y, c11.y);
+      const maxPtY = Math.max(c00.y, c10.y, c01.y, c11.y);
+      wMm = (maxPtX - minPtX) / this.k;
+      hMm = (maxPtY - minPtY) / this.k;
+      if (!(wMm > 0) || !(hMm > 0)) return;
+      xMm = minPtX / this.k;
+      yMm = this.pageH - maxPtY / this.k;
+
+      const boxPxW = wMm * this.pxPerMm;
+      const boxPxH = hMm * this.pxPerMm;
+      const cap = Math.min(1, 4096 / Math.max(boxPxW, boxPxH, 1));
+      const cvW = Math.max(1, Math.round(boxPxW * cap));
+      const cvH = Math.max(1, Math.round(boxPxH * cap));
+      const aux = document.createElement('canvas');
+      aux.width = cvW;
+      aux.height = cvH;
+      const auxCtx = aux.getContext?.('2d');
+      if (auxCtx) {
+        const sx = cvW / (maxPtX - minPtX);
+        const sy = cvH / (maxPtY - minPtY);
+        const m = this._m;
+        auxCtx.setTransform(
+          sx * m[0], -sy * m[1],
+          sx * m[2], -sy * m[3],
+          sx * (m[4] - minPtX), sy * (maxPtY - m[5])
+        );
+        auxCtx.drawImage(src, dx, dy, dw, dh);
+        enc = { data: aux.toDataURL('image/png'), format: 'PNG' };
+      }
+    }
+
+    if (!enc) {
+      enc = this._encodeRaster(src); // antes de emitir qualquer operador: falha sem sujar a página
+      if (!enc) return;
+      const p0 = apply(this._m, dx, dy);
+      const p1 = apply(this._m, dx + dw, dy + dh);
+      xMm = Math.min(p0.x, p1.x) / this.k;
+      yMm = this.pageH - Math.max(p0.y, p1.y) / this.k;
+      wMm = Math.abs(p1.x - p0.x) / this.k;
+      hMm = Math.abs(p1.y - p0.y) / this.k;
+    }
 
     this._setAlpha(this.globalAlpha, this._alpha.stroke);
     const inv = invert(this._m);

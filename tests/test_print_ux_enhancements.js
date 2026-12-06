@@ -187,4 +187,255 @@ composer.togglePropertiesPanel(false);
 assert.strictEqual(composer.isPanelCollapsed, false);
 console.log('✔ Painel e colapso validados com sucesso');
 
+// ============================================================================
+// 5. Testes unitários do PrintComposerModal real (seleção múltipla, refreshItemContent,
+//    pasteItemStyle, deleteItem, isolamento de paperSize.margins e flush no close)
+// ============================================================================
+console.log('5. Testando PrintComposerModal real...');
+import { register } from 'node:module';
+
+const domItems = new Map();
+function makeMockEl(id) {
+  const classes = new Set();
+  const handles = [];
+  const scaler = { innerHTML: '' };
+  return {
+    getAttribute: (attr) => (attr === 'data-item-id' ? id : null),
+    classList: {
+      toggle: (cls, force) => {
+        if (force === undefined) classes.has(cls) ? classes.delete(cls) : classes.add(cls);
+        else if (force) classes.add(cls);
+        else classes.delete(cls);
+      },
+      contains: (cls) => classes.has(cls)
+    },
+    querySelectorAll: (sel) => (sel === '.cm-resize-handle' ? [...handles] : []),
+    insertAdjacentHTML: (_pos, html) => {
+      if (html.includes('cm-resize-handle')) {
+        handles.push({ remove: () => { handles.length = 0; } });
+      }
+    },
+    _handles: handles,
+    _scaler: scaler
+  };
+}
+
+globalThis.window = globalThis;
+globalThis.screen = globalThis.screen || { deviceXDPI: 96, logicalXDPI: 96 };
+globalThis.addEventListener = globalThis.addEventListener || (() => {});
+globalThis.removeEventListener = globalThis.removeEventListener || (() => {});
+globalThis.HTMLElement = globalThis.HTMLElement || class {};
+globalThis.customElements = globalThis.customElements || { get: () => true, define() {} };
+globalThis.MutationObserver = globalThis.MutationObserver || class { observe() {} disconnect() {} };
+globalThis.requestAnimationFrame = globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 0));
+globalThis.document = {
+  readyState: 'complete',
+  documentElement: { style: {} },
+  body: { appendChild() {}, classList: { add() {}, remove() {} } },
+  createElement: () => ({ style: {}, getContext: () => null, addEventListener() {}, appendChild() {} }),
+  getElementsByTagName: () => [],
+  getElementById: () => null,
+  querySelector: (sel) => {
+    const m = sel.match(/^\[data-item-id="([^"]+)"\] > \.cm-item-scaler$/);
+    if (m) return domItems.get(m[1])?._scaler || null;
+    return null;
+  },
+  querySelectorAll: (sel) => {
+    if (sel === '.cm-print-item') return Array.from(domItems.values());
+    return [];
+  },
+  addEventListener() {}
+};
+
+register('data:text/javascript,' + encodeURIComponent(
+  'export async function load(url, ctx, next){ if(url.endsWith(".css")) return { format:"module", source:"", shortCircuit:true }; return next(url, ctx); }'
+));
+
+const { PrintComposerModal } = await import('../src/components/PrintComposer/PrintComposerModal.js');
+const proto = PrintComposerModal.prototype;
+
+// 5a. selectItems com múltiplos IDs e atualização de DOM/handles
+{
+  domItems.clear();
+  domItems.set('a', makeMockEl('a'));
+  domItems.set('b', makeMockEl('b'));
+  domItems.set('c', makeMockEl('c'));
+
+  let panelUpdates = 0;
+  const fakeModal = {
+    items: [
+      { id: 'a', type: 'label', locked: false },
+      { id: 'b', type: 'label', locked: false },
+      { id: 'c', type: 'label', locked: true }
+    ],
+    selectedItemIds: new Set(['c']),
+    selectedGuide: null,
+    getResizeHandlesHTML: proto.getResizeHandlesHTML,
+    _syncSelectionDOM: proto._syncSelectionDOM,
+    updatePropertiesPanel: () => { panelUpdates++; }
+  };
+
+  proto.selectItems.call(fakeModal, ['a', 'b', 'inexistente']);
+  assert.deepStrictEqual(Array.from(fakeModal.selectedItemIds), ['a', 'b'], 'selectItems deve manter apenas IDs válidos');
+  assert.strictEqual(domItems.get('a').classList.contains('selected'), true);
+  assert.strictEqual(domItems.get('b').classList.contains('selected'), true);
+  assert.strictEqual(domItems.get('c').classList.contains('selected'), false);
+  assert.strictEqual(domItems.get('a')._handles.length, 0, 'Múltiplos itens não devem ter alças de resize');
+  assert.strictEqual(domItems.get('b')._handles.length, 0, 'Múltiplos itens não devem ter alças de resize');
+  assert.strictEqual(panelUpdates, 1, 'selectItems deve atualizar o painel de propriedades');
+
+  // Seleção de 1 item desbloqueado deve gerar alças
+  proto.selectItems.call(fakeModal, ['a']);
+  assert.strictEqual(fakeModal.selectedItemIds.size, 1);
+  assert.strictEqual(domItems.get('a')._handles.length, 1, 'Item único desbloqueado deve receber alças de resize');
+}
+console.log('✔ selectItems com múltiplos IDs validado');
+
+// 5b. refreshItemContent com string e objeto
+{
+  domItems.clear();
+  domItems.set('lbl-1', makeMockEl('lbl-1'));
+  let mapRefreshed = 0;
+  let vectorsRedrawn = 0;
+  const fakeModal = {
+    items: [
+      { id: 'lbl-1', type: 'label', text: 'Texto 1' },
+      { id: 'map-1', type: 'map' }
+    ],
+    mapRefreshers: new Map([['map-1', () => { mapRefreshed++; }]]),
+    redrawMapVectors: () => { vectorsRedrawn++; },
+    getItemInnerContent: (it) => `<span>${it.text}</span>`,
+    drawItemCanvas: () => {},
+    refreshTableContinuations: () => {}
+  };
+
+  proto.refreshItemContent.call(fakeModal, 'lbl-1');
+  assert.strictEqual(domItems.get('lbl-1')._scaler.innerHTML, '<span>Texto 1</span>', 'refreshItemContent deve aceitar string ID');
+
+  fakeModal.items[0].text = 'Texto 2';
+  proto.refreshItemContent.call(fakeModal, fakeModal.items[0]);
+  assert.strictEqual(domItems.get('lbl-1')._scaler.innerHTML, '<span>Texto 2</span>', 'refreshItemContent deve aceitar objeto item');
+
+  proto.refreshItemContent.call(fakeModal, 'map-1');
+  assert.strictEqual(mapRefreshed, 1);
+  assert.strictEqual(vectorsRedrawn, 1);
+
+  // Defensivo contra ID inválido ou null
+  proto.refreshItemContent.call(fakeModal, 'nao-existe');
+  proto.refreshItemContent.call(fakeModal, null);
+}
+console.log('✔ refreshItemContent com string e objeto validado');
+
+// 5c. pasteItemStyle passando objeto item para refreshItemContent
+{
+  const refreshedArgs = [];
+  const fakeModal = {
+    readOnly: false,
+    copiedStyle: { textColor: '#ff0000', fontSize: 12, columns: 2 },
+    items: [
+      { id: 'it-text', type: 'text_block', locked: false, textColor: '#000000', fontSize: 8 },
+      { id: 'it-lbl', type: 'label', locked: false, textColor: '#000000', fontSize: 8 },
+      { id: 'it-lock', type: 'label', locked: true, textColor: '#000000', fontSize: 8 }
+    ],
+    selectedItemIds: new Set(['it-text', 'it-lbl', 'it-lock']),
+    getSelectedItems: proto.getSelectedItems,
+    refreshItemContent: (arg) => { refreshedArgs.push(arg); },
+    updatePropertiesPanel: () => {},
+    pushHistoryState: () => {}
+  };
+
+  const ok = proto.pasteItemStyle.call(fakeModal);
+  assert.strictEqual(ok, true);
+  assert.strictEqual(refreshedArgs.length, 2, 'Não deve aplicar estilo em item bloqueado');
+  assert.strictEqual(typeof refreshedArgs[0], 'object', 'pasteItemStyle deve passar objeto item para refreshItemContent');
+  assert.strictEqual(refreshedArgs[0].id, 'it-text');
+  assert.strictEqual(refreshedArgs[0].columns, 2);
+  assert.strictEqual(refreshedArgs[1].columns, undefined, 'columns só deve ser aplicado em text_block');
+  assert.strictEqual(fakeModal.items[2].textColor, '#000000', 'Item bloqueado não deve mudar');
+}
+console.log('✔ pasteItemStyle validado');
+
+// 5d. Isolamento de paperSize.margins no histórico (captureState e applyHistorySnapshot)
+{
+  const paperSizes = {
+    A4_L: { id: 'A4_L', name: 'A4 Paisagem', width: 297, height: 210, margins: { top: 7, right: 7, bottom: 7, left: 25 } }
+  };
+  const fakeModal = {
+    paperSizes,
+    paperSize: JSON.parse(JSON.stringify(paperSizes.A4_L)),
+    showAbntMargins: true,
+    items: [],
+    manualGuides: { x: [], y: [] },
+    selectedItemIds: new Set(),
+    canvasEngine: { renderManualGuides() {} },
+    visibilityDialog: { refresh() {} },
+    sheetsManager: { saveCurrentStateFromComposer() {} },
+    updatePaperSheetDOM() {},
+    renderAllItems() {},
+    updatePropertiesPanel() {}
+  };
+
+  const snap1 = proto.captureState.call(fakeModal, 'Passo 1');
+  fakeModal.paperSize.margins.left = 40;
+  assert.strictEqual(snap1.paperSize.margins.left, 25, 'Mutação em paperSize.margins não deve afetar snapshot capturado');
+
+  proto.applyHistorySnapshot.call(fakeModal, snap1);
+  assert.strictEqual(fakeModal.paperSize.margins.left, 25, 'applyHistorySnapshot deve restaurar margins');
+  fakeModal.paperSize.margins.left = 55;
+  assert.strictEqual(snap1.paperSize.margins.left, 25, 'Mutação após applyHistorySnapshot não deve afetar snapshot');
+
+  // Fallback por paperSizeId também deve clonar de this.paperSizes
+  proto.applyHistorySnapshot.call(fakeModal, { paperSizeId: 'A4_L', items: [] });
+  fakeModal.paperSize.margins.top = 99;
+  assert.strictEqual(paperSizes.A4_L.margins.top, 7, 'applyHistorySnapshot não deve compartilhar referência com this.paperSizes');
+}
+console.log('✔ Isolamento de paperSize.margins no histórico validado');
+
+// 5e. deleteItem preserva demais itens selecionados e close faz flush de timers/estado
+{
+  const fakeModal = {
+    items: [
+      { id: 'i1', locked: false },
+      { id: 'i2', locked: false }
+    ],
+    selectedItemIds: new Set(['i1', 'i2']),
+    renderAllItems() {},
+    updatePropertiesPanel() {},
+    pushHistoryState() {}
+  };
+  proto.deleteItem.call(fakeModal, 'i1');
+  assert.deepStrictEqual(Array.from(fakeModal.selectedItemIds), ['i2'], 'deleteItem deve remover apenas o item excluído');
+
+  const events = [];
+  const closeModal = {
+    presentationMode: false,
+    readOnly: false,
+    exporting: false,
+    isOpen: true,
+    clearTempStates() {},
+    visibilityDialog: { close() {} },
+    shortcutsDialog: { close() {} },
+    sheetsManager: {
+      flushPendingSave() { events.push('flushPendingSave'); },
+      saveCurrentStateFromComposer() { events.push('saveCurrentStateFromComposer'); }
+    },
+    _libraryPushTimer: setTimeout(() => {}, 10000),
+    cloud: {
+      pushLibrary() { events.push('pushLibrary'); },
+      stop() { events.push('cloudStop'); }
+    },
+    destroyLeafletMaps() {},
+    canvasEngine: { destroy() {} },
+    onOpenChange: () => {}
+  };
+  proto.close.call(closeModal);
+  assert.strictEqual(closeModal._libraryPushTimer, null);
+  assert.deepStrictEqual(
+    events,
+    ['flushPendingSave', 'saveCurrentStateFromComposer', 'pushLibrary', 'cloudStop'],
+    'close() deve fazer flush de prancha e biblioteca antes de cloud.stop()'
+  );
+}
+console.log('✔ deleteItem e flush em close() validados');
+
 console.log('\n🎉 TODOS OS TESTES DE UX E NOVOS RECURSOS PASSARAM COM SUCESSO!');
