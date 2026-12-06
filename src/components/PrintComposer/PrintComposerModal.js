@@ -901,11 +901,12 @@ export class PrintComposerModal {
 
       // O conteúdo é montado na medida de 100% (px = mm × 3,78) e escalado por transform:
       // textos, mapas e a extensão visível ficam idênticos em qualquer zoom da prancheta.
+      const rotStyle = this.getItemRotationStyle(item);
       return `
         <div class="cm-print-item ${isSel ? 'selected' : ''} ${item.locked ? 'locked' : ''}"
              data-item-id="${item.id}"
              data-item-type="${item.type}"
-             style="left: ${xPx}px; top: ${yPx}px; width: ${wPx}px; height: ${hPx}px; z-index: ${index + 1};">
+             style="left: ${xPx}px; top: ${yPx}px; width: ${wPx}px; height: ${hPx}px; z-index: ${index + 1};${rotStyle}">
           <div class="cm-item-scaler" style="${this.getScalerStyle(item)}">${this.getItemInnerContent(item)}</div>
           ${isSel && !item.locked && (!this.selectedItemIds || this.selectedItemIds.size <= 1) ? this.getResizeHandlesHTML() : ''}
         </div>
@@ -1436,6 +1437,12 @@ export class PrintComposerModal {
     this.insetMarkerLayer = null;
   }
 
+  getItemRotationStyle(item) {
+    if (item?.type !== 'label' && item?.type !== 'image') return '';
+    const rot = Number(item.rotation) || 0;
+    return rot ? ` transform: rotate(${rot}deg);` : '';
+  }
+
   getScalerStyle(item) {
     const base = PrintCanvasEngine.BASE_PX_PER_MM;
     return `width: ${item.width * base}px; height: ${item.height * base}px; transform: scale(${this.canvasEngine.zoom});`;
@@ -1448,6 +1455,10 @@ export class PrintComposerModal {
       el.style.top = `${item.y * this.canvasEngine.mmToPx}px`;
       el.style.width = `${item.width * this.canvasEngine.mmToPx}px`;
       el.style.height = `${item.height * this.canvasEngine.mmToPx}px`;
+      if (item.type === 'label' || item.type === 'image') {
+        const rot = Number(item.rotation) || 0;
+        el.style.transform = rot ? `rotate(${rot}deg)` : '';
+      }
       const scaler = el.querySelector(':scope > .cm-item-scaler');
       if (scaler) scaler.style.cssText = this.getScalerStyle(item);
       // As linhas da tabela dependem da altura: ao mudar o tamanho refaz a tabela e as continuações dela
@@ -1475,6 +1486,11 @@ export class PrintComposerModal {
       this.mapRefreshers.get(target.id)?.();
       this.redrawMapVectors(target.id);
       return;
+    }
+    const box = document.querySelector(`[data-item-id="${target.id}"]`);
+    if (box && (target.type === 'label' || target.type === 'image')) {
+      const rot = Number(target.rotation) || 0;
+      box.style.transform = rot ? `rotate(${rot}deg)` : '';
     }
     const scaler = document.querySelector(`[data-item-id="${target.id}"] > .cm-item-scaler`);
     if (scaler) scaler.innerHTML = this.getItemInnerContent(target);

@@ -1060,23 +1060,11 @@ export class PrintItemsManager {
     const strokeW = Number(item.strokeWidth) || 0;
     const stroke = this.sanitizeColor(item.strokeColor, '#000000');
     const borderCss = strokeW > 0 ? `border: ${strokeW}px solid ${stroke}; box-sizing: border-box;` : '';
-    const rot = Number(item.rotation) || 0;
-    const rotCss = rot ? `transform: rotate(${rot}deg);` : '';
-
     if (!item.imageUrl) {
-      return `
-        <div class="cm-item-image-placeholder" style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.05); border: 1px dashed rgba(0,0,0,0.3); font-size: 8px; color: #555; text-align: center; padding: 4px; box-sizing: border-box; ${rotCss}">
-          <span>🖼️ Sem Imagem</span>
-          <span style="font-size: 6.5px; opacity: 0.8;">Duplo clique ou painel para enviar</span>
-        </div>
-      `;
+      return `<div class="cm-item-image-placeholder" style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.05); border: 1px dashed rgba(0,0,0,0.3); font-size: 8px; color: #555; text-align: center; padding: 4px; box-sizing: border-box;"><span>🖼️ Sem Imagem</span><span style="font-size: 6.5px; opacity: 0.8;">Duplo clique ou painel para enviar</span></div>`;
     }
     const fit = item.objectFit === 'cover' ? 'cover' : 'contain';
-    return `
-      <div class="cm-item-image-box" style="width: 100%; height: 100%; overflow: hidden; display: flex; align-items: center; justify-content: center; opacity: ${opacity}; ${borderCss} ${rotCss}">
-        <img src="${esc(item.imageUrl)}" alt="${esc(item.name || 'Imagem')}" style="width: 100%; height: 100%; object-fit: ${fit}; pointer-events: none;" />
-      </div>
-    `;
+    return `<div class="cm-item-image-box" style="width: 100%; height: 100%; overflow: hidden; display: flex; align-items: center; justify-content: center; opacity: ${opacity}; ${borderCss}"><img src="${esc(item.imageUrl)}" alt="${esc(item.name || 'Imagem')}" style="width: 100%; height: 100%; object-fit: ${fit}; pointer-events: none;" /></div>`;
   }
 
   /**
@@ -1099,14 +1087,8 @@ export class PrintItemsManager {
     const strokeW = Number(item.strokeWidth) || 0;
     const border = strokeW > 0 ? ` border: ${strokeW}px solid ${this.sanitizeColor(item.strokeColor, '#000000')};` : '';
     const radius = Number(item.borderRadius) ? ` border-radius: ${Number(item.borderRadius)}px;` : '';
-    const rot = Number(item.rotation) || 0;
-    const rotCss = rot ? ` transform: rotate(${rot}deg);` : '';
 
-    return `
-      <div class="cm-item-label-box" style="width: 100%; height: 100%; display: flex; align-items: ${vAlign}; justify-content: ${align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start')}; font-size: ${fontSize}px; font-weight: ${weight}; font-style: ${fontStyle}; color: ${color}; text-align: ${align}; font-family: ${family};${letterSpacing}${bg}${border}${radius}${rotCss} white-space: pre-wrap; word-break: break-word; box-sizing: border-box; padding: 3px 4px; line-height: 1.25;">
-        ${esc(text)}
-      </div>
-    `;
+    return `<div class="cm-item-label-box" style="width: 100%; height: 100%; display: flex; align-items: ${vAlign}; justify-content: ${align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start')}; font-size: ${fontSize}px; font-weight: ${weight}; font-style: ${fontStyle}; color: ${color}; text-align: ${align}; font-family: ${family};${letterSpacing}${bg}${border}${radius} white-space: pre-wrap; word-break: break-word; overflow: hidden; box-sizing: border-box; padding: 3px 4px; line-height: 1.25;">${esc(text)}</div>`;
   }
 
   /** Pilha de fontes do item (sem `fontFamily` = Arial, como sempre foi); tela e PDF usam esta */

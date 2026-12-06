@@ -728,10 +728,15 @@ export class PrintCanvasEngine {
   }
 
   handleItemResize(e) {
-    const dx = (e.clientX - this.dragStartX) / this.mmToPx;
-    const dy = (e.clientY - this.dragStartY) / this.mmToPx;
+    const rawDx = (e.clientX - this.dragStartX) / this.mmToPx;
+    const rawDy = (e.clientY - this.dragStartY) / this.mmToPx;
     const it = this.composer.items.find(i => i.id === this.itemStartProps.id);
     if (!it) return;
+
+    const rot = (it.type === 'label' || it.type === 'image') ? (Number(it.rotation) || 0) : 0;
+    const rad = (-rot * Math.PI) / 180;
+    const dx = rot ? (rawDx * Math.cos(rad) - rawDy * Math.sin(rad)) : rawDx;
+    const dy = rot ? (rawDx * Math.sin(rad) + rawDy * Math.cos(rad)) : rawDy;
 
     const sp = this.itemStartProps;
     const min = PrintItemsManager.MIN_ITEM_MM;
