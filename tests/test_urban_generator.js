@@ -379,6 +379,8 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   // Ruas mais largas em um lado deixam a quadra menor
   const wide = hash.map(s => (s.id === 'h1' ? { ...s, halfWidth: 12 } : s));
   assert.ok(detectBlocks(wide)[0].areaM2 < faces[0].areaM2, 'recuo respeita a largura de cada rua');
+  const drawn = UrbanGenerator.formatAsBlock({ type: 'Polygon', coordinates: [P(0, 0), P(50, 0), P(50, 50)], layerId: 'x', color: '#fff', style: {} }, { blockCode: 'Q-07' });
+  assert.ok(drawn.id && typeof drawn.id === 'string', 'quadra desenhada (sem id vindo do motor) ganha id');
   console.log('✔ Detecção de quadras passou');
 
   // Fluxo do controlador: 4 ruas → Detectar Quadras → subdividir → mexer na rua regera a quadra

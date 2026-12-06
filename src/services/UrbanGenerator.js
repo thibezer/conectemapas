@@ -746,6 +746,8 @@ export class UrbanGenerator {
     if (!feature || feature.type !== 'Polygon') return null;
     const copy = {
       ...JSON.parse(JSON.stringify(feature)),
+      // O motor entrega o polígono desenhado SEM id: sem ele a quadra não renderiza nem persiste
+      id: feature.id || makeId('exp_quadra'),
       name: `Quadra ${blockCode}`,
       layerId,
       category: 'Quadra Urbana',
