@@ -8,6 +8,7 @@ import '@thibezer/ui-components-kit/tools';
 import './HeaderBar.css';
 import { MODIFY_ITEM_PREFIX, MODIFY_TAB_ID, buildModifyTab } from './ModifyRibbon.js';
 import { VIEW_ITEM_IDS, buildDataTab, buildProjectTab } from './ViewRibbon.js';
+import { EXPERIMENTAL_ITEM_PREFIX, buildExperimentalTab } from './ExperimentalRibbon.js';
 
 export class HeaderBar {
   /**
@@ -39,6 +40,7 @@ export class HeaderBar {
     this.onOpenProject = options.onOpenProject || (() => {});
     this.onModifyAction = options.onModifyAction || (() => {});
     this.onViewAction = options.onViewAction || (() => {});
+    this.onExperimentalAction = options.onExperimentalAction || (() => {});
     this.accountName = options.accountName || '';
     this.container = null;
     this._itemState = new Map(); // id → último estado aplicado (JSON), para só tocar no que mudou
@@ -237,7 +239,8 @@ export class HeaderBar {
     const abas = [
       buildProjectTab({ accountName: this.accountName }),
       buildModifyTab(),
-      buildDataTab()
+      buildDataTab(),
+      buildExperimentalTab()
     ];
     this.ribbon.abas = abas;
     this.ribbon.abaAtiva = 'projeto';
@@ -330,6 +333,11 @@ export class HeaderBar {
         // O estado (ativo/desabilitado) é do app: o botão se atualiza em syncModify
         if (e.detail.item?.tipo === 'toggle') e.preventDefault();
         this.onModifyAction(id, { anchor: e.composedPath?.()[0] || this.ribbon });
+        return;
+      }
+      if (typeof id === 'string' && id.startsWith(EXPERIMENTAL_ITEM_PREFIX)) {
+        if (e.detail.item?.tipo === 'toggle') e.preventDefault();
+        this.onExperimentalAction(id);
         return;
       }
       // Toggles (popup, snap, zoom, painéis): o estado pertence ao app e volta por syncItems

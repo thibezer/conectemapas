@@ -1,0 +1,320 @@
+/* ==========================================================================
+   ConecteMapas - UrbanToolPanel (Experimental)
+   Janela flutuante arrastável para configurar geração de quadras, lotes,
+   ruas por eixo e sinalização vertical/horizontal.
+   ========================================================================== */
+
+import './UrbanToolPanel.css';
+import { TRAFFIC_SIGN_CATALOG } from '../../services/UrbanGenerator.js';
+
+const esc = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+export class UrbanToolPanel {
+  /**
+   * @param {Object} options
+   * @param {Function} options.onAction Callback (actionName, params)
+   * @param {Function} [options.onClose]
+   * @param {Function} [options.getContext] Retorna { activeMode, hasPolygonSelected, hasLineSelected }
+   */
+  constructor(options = {}) {
+    this.onAction = options.onAction || (() => {});
+    this.onClose = options.onClose || (() => {});
+    this.getContext = options.getContext || (() => ({}));
+
+    this.root = null;
+    this.activeTab = 'lotes';
+    this.params = {
+      // Quadras & Lotes
+      blockCode: 'Q-01',
+      lotMode: 'frontage', // 'frontage' | 'count' | 'area'
+      frontageMeters: 12,
+      lotCount: 8,
+      targetAreaM2: 300,
+      doubleFront: true,
+      orientation: 'auto',
+      customAngle: 0,
+      lotPrefix: 'Lote',
+      startNumber: 1,
+      // Ruas
+      streetName: 'Rua A',
+      roadWidth: 9,
+      sidewalkWidth: 2.5,
+      includeCenterline: true,
+      // Sinalização
+      signType: 'pare',
+      signDetail: '',
+      signRotation: 0,
+      crosswalkDepth: 3.0
+    };
+  }
+
+  get isOpen() {
+    return !!this.root && this.root.style.display !== 'none';
+  }
+
+  toggle() {
+    this.isOpen ? this.close() : this.open();
+  }
+
+  open() {
+    if (!this.root) {
+      this.root = document.createElement('div');
+      this.root.id = 'cm-urban-studio';
+      this.root.className = 'cm-urb-window';
+      document.body.appendChild(this.root);
+      this._bindEvents();
+    }
+    this.root.style.display = 'flex';
+    this.render();
+  }
+
+  close() {
+    if (this.root) this.root.style.display = 'none';
+    this.onClose();
+  }
+
+  refresh() {
+    if (this.isOpen) this.render();
+  }
+
+  getParams() {
+    return {
+      ...this.params,
+      orientationValue: this.params.orientation === 'manual' ? Number(this.params.customAngle) || 0 : 'auto'
+    };
+  }
+
+  render() {
+    if (!this.root) return;
+    const ctx = this.getContext() || {};
+    const p = this.params;
+
+    this.root.innerHTML = `
+      <div class="cm-urb-header" data-role="drag">
+        <span class="cm-urb-title">
+          Estúdio Urbano
+          <span class="cm-urb-badge">Experimental</span>
+        </span>
+        <button type="button" class="cm-urb-close" data-act="close" title="Fechar">×</button>
+      </div>
+      <div class="cm-urb-tabs" role="tablist">
+        <button type="button" class="cm-urb-tab ${this.activeTab === 'lotes' ? 'active' : ''}" data-tab="lotes">Quadras/Lotes</button>
+        <button type="button" class="cm-urb-tab ${this.activeTab === 'ruas' ? 'active' : ''}" data-tab="ruas">Ruas</button>
+        <button type="button" class="cm-urb-tab ${this.activeTab === 'sinal' ? 'active' : ''}" data-tab="sinal">Sinalização</button>
+      </div>
+      <div class="cm-urb-body">
+        ${this.activeTab === 'lotes' ? this._renderLotsTab(p, ctx) : ''}
+        ${this.activeTab === 'ruas' ? this._renderStreetsTab(p, ctx) : ''}
+        ${this.activeTab === 'sinal' ? this._renderSignageTab(p, ctx) : ''}
+      </div>
+    `;
+  }
+
+  _renderLotsTab(p, ctx) {
+    const modeLabel = p.lotMode === 'count' ? 'Quantidade de lotes' : p.lotMode === 'area' ? 'Área alvo (m²)' : 'Testada mínima (m)';
+    const modeVal = p.lotMode === 'count' ? p.lotCount : p.lotMode === 'area' ? p.targetAreaM2 : p.frontageMeters;
+    const modeField = p.lotMode === 'count' ? 'lotCount' : p.lotMode === 'area' ? 'targetAreaM2' : 'frontageMeters';
+
+    return `
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Código da Quadra</span>
+          <input class="cm-urb-input" type="text" data-param="blockCode" value="${esc(p.blockCode)}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Nº inicial</span>
+          <input class="cm-urb-input" type="number" min="1" step="1" data-param="startNumber" value="${Number(p.startNumber) || 1}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Critério de divisão</span>
+          <select class="cm-urb-select" data-param="lotMode">
+            <option value="frontage" ${p.lotMode === 'frontage' ? 'selected' : ''}>Por Testada (m)</option>
+            <option value="count" ${p.lotMode === 'count' ? 'selected' : ''}>Por Quantidade</option>
+            <option value="area" ${p.lotMode === 'area' ? 'selected' : ''}>Por Área (m²)</option>
+          </select>
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">${modeLabel}</span>
+          <input class="cm-urb-input" type="number" min="1" step="1" data-param="${modeField}" value="${Number(modeVal) || 1}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Orientação</span>
+          <select class="cm-urb-select" data-param="orientation">
+            <option value="auto" ${p.orientation === 'auto' ? 'selected' : ''}>Automática (maior lado)</option>
+            <option value="manual" ${p.orientation === 'manual' ? 'selected' : ''}>Ângulo manual (°)</option>
+          </select>
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Ângulo (°)</span>
+          <input class="cm-urb-input" type="number" min="-180" max="180" step="1" data-param="customAngle" value="${Number(p.customAngle) || 0}" ${p.orientation === 'auto' ? 'disabled' : ''} />
+        </div>
+        <div class="cm-urb-field full">
+          <label class="cm-urb-check">
+            <input type="checkbox" data-param="doubleFront" ${p.doubleFront ? 'checked' : ''} />
+            <span>Duas fileiras (frente e fundo quando couber)</span>
+          </label>
+        </div>
+      </div>
+      <div class="cm-urb-hint">
+        Desenhe uma quadra ou selecione um polígono existente no mapa para subdividir em lotes numerados.
+      </div>
+      <div class="cm-urb-actions">
+        <button type="button" class="cm-urb-btn-sec ${ctx.activeMode === 'block' ? 'active' : ''}" data-act="draw-block">
+          ${ctx.activeMode === 'block' ? 'Desenhando Quadra…' : 'Desenhar Quadra'}
+        </button>
+        <ui-botao-primario inline data-act="subdivide-lots" ${!ctx.hasPolygonSelected ? 'disabled' : ''}>
+          Subdividir Seleção
+        </ui-botao-primario>
+      </div>
+    `;
+  }
+
+  _renderStreetsTab(p, ctx) {
+    return `
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Nome da Via</span>
+          <input class="cm-urb-input" type="text" data-param="streetName" value="${esc(p.streetName)}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Pista de rolamento (m)</span>
+          <input class="cm-urb-input" type="number" min="2" step="0.5" data-param="roadWidth" value="${Number(p.roadWidth) || 9}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Calçada cada lado (m)</span>
+          <input class="cm-urb-input" type="number" min="0" step="0.5" data-param="sidewalkWidth" value="${Number(p.sidewalkWidth) ?? 2.5}" />
+        </div>
+        <div class="cm-urb-field full">
+          <label class="cm-urb-check">
+            <input type="checkbox" data-param="includeCenterline" ${p.includeCenterline ? 'checked' : ''} />
+            <span>Gerar linha de eixo tracejada na Sinalização</span>
+          </label>
+        </div>
+      </div>
+      <div class="cm-urb-hint">
+        Trace um eixo no mapa (duplo clique para concluir) para gerar pista, calçadas e eixo viário automaticamente.
+      </div>
+      <div class="cm-urb-actions">
+        <ui-botao-primario inline data-act="draw-street">
+          ${ctx.activeMode === 'street' ? 'Traçando Rua…' : 'Traçar Nova Rua'}
+        </ui-botao-primario>
+        <button type="button" class="cm-urb-btn-sec" data-act="convert-street" ${!ctx.hasLineSelected ? 'disabled' : ''}>
+          Converter Linha
+        </button>
+      </div>
+    `;
+  }
+
+  _renderSignageTab(p, ctx) {
+    const optionsHtml = Object.entries(TRAFFIC_SIGN_CATALOG).map(([key, spec]) =>
+      `<option value="${key}" ${p.signType === key ? 'selected' : ''}>${esc(spec.label)}</option>`
+    ).join('');
+
+    return `
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Tipo de Placa Vertical</span>
+          <select class="cm-urb-select" data-param="signType">
+            ${optionsHtml}
+          </select>
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Complemento (ex: 40 km/h)</span>
+          <input class="cm-urb-input" type="text" data-param="signDetail" value="${esc(p.signDetail)}" placeholder="Opcional" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Orientação (°)</span>
+          <input class="cm-urb-input" type="number" min="0" max="360" step="15" data-param="signRotation" value="${Number(p.signRotation) || 0}" />
+        </div>
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Profundidade da Faixa de Pedestres (m)</span>
+          <input class="cm-urb-input" type="number" min="1.2" max="10" step="0.5" data-param="crosswalkDepth" value="${Number(p.crosswalkDepth) || 3}" />
+        </div>
+      </div>
+      <div class="cm-urb-hint">
+        Clique no mapa para inserir placas ou trace uma linha transversal à rua para criar a faixa de pedestres.
+      </div>
+      <div class="cm-urb-actions">
+        <button type="button" class="cm-urb-btn-sec ${ctx.activeMode === 'sign' ? 'active' : ''}" data-act="place-sign">
+          ${ctx.activeMode === 'sign' ? 'Clicando Placa…' : 'Inserir Placa'}
+        </button>
+        <button type="button" class="cm-urb-btn-sec ${ctx.activeMode === 'crosswalk' ? 'active' : ''}" data-act="place-crosswalk">
+          ${ctx.activeMode === 'crosswalk' ? 'Desenhando Faixa…' : 'Faixa Pedestres'}
+        </button>
+      </div>
+    `;
+  }
+
+  _bindEvents() {
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    this.root.addEventListener('mousedown', (e) => {
+      const header = e.target.closest('[data-role="drag"]');
+      if (!header || e.target.closest('[data-act="close"]')) return;
+      dragging = true;
+      const rect = this.root.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      this.root.style.right = 'auto';
+      this.root.style.left = `${origLeft}px`;
+      this.root.style.top = `${origTop}px`;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      this.root.style.left = `${Math.max(8, origLeft + dx)}px`;
+      this.root.style.top = `${Math.max(8, origTop + dy)}px`;
+    });
+
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    this.root.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('[data-tab]');
+      if (tabBtn) {
+        this.activeTab = tabBtn.dataset.tab;
+        this.render();
+        return;
+      }
+
+      const actEl = e.target.closest('[data-act]');
+      if (!actEl || actEl.hasAttribute('disabled')) return;
+      const act = actEl.dataset.act;
+      if (act === 'close') {
+        this.close();
+        return;
+      }
+      this.onAction(act, this.getParams());
+    });
+
+    const handleChange = (e) => {
+      const el = e.target.closest('[data-param]');
+      if (!el) return;
+      const key = el.dataset.param;
+      if (el.type === 'checkbox') {
+        this.params[key] = el.checked;
+      } else if (el.type === 'number') {
+        this.params[key] = Number(el.value);
+      } else {
+        this.params[key] = el.value;
+      }
+      if (key === 'lotMode' || key === 'orientation') {
+        this.render();
+      }
+    };
+
+    this.root.addEventListener('input', handleChange);
+    this.root.addEventListener('change', handleChange);
+  }
+}

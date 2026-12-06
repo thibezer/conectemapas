@@ -12,6 +12,7 @@ import { SpatialAlgorithms } from '../services/SpatialAlgorithms.js';
 import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
 import { BatchActions } from '../services/BatchActions.js';
 import { AdvancedSearchPanel } from '../components/AdvancedSearch/AdvancedSearchPanel.js';
+import { UrbanToolPanel } from '../components/Experimental/UrbanToolPanel.js';
 
 import { HeaderBar } from '../components/HeaderBar.js';
 import { DrawingToolbar } from '../components/DrawingToolbar.js';
@@ -28,6 +29,7 @@ import { AppModalsBuilder } from './AppModalsBuilder.js';
 import { SelectionStyleController } from '../controllers/SelectionStyleController.js';
 import { ModifyActionsController } from '../controllers/ModifyActionsController.js';
 import { RibbonViewController } from '../controllers/RibbonViewController.js';
+import { UrbanToolController } from '../controllers/UrbanToolController.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
 import { BasemapCatalog } from '../services/BasemapCatalog.js';
 
@@ -145,6 +147,7 @@ export class AppComponentsBuilder {
       zoom: 14,
       initialBasemap: app.currentBasemap,
       onToolChange: (tool) => {
+        UrbanToolController.clearModeIfExternalTool(app, tool);
         if (app.drawingToolbar) {
           app.drawingToolbar.setActiveTool(tool);
         }
@@ -159,6 +162,7 @@ export class AppComponentsBuilder {
         app.measureHUD?.setMeasurement(measurement);
       },
       onFeatureCreated: (rawFeature) => {
+        if (UrbanToolController.handleDrawing(app, rawFeature)) return;
         FeatureSyncController.handleDrawingCompleted(app, rawFeature);
       },
       onFeatureUpdated: (updatedFeature) => {
@@ -349,7 +353,8 @@ export class AppComponentsBuilder {
       },
       onOpenAdvancedSearch: () => app.advancedSearch?.toggle(),
       onModifyAction: (id, ctx) => ModifyActionsController.run(app, id, ctx),
-      onViewAction: (id) => RibbonViewController.run(app, id)
+      onViewAction: (id) => RibbonViewController.run(app, id),
+      onExperimentalAction: (id) => UrbanToolController.run(app, id)
     });
     app.headerBar.render(document.getElementById('header-mount'));
     app.syncRibbon?.();
@@ -903,6 +908,11 @@ export class AppComponentsBuilder {
     app.advancedSearch = new AdvancedSearchPanel({
       getApp: () => app,
       actions: app.batchActions
+    });
+    app.urbanPanel = new UrbanToolPanel({
+      getContext: () => UrbanToolController.getContext(app),
+      onAction: (act, params) => UrbanToolController.handleAction(app, act, params),
+      onClose: () => app.syncRibbon?.()
     });
 
     ShortcutsController.bindGlobalShortcuts(app);
