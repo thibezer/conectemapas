@@ -6,6 +6,7 @@
    A marcação é gerada por funções estáticas, testáveis no Node.
    ========================================================================== */
 
+import { UIToast } from '@thibezer/ui-components-kit';
 import { PrintItemsManager } from './PrintItemsManager.js';
 import { PrintViewResolver, PEN_WIDTHS_MM, LINE_PATTERNS, FILL_PATTERNS, TEMPLATE_SECTIONS, DEFAULT_LABEL, BLEND_MODES, LINE_DECORS, POINT_ICONS, HATCH_SPACING_MM, HATCH_WIDTH_MM } from './PrintViewResolver.js';
 import { PrintFonts } from './PrintFonts.js';
@@ -1072,7 +1073,7 @@ export class PrintVisibilityDialog {
       const layerIds = get('layer') ? [get('layer')] : [];
       const built = PrintCategoryFilters.build(composer.features, { field: get('field'), layerIds, palette: get('palette') });
       if (!built.filters.length) {
-        alert('Nenhum valor encontrado nesse campo para as camadas escolhidas.');
+        UIToast.notificar({ tipo: 'aviso', titulo: 'Sem valores', mensagem: 'Nenhum valor encontrado nesse campo para as camadas escolhidas.', duracao: 3500 });
         return;
       }
       if (!composer.updateLibrary(lib => { lib.filters.push(...built.filters); })) return;
@@ -1082,7 +1083,7 @@ export class PrintVisibilityDialog {
         v.filters = [...built.entries, ...(v.filters || []).filter(f => !ids.has(f.filterId))];
       }, 'Mapa temático');
       if (built.total > built.filters.length) {
-        alert(`O campo tem ${built.total} valores; foram criados filtros para os ${built.filters.length} mais comuns.`);
+        UIToast.notificar({ tipo: 'info', titulo: 'Filtros criados', mensagem: `O campo tem ${built.total} valores; foram criados filtros para os ${built.filters.length} mais comuns.`, duracao: 4500 });
       }
     } else if (action === 'filter-cancel') {
       this.state.filterDraft = null;
