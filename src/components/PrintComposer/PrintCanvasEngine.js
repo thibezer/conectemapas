@@ -210,9 +210,10 @@ export class PrintCanvasEngine {
     }
 
     // Régua Horizontal
+    const rulerFont = '500 10px Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
     ctxH.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctxH.fillStyle = '#888899';
-    ctxH.font = '8px monospace';
+    ctxH.fillStyle = '#8e8ea0';
+    ctxH.font = rulerFont;
     ctxH.textAlign = 'center';
 
     const minMmX = Math.floor(-originX / pxPerMm);
@@ -227,8 +228,8 @@ export class PrintCanvasEngine {
       const isMajor = mm % labelStep === 0;
       const isMid = !isMajor && mm % midStep === 0;
       const isWithinPaper = mm >= 0 && mm <= paperWMm;
-      ctxH.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.4)' : 'rgba(255,255,255,0.15)';
-      ctxH.fillStyle = isWithinPaper ? '#00E08A' : '#666677';
+      ctxH.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.45)' : 'rgba(255,255,255,0.16)';
+      ctxH.fillStyle = isWithinPaper ? '#5eead4' : '#8e8ea0';
 
       const tickH = isMajor ? 10 : (isMid ? 6 : 3);
       ctxH.beginPath();
@@ -236,14 +237,15 @@ export class PrintCanvasEngine {
       ctxH.lineTo(x, hH);
       ctxH.stroke();
 
-      if (isMajor && x - lastLabelX >= 24) {
+      if (isMajor && x - lastLabelX >= 28) {
         ctxH.fillText(String(mm), x, hH - 12);
         lastLabelX = x;
       }
     }
 
     // Régua Vertical
-    ctxV.textAlign = 'right';
+    ctxV.font = rulerFont;
+    ctxV.textAlign = 'center';
     const minMmY = Math.floor(-originY / pxPerMm);
     const maxMmY = Math.ceil((hV - originY) / pxPerMm);
     const startMmY = Math.floor(Math.max(-50, minMmY) / minorStep) * minorStep;
@@ -256,8 +258,8 @@ export class PrintCanvasEngine {
       const isMajor = mm % labelStep === 0;
       const isMid = !isMajor && mm % midStep === 0;
       const isWithinPaper = mm >= 0 && mm <= paperHMm;
-      ctxV.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.4)' : 'rgba(255,255,255,0.15)';
-      ctxV.fillStyle = isWithinPaper ? '#00E08A' : '#666677';
+      ctxV.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.45)' : 'rgba(255,255,255,0.16)';
+      ctxV.fillStyle = isWithinPaper ? '#5eead4' : '#8e8ea0';
 
       const tickW = isMajor ? 10 : (isMid ? 6 : 3);
       ctxV.beginPath();
@@ -265,9 +267,9 @@ export class PrintCanvasEngine {
       ctxV.lineTo(wV, y);
       ctxV.stroke();
 
-      if (isMajor && y - lastLabelY >= 24) {
+      if (isMajor && y - lastLabelY >= 28) {
         ctxV.save();
-        ctxV.translate(wV - 12, y + 3);
+        ctxV.translate(wV - 13, y);
         ctxV.rotate(-Math.PI / 2);
         ctxV.fillText(String(mm), 0, 0);
         ctxV.restore();

@@ -210,24 +210,29 @@ export class PrintComposerModal {
 
   applyHistorySnapshot(state) {
     if (!state) return;
-    if (state.paperSize?.width) {
-      this.paperSize = JSON.parse(JSON.stringify(state.paperSize));
-    } else if (state.paperSizeId && this.paperSizes[state.paperSizeId]) {
-      this.paperSize = JSON.parse(JSON.stringify(this.paperSizes[state.paperSizeId]));
+    this._isRestoringHistory = true;
+    try {
+      if (state.paperSize?.width) {
+        this.paperSize = JSON.parse(JSON.stringify(state.paperSize));
+      } else if (state.paperSizeId && this.paperSizes[state.paperSizeId]) {
+        this.paperSize = JSON.parse(JSON.stringify(this.paperSizes[state.paperSizeId]));
+      }
+      this.showAbntMargins = state.showAbntMargins !== false;
+      this.items = PrintDrawing.cloneItems(state.items);
+      if (state.manualGuides) {
+        this.manualGuides = JSON.parse(JSON.stringify(state.manualGuides));
+      }
+      this.selectedGuide = null;
+      this.canvasEngine?.renderManualGuides();
+      if (this.selectedItemId && !this.items.some(i => i.id === this.selectedItemId)) this.selectedItemId = null;
+      this.updatePaperSheetDOM();
+      this.renderAllItems();
+      this.updatePropertiesPanel();
+      this.visibilityDialog.refresh();
+      this.sheetsManager.saveCurrentStateFromComposer();
+    } finally {
+      this._isRestoringHistory = false;
     }
-    this.showAbntMargins = state.showAbntMargins !== false;
-    this.items = PrintDrawing.cloneItems(state.items);
-    if (state.manualGuides) {
-      this.manualGuides = JSON.parse(JSON.stringify(state.manualGuides));
-    }
-    this.selectedGuide = null;
-    this.canvasEngine?.renderManualGuides();
-    if (this.selectedItemId && !this.items.some(i => i.id === this.selectedItemId)) this.selectedItemId = null;
-    this.updatePaperSheetDOM();
-    this.renderAllItems();
-    this.updatePropertiesPanel();
-    this.visibilityDialog.refresh();
-    this.sheetsManager.saveCurrentStateFromComposer();
   }
 
   /**
@@ -1093,6 +1098,10 @@ export class PrintComposerModal {
             // Zoom fracionário: a escala digitada no painel (ex.: 1:5.000) é aplicada exatamente
             zoomSnap: 0,
             zoomDelta: 0.5,
+            // Scroll suave e pan sem inércia para evitar saltos bruscos em escalas grandes/zoom reduzido
+            wheelPxPerZoomLevel: 240,
+            wheelDebounceTime: 50,
+            inertia: false,
             // Sem animação: a camada vetorial (canvas próprio) acompanha cada quadro sem defasagem
             zoomAnimation: false,
             fadeAnimation: false,
@@ -1179,8 +1188,18 @@ export class PrintComposerModal {
           map.on('moveend', () => {
             if (this.leafletMaps.get(item.id) !== map) return;
             const c = map.getCenter();
-            item.view = { center: [c.lat, c.lng], zoom: map.getZoom() };
-            this.markDirty();
+            const z = map.getZoom();
+            const prev = item.view;
+            const changed = !prev
+              || Math.abs((prev.center?.[0] ?? 0) - c.lat) > 1e-8
+              || Math.abs((prev.center?.[1] ?? 0) - c.lng) > 1e-8
+              || Math.abs((prev.zoom ?? 0) - z) > 1e-6;
+            item.view = { center: [c.lat, c.lng], zoom: z };
+            if (changed && !this._isRestoringHistory && this.interactionMode === 'content_pan') {
+              this.pushHistoryState('Mover/Zoom no Mapa', { coalesceKey: `map-view:${item.id}` });
+            } else {
+              this.markDirty();
+            }
           });
           const timer = setTimeout(() => {
             this.mapTimers.delete(timer);
