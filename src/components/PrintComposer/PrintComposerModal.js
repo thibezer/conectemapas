@@ -610,25 +610,41 @@ export class PrintComposerModal {
       banner?.classList.remove('hidden');
       mapFrames.forEach(el => {
         el.classList.add('pan-enabled');
-        if (!el.querySelector('.cm-map-pan-floating-badge')) {
-          const badge = document.createElement('div');
-          badge.className = 'cm-map-pan-floating-badge';
-          badge.innerHTML = '<span>🖐️ Navegação interna (Scroll = Zoom | Arraste = Pan)</span><button type="button" class="cm-map-pan-done-btn" title="Concluir navegação (Esc)">Concluir (Esc)</button>';
-          badge.querySelector('.cm-map-pan-done-btn')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.setInteractionMode('layout');
-          });
-          el.appendChild(badge);
-        }
       });
       this.enableLeafletMapPan(true);
     } else {
       banner?.classList.add('hidden');
       mapFrames.forEach(el => {
         el.classList.remove('pan-enabled');
-        el.querySelectorAll('.cm-map-pan-floating-badge').forEach(b => b.remove());
       });
       this.enableLeafletMapPan(false);
+    }
+  }
+
+  /**
+   * Compensa o `transform: scale(zoom)` de `.cm-item-scaler` nos eventos de mouse e arraste do Leaflet,
+   * evitando que o zoom com scroll mire o ponto errado e que o pan ande mais devagar que o cursor.
+   */
+  bindMapScaleCompensation(map) {
+    if (!map) return;
+    if (!map._cmScaleMouseBound && typeof map.mouseEventToContainerPoint === 'function') {
+      const origToContainer = map.mouseEventToContainerPoint.bind(map);
+      map.mouseEventToContainerPoint = (ev) => {
+        const pt = origToContainer(ev);
+        const z = this.canvasEngine?.zoom || 1;
+        return z && z !== 1 ? pt.divideBy(z) : pt;
+      };
+      map._cmScaleMouseBound = true;
+    }
+    const draggable = map.dragging?._draggable;
+    if (draggable && !draggable._cmScaleDragBound) {
+      draggable.on('predrag', () => {
+        const z = this.canvasEngine?.zoom || 1;
+        if (!z || z === 1 || !draggable._newPos || !draggable._startPos) return;
+        const offset = draggable._newPos.subtract(draggable._startPos);
+        draggable._newPos = draggable._startPos.add(offset.divideBy(z));
+      });
+      draggable._cmScaleDragBound = true;
     }
   }
 
@@ -637,6 +653,7 @@ export class PrintComposerModal {
       if (enable) {
         map.dragging.enable();
         map.scrollWheelZoom.enable();
+        this.bindMapScaleCompensation(map);
       } else {
         map.dragging.disable();
         map.scrollWheelZoom.disable();
@@ -1065,6 +1082,7 @@ export class PrintComposerModal {
             dragging: this.interactionMode === 'content_pan',
             scrollWheelZoom: this.interactionMode === 'content_pan'
           });
+          this.bindMapScaleCompensation(map);
 
           // Adiciona Basemap configurado
           this.applyBasemapToMap(map, this.basemapFor(item));

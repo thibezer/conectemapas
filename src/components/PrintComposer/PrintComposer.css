@@ -286,46 +286,6 @@
   cursor: grabbing;
 }
 
-/* Badge flutuante sobre o mapa em navegação */
-.cm-map-pan-floating-badge {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(24, 24, 28, 0.94);
-  border: 1px solid var(--cm-primary, #00E08A);
-  color: #ffffff;
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-family: inherit;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  z-index: 1000;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-  pointer-events: auto;
-  user-select: none;
-  backdrop-filter: blur(8px);
-}
-
-.cm-map-pan-done-btn {
-  background: var(--cm-primary, #00E08A);
-  color: #121214;
-  border: none;
-  border-radius: 12px;
-  padding: 2px 8px;
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-}
-
-.cm-map-pan-done-btn:hover {
-  opacity: 0.88;
-}
-
 /* Tabela de Vértices Topográfica */
 .cm-item-vertices-table {
   width: 100%;
