@@ -497,6 +497,7 @@ export class PrintCanvasEngine {
       vp.addEventListener('mousedown', (e) => {
         if (this.placementType && e.button === 0) return;
         if (e.button === 0 && e.shiftKey && this.composer.interactionMode !== 'content_pan') return;
+        if (this.composer.interactionMode === 'content_pan' && e.target.closest?.('.cm-item-map-frame')) return;
         const onEmptySpace = e.target === vp || e.target.id === 'cm-print-paper-sheet' || e.target.id === 'cm-print-items-layer' || e.target.id === 'cm-abnt-margins-frame';
         if (e.button === 1 || (e.button === 0 && onEmptySpace)) {
           if (e.button === 1) e.preventDefault();
@@ -506,6 +507,14 @@ export class PrintCanvasEngine {
           this.scrollStartX = vp.scrollLeft;
           this.scrollStartY = vp.scrollTop;
           vp.style.cursor = 'grabbing';
+        }
+      });
+
+      // Dois cliques fora do mapa encerram o modo de navegação interna do mapa
+      vp.addEventListener('dblclick', (e) => {
+        if (this.composer.interactionMode === 'content_pan' && !e.target.closest?.('.cm-item-map-frame')) {
+          e.preventDefault();
+          this.composer.setInteractionMode('layout');
         }
       });
     }
@@ -540,7 +549,10 @@ export class PrintCanvasEngine {
       if (this.composer.interactionMode === 'content_pan') {
         if (e.target.closest('.cm-resize-handle')) return;
         const isMapClick = e.target.closest('.cm-item-map-frame');
-        if (isMapClick) return; // Permite ao Leaflet lidar com o evento nativo
+        if (isMapClick) {
+          e.stopPropagation();
+          return; // Permite ao Leaflet lidar com o evento nativo sem mexer na prancha
+        }
       }
 
       const handle = e.target.closest('.cm-resize-handle');
@@ -607,14 +619,23 @@ export class PrintCanvasEngine {
 
     paperSheet.ondblclick = (e) => {
       if (this.composer.readOnly) return;
+      const mapFrame = e.target.closest?.('.cm-item-map-frame');
+      if (this.composer.interactionMode === 'content_pan' && !mapFrame) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.composer.setInteractionMode('layout');
+        return;
+      }
+
       const itemEl = e.target.closest?.('.cm-print-item');
       if (!itemEl) return;
       const itemId = itemEl.getAttribute('data-item-id');
       const item = this.composer.items.find(i => i.id === itemId);
       if (!item || item.locked) return;
 
-      const mapFrame = e.target.closest?.('.cm-item-map-frame');
       if (mapFrame && this.composer.interactionMode === 'layout') {
+        e.preventDefault();
+        e.stopPropagation();
         this.composer.selectItem(item.id);
         this.composer.setInteractionMode('content_pan');
         return;
