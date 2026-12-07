@@ -27,8 +27,14 @@ export class PrintStatusBar {
             <span class="cm-psb-coord-lbl">Y:</span> <span id="cm-psb-coord-y">--</span> mm
           </span>
           <span class="cm-psb-sep"></span>
-          <span class="cm-psb-item" id="cm-psb-zoom">
-            Zoom: <strong id="cm-psb-zoom-val">${zoomPct}%</strong>
+          <span class="cm-psb-item cm-psb-zoom-wrap" id="cm-psb-zoom">
+            <button type="button" class="cm-psb-zoom-btn" id="btn-psb-zoom" aria-haspopup="menu" aria-expanded="false" title="Alterar zoom da prancha">Zoom: <strong id="cm-psb-zoom-val">${zoomPct}%</strong> ▾</button>
+            <div class="cm-psb-zoom-menu" id="cm-psb-zoom-menu" role="menu" hidden>
+              <button type="button" class="cm-psb-zoom-opt" role="menuitem" data-zoom="fit">Ajustar à folha</button>
+              <button type="button" class="cm-psb-zoom-opt" role="menuitem" data-zoom="0.5">50%</button>
+              <button type="button" class="cm-psb-zoom-opt" role="menuitem" data-zoom="1">100%</button>
+              <button type="button" class="cm-psb-zoom-opt" role="menuitem" data-zoom="2">200%</button>
+            </div>
           </span>
           <span class="cm-psb-sep"></span>
           <span class="cm-psb-item cm-psb-cloud" id="cm-psb-cloud-status">
@@ -84,6 +90,73 @@ export class PrintStatusBar {
         coordY.textContent = '--';
       });
     }
+
+    this._bindZoomMenu(composer);
+  }
+
+  static _bindZoomMenu(composer) {
+    const wrap = document.getElementById('cm-psb-zoom');
+    const btn = document.getElementById('btn-psb-zoom');
+    const menu = document.getElementById('cm-psb-zoom-menu');
+    if (!wrap || !btn || !menu || btn.dataset.boundZoom) return;
+    btn.dataset.boundZoom = '1';
+
+    const setOpen = (open) => {
+      menu.hidden = !open;
+      wrap.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', String(open));
+    };
+
+    const close = () => {
+      if (!menu.hidden) setOpen(false);
+    };
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(menu.hidden);
+    });
+
+    menu.addEventListener('click', (e) => {
+      const opt = e.target.closest?.('.cm-psb-zoom-opt');
+      if (!opt) return;
+      const val = opt.dataset.zoom;
+      if (val === 'fit') {
+        composer.canvasEngine?.zoomFit?.();
+      } else {
+        const num = Number(val);
+        if (Number.isFinite(num)) composer.canvasEngine?.setZoom?.(num);
+      }
+      this.update(composer);
+      close();
+    });
+
+    if (this._docClickHandler) document.removeEventListener('click', this._docClickHandler);
+    if (this._docKeyHandler) document.removeEventListener('keydown', this._docKeyHandler);
+
+    this._docClickHandler = (e) => {
+      if (!document.contains(wrap)) {
+        document.removeEventListener('click', this._docClickHandler);
+        this._docClickHandler = null;
+        return;
+      }
+      if (!wrap.contains(e.target)) close();
+    };
+
+    this._docKeyHandler = (e) => {
+      if (!document.contains(wrap)) {
+        document.removeEventListener('keydown', this._docKeyHandler);
+        this._docKeyHandler = null;
+        return;
+      }
+      if (e.key === 'Escape' && !menu.hidden) {
+        const focusInside = wrap.contains(document.activeElement);
+        close();
+        if (focusInside) btn.focus();
+      }
+    };
+
+    document.addEventListener('click', this._docClickHandler);
+    document.addEventListener('keydown', this._docKeyHandler);
   }
 
   static update(composer) {

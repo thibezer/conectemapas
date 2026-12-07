@@ -310,3 +310,81 @@
   border-bottom-color: rgba(34, 211, 238, 0.4);
   color: #bdf4ff;
 }
+
+/* Seletor rápido de zoom na barra de status */
+.cm-psb-zoom-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cm-psb-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #9090a0;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cm-psb-zoom-btn:hover,
+.cm-psb-zoom-wrap.open > .cm-psb-zoom-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+.cm-psb-zoom-btn:focus-visible {
+  outline: 1.5px solid var(--cm-primary, #00E08A);
+  outline-offset: 1px;
+}
+
+.cm-psb-zoom-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  min-width: 136px;
+  padding: 4px;
+  background: #1d1d23;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  z-index: 220;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cm-psb-zoom-menu[hidden] {
+  display: none;
+}
+
+.cm-psb-zoom-opt {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: #e1e1e6;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cm-psb-zoom-opt:hover,
+.cm-psb-zoom-opt:focus-visible {
+  background: rgba(0, 224, 138, 0.14);
+  color: var(--cm-primary, #00E08A);
+  outline: none;
+}

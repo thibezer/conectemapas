@@ -603,22 +603,34 @@ export class PrintComposerModal {
     this.interactionMode = mode;
     PrintSideToolbox.updateActiveMode(this);
     PrintStatusBar.updateHints(this);
+    const modal = document.getElementById('cm-print-composer-modal');
+    modal?.classList.toggle('cm-mode-content-pan', mode === 'content_pan');
     const banner = document.getElementById('cm-print-pan-alert-banner');
-    const mapFrames = document.querySelectorAll('.cm-item-map-frame');
+    banner?.classList.toggle('hidden', mode !== 'content_pan');
+    this._syncMapPanState();
+  }
 
-    if (mode === 'content_pan') {
-      banner?.classList.remove('hidden');
-      mapFrames.forEach(el => {
-        el.classList.add('pan-enabled');
+  _isMapPanAllowed(item) {
+    if (!item || this.interactionMode !== 'content_pan') return false;
+    if (item.type !== 'map' && item.type !== 'inset_map') return false;
+    const hasSelectedMap = this.items.some(
+      i => this.selectedItemIds?.has(i.id) && (i.type === 'map' || i.type === 'inset_map')
+    );
+    if (hasSelectedMap) return Boolean(this.selectedItemIds?.has(item.id));
+    return item.type === 'map';
+  }
+
+  _syncMapPanState() {
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.cm-print-item').forEach(el => {
+        const id = el.getAttribute('data-item-id');
+        const frame = el.querySelector('.cm-item-map-frame');
+        if (!frame) return;
+        const item = this.items.find(i => i.id === id);
+        frame.classList.toggle('pan-enabled', this._isMapPanAllowed(item));
       });
-      this.enableLeafletMapPan(true);
-    } else {
-      banner?.classList.add('hidden');
-      mapFrames.forEach(el => {
-        el.classList.remove('pan-enabled');
-      });
-      this.enableLeafletMapPan(false);
     }
+    this.enableLeafletMapPan(this.interactionMode === 'content_pan');
   }
 
   /**
@@ -649,8 +661,10 @@ export class PrintComposerModal {
   }
 
   enableLeafletMapPan(enable) {
-    this.leafletMaps.forEach((map) => {
-      if (enable) {
+    this.leafletMaps.forEach((map, itemId) => {
+      const item = this.items.find(i => i.id === itemId);
+      const shouldEnable = enable && item ? this._isMapPanAllowed(item) : false;
+      if (shouldEnable) {
         map.dragging.enable();
         map.scrollWheelZoom.enable();
         this.bindMapScaleCompensation(map);
@@ -938,7 +952,7 @@ export class PrintComposerModal {
   getItemInnerContent(item) {
     if (item.type === 'map' || item.type === 'inset_map') {
       return `
-        <div class="cm-item-map-frame ${this.interactionMode === 'content_pan' ? 'pan-enabled' : ''}">
+        <div class="cm-item-map-frame ${this._isMapPanAllowed(item) ? 'pan-enabled' : ''}">
           <div id="leaf-map-${item.id}" class="cm-item-map-canvas" data-composer-map-id="${item.id}"></div>
         </div>
       `;
@@ -1010,6 +1024,7 @@ export class PrintComposerModal {
     }
 
     this._syncSelectionDOM();
+    if (this.interactionMode === 'content_pan') this._syncMapPanState();
     this.updatePropertiesPanel();
   }
 
@@ -1044,6 +1059,7 @@ export class PrintComposerModal {
     });
     if (this.selectedItemIds.size > 0) this.panelTab = 'item';
     this._syncSelectionDOM();
+    if (this.interactionMode === 'content_pan') this._syncMapPanState();
     this.updatePropertiesPanel();
   }
 
@@ -1069,6 +1085,7 @@ export class PrintComposerModal {
         if (domEl && !this.leafletMaps.has(item.id)) {
           // Mapa girado: o contêiner já nasce no tamanho que cobre o quadro
           this.layoutMapRotation(item);
+          const canPan = this._isMapPanAllowed(item);
           const map = L.map(domEl, {
             attributionControl: false,
             zoomControl: false,
@@ -1079,8 +1096,8 @@ export class PrintComposerModal {
             // Sem animação: a camada vetorial (canvas próprio) acompanha cada quadro sem defasagem
             zoomAnimation: false,
             fadeAnimation: false,
-            dragging: this.interactionMode === 'content_pan',
-            scrollWheelZoom: this.interactionMode === 'content_pan'
+            dragging: canPan,
+            scrollWheelZoom: canPan
           });
           this.bindMapScaleCompensation(map);
 

@@ -21,9 +21,12 @@ export class PrintCanvasEngine {
     this.isDraggingItem = false;
     this.isResizing = false;
     this.isPlacing = false;
-    this.placementType = null;
+    this._placementType = null;
     this.placeStartMm = null;
     this.placementGhostEl = null;
+    this.isMarqueeSelecting = false;
+    this.marqueeStartMm = null;
+    this.marqueeEl = null;
     this.resizeHandle = null;
     this.dragStartX = 0;
     this.dragStartY = 0;
@@ -50,6 +53,20 @@ export class PrintCanvasEngine {
   // 1 mm em pixels de tela para o nível atual de zoom
   get mmToPx() {
     return PrintCanvasEngine.BASE_PX_PER_MM * this.zoom;
+  }
+
+  get placementType() {
+    return this._placementType;
+  }
+
+  set placementType(val) {
+    this._placementType = val || null;
+    if (typeof document !== 'undefined') {
+      const sheet = document.getElementById('cm-print-paper-sheet');
+      if (sheet) {
+        sheet.style.cursor = this._placementType ? 'crosshair' : '';
+      }
+    }
   }
 
   /**
@@ -173,59 +190,88 @@ export class PrintCanvasEngine {
     const paperWMm = this.composer.paperSize.width;
     const paperHMm = this.composer.paperSize.height;
 
+    // Passo adaptativo conforme o zoom para evitar sobreposição de rótulos em pranchas grandes
+    const pxPerMm = this.mmToPx;
+    let labelStep = 100;
+    let minorStep = 20;
+    let midStep = 50;
+    if (pxPerMm >= 3) {
+      labelStep = 10;
+      minorStep = 2;
+      midStep = 5;
+    } else if (pxPerMm >= 1.4) {
+      labelStep = 20;
+      minorStep = 5;
+      midStep = 10;
+    } else if (pxPerMm >= 0.6) {
+      labelStep = 50;
+      minorStep = 10;
+      midStep = 25;
+    }
+
     // Régua Horizontal
     ctxH.strokeStyle = 'rgba(255,255,255,0.2)';
     ctxH.fillStyle = '#888899';
     ctxH.font = '8px monospace';
     ctxH.textAlign = 'center';
 
-    const minMmX = Math.floor(-originX / this.mmToPx);
-    const maxMmX = Math.ceil((wH - originX) / this.mmToPx);
+    const minMmX = Math.floor(-originX / pxPerMm);
+    const maxMmX = Math.ceil((wH - originX) / pxPerMm);
+    const startMmX = Math.floor(Math.max(-50, minMmX) / minorStep) * minorStep;
+    const endMmX = Math.min(paperWMm + 50, maxMmX);
+    let lastLabelX = -Infinity;
 
-    for (let mm = Math.max(-50, minMmX); mm <= Math.min(paperWMm + 50, maxMmX); mm += 2) {
-      const x = originX + mm * this.mmToPx;
+    for (let mm = startMmX; mm <= endMmX; mm += minorStep) {
+      const x = originX + mm * pxPerMm;
       if (x < 0 || x > wH) continue;
-      const isMajor = mm % 10 === 0;
+      const isMajor = mm % labelStep === 0;
+      const isMid = !isMajor && mm % midStep === 0;
       const isWithinPaper = mm >= 0 && mm <= paperWMm;
       ctxH.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.4)' : 'rgba(255,255,255,0.15)';
       ctxH.fillStyle = isWithinPaper ? '#00E08A' : '#666677';
 
-      const tickH = isMajor ? 10 : (mm % 5 === 0 ? 6 : 3);
+      const tickH = isMajor ? 10 : (isMid ? 6 : 3);
       ctxH.beginPath();
       ctxH.moveTo(x, hH - tickH);
       ctxH.lineTo(x, hH);
       ctxH.stroke();
 
-      if (isMajor) {
+      if (isMajor && x - lastLabelX >= 24) {
         ctxH.fillText(String(mm), x, hH - 12);
+        lastLabelX = x;
       }
     }
 
     // Régua Vertical
     ctxV.textAlign = 'right';
-    const minMmY = Math.floor(-originY / this.mmToPx);
-    const maxMmY = Math.ceil((hV - originY) / this.mmToPx);
+    const minMmY = Math.floor(-originY / pxPerMm);
+    const maxMmY = Math.ceil((hV - originY) / pxPerMm);
+    const startMmY = Math.floor(Math.max(-50, minMmY) / minorStep) * minorStep;
+    const endMmY = Math.min(paperHMm + 50, maxMmY);
+    let lastLabelY = -Infinity;
 
-    for (let mm = Math.max(-50, minMmY); mm <= Math.min(paperHMm + 50, maxMmY); mm += 2) {
-      const y = originY + mm * this.mmToPx;
+    for (let mm = startMmY; mm <= endMmY; mm += minorStep) {
+      const y = originY + mm * pxPerMm;
       if (y < 0 || y > hV) continue;
-      const isMajor = mm % 10 === 0;
+      const isMajor = mm % labelStep === 0;
+      const isMid = !isMajor && mm % midStep === 0;
       const isWithinPaper = mm >= 0 && mm <= paperHMm;
       ctxV.strokeStyle = isWithinPaper ? 'rgba(0, 224, 138, 0.4)' : 'rgba(255,255,255,0.15)';
       ctxV.fillStyle = isWithinPaper ? '#00E08A' : '#666677';
 
-      const tickW = isMajor ? 10 : (mm % 5 === 0 ? 6 : 3);
+      const tickW = isMajor ? 10 : (isMid ? 6 : 3);
       ctxV.beginPath();
       ctxV.moveTo(wV - tickW, y);
       ctxV.lineTo(wV, y);
       ctxV.stroke();
 
-      if (isMajor) {
+      if (isMajor && y - lastLabelY >= 24) {
         ctxV.save();
         ctxV.translate(wV - 12, y + 3);
         ctxV.rotate(-Math.PI / 2);
         ctxV.fillText(String(mm), 0, 0);
         ctxV.restore();
+        lastLabelY = y;
       }
     }
 
@@ -413,6 +459,7 @@ export class PrintCanvasEngine {
 
   bindInteractions(paperSheet) {
     if (!paperSheet) return;
+    paperSheet.style.cursor = this._placementType ? 'crosshair' : '';
     const vp = document.getElementById('cm-print-viewport');
 
     // Sincroniza réguas com scroll e resize (inclui a barra superior quebrando de linha)
@@ -444,9 +491,10 @@ export class PrintCanvasEngine {
         else this.zoomOut(anchor);
       }, { passive: false });
 
-      // Pan da prancheta com Botão do Meio ou arrasto fora dos itens (exceto no modo Desenho-Criação)
+      // Pan da prancheta com Botão do Meio ou arrasto fora dos itens (exceto no modo Desenho-Criação ou Shift+arraste de seleção)
       vp.addEventListener('mousedown', (e) => {
         if (this.placementType && e.button === 0) return;
+        if (e.button === 0 && e.shiftKey && this.composer.interactionMode !== 'content_pan') return;
         const onEmptySpace = e.target === vp || e.target.id === 'cm-print-paper-sheet' || e.target.id === 'cm-print-items-layer' || e.target.id === 'cm-abnt-margins-frame';
         if (e.button === 1 || (e.button === 0 && onEmptySpace)) {
           if (e.button === 1) e.preventDefault();
@@ -486,8 +534,9 @@ export class PrintCanvasEngine {
         return;
       }
 
-      // Se estiver no modo de navegação de conteúdo do mapa, não captura o arrasto da caixa
+      // Se estiver no modo de navegação de conteúdo do mapa, não captura o arrasto da caixa nem alças de redimensionamento
       if (this.composer.interactionMode === 'content_pan') {
+        if (e.target.closest('.cm-resize-handle')) return;
         const isMapClick = e.target.closest('.cm-item-map-frame');
         if (isMapClick) return; // Permite ao Leaflet lidar com o evento nativo
       }
@@ -532,7 +581,23 @@ export class PrintCanvasEngine {
         this.itemsStartProps = (typeof this.composer.getSelectedItems === 'function' ? this.composer.getSelectedItems() : [item]).map(it => ({ ...it }));
         this.itemStartProps = { ...item };
       } else {
-        if (!isAdditive) {
+        if (e.shiftKey && e.button === 0 && !this.placementType && this.composer.interactionMode !== 'content_pan') {
+          e.preventDefault();
+          this.isMarqueeSelecting = true;
+          this.marqueeStartMm = clientToSheetMm(e.clientX, e.clientY);
+          const box = document.createElement('div');
+          box.style.position = 'absolute';
+          box.style.border = '1px solid #3b82f6';
+          box.style.background = 'rgba(59, 130, 246, 0.15)';
+          box.style.pointerEvents = 'none';
+          box.style.zIndex = '9999';
+          box.style.left = `${this.marqueeStartMm.x * this.mmToPx}px`;
+          box.style.top = `${this.marqueeStartMm.y * this.mmToPx}px`;
+          box.style.width = '0px';
+          box.style.height = '0px';
+          paperSheet.appendChild(box);
+          this.marqueeEl = box;
+        } else if (!isAdditive) {
           this.composer.selectItem(null);
         }
       }
@@ -580,6 +645,18 @@ export class PrintCanvasEngine {
         this.placementGhostEl.style.top = `${ry * this.mmToPx}px`;
         this.placementGhostEl.style.width = `${rw * this.mmToPx}px`;
         this.placementGhostEl.style.height = `${rh * this.mmToPx}px`;
+        return;
+      }
+      if (this.isMarqueeSelecting && this.marqueeStartMm && this.marqueeEl) {
+        const cur = clientToSheetMm(e.clientX, e.clientY);
+        const rx = Math.min(this.marqueeStartMm.x, cur.x);
+        const ry = Math.min(this.marqueeStartMm.y, cur.y);
+        const rw = Math.abs(cur.x - this.marqueeStartMm.x);
+        const rh = Math.abs(cur.y - this.marqueeStartMm.y);
+        this.marqueeEl.style.left = `${rx * this.mmToPx}px`;
+        this.marqueeEl.style.top = `${ry * this.mmToPx}px`;
+        this.marqueeEl.style.width = `${rw * this.mmToPx}px`;
+        this.marqueeEl.style.height = `${rh * this.mmToPx}px`;
         return;
       }
       if (this.isPanning && vp) {
@@ -642,15 +719,55 @@ export class PrintCanvasEngine {
           const end = clientToSheetMm(e.clientX, e.clientY);
           const rw = Math.abs(end.x - start.x);
           const rh = Math.abs(end.y - start.y);
-          // Inserção exclusivamente por desenho: exige arrastar um retângulo mínimo
-          if (rw >= 4 && rh >= 4) {
+          if (rw < 3 && rh < 3) {
+            // Clique simples: insere com tamanho padrão centrado no ponto clicado
+            const template = PrintItemsManager.createNewItem(type, this.composer.projectName, this.composer.items?.length || 0);
+            if (template) {
+              const paperW = this.composer.paperSize?.width || 297;
+              const paperH = this.composer.paperSize?.height || 210;
+              const w = template.width;
+              const h = template.height;
+              this.composer.insertItem(type, {
+                x: Math.round(Math.max(0, Math.min(paperW - w, start.x - w / 2)) * 10) / 10,
+                y: Math.round(Math.max(0, Math.min(paperH - h, start.y - h / 2)) * 10) / 10,
+                width: w,
+                height: h
+              });
+            } else {
+              this.composer.insertItem(type);
+            }
+          } else {
+            const minMm = PrintItemsManager.MIN_ITEM_MM || 4;
             const rect = {
               x: Math.round(Math.min(start.x, end.x) * 10) / 10,
               y: Math.round(Math.min(start.y, end.y) * 10) / 10,
-              width: Math.round(rw * 10) / 10,
-              height: Math.round(rh * 10) / 10
+              width: Math.max(minMm, Math.round(rw * 10) / 10),
+              height: Math.max(minMm, Math.round(rh * 10) / 10)
             };
             this.composer.insertItem(type, rect);
+          }
+        }
+        return;
+      }
+      if (this.isMarqueeSelecting) {
+        const start = this.marqueeStartMm;
+        this.marqueeEl?.remove();
+        this.marqueeEl = null;
+        this.isMarqueeSelecting = false;
+        this.marqueeStartMm = null;
+        if (start) {
+          const end = clientToSheetMm(e.clientX, e.clientY);
+          const rx = Math.min(start.x, end.x);
+          const ry = Math.min(start.y, end.y);
+          const rw = Math.abs(end.x - start.x);
+          const rh = Math.abs(end.y - start.y);
+          if (rw >= 1 || rh >= 1) {
+            const rx2 = rx + rw;
+            const ry2 = ry + rh;
+            const ids = (this.composer.items || [])
+              .filter(it => it.visible !== false && it.x < rx2 && (it.x + it.width) > rx && it.y < ry2 && (it.y + it.height) > ry)
+              .map(it => it.id);
+            this.composer.selectItems(ids);
           }
         }
         return;

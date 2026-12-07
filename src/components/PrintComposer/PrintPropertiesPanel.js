@@ -114,7 +114,10 @@ export class PrintPropertiesPanel {
             <details class="cm-inspector-accordion" data-section="item" ${openAttr('item')}>
               <summary class="cm-pp-summary cm-pp-summary--active">${ppIcon('target')}${esc(selectedItem.name)}</summary>
               ${selectedItem.locked ? `
-                <div class="cm-print-props-locked-note">${ppIcon('lock')}Item bloqueado: desbloqueie na lista acima para editar.</div>
+                <div class="cm-print-props-locked-note">
+                  <span class="cm-print-props-locked-text">${ppIcon('lock')}Item bloqueado para edição.</span>
+                  <button type="button" class="cm-pp-unlock-inline-btn" id="btn-prop-unlock-inline">Desbloquear</button>
+                </div>
               ` : ''}
               ${selectedItem.visible === false ? `
                 <div class="cm-print-props-hidden-note">Item oculto: não aparece na prancha nem na exportação.</div>
@@ -487,13 +490,21 @@ export class PrintPropertiesPanel {
     if (multi) {
       return [{ id: 'item_posicao', titulo: 'Posição e tamanho', aberto: true, propriedades: geometry }];
     }
+    const isSectionOpen = (key, fallback = true) => (
+      composer.panelSections?.[key] === undefined ? fallback : Boolean(composer.panelSections[key])
+    );
+    const typeCategories = PrintItemFields.categories(items[0], composer).map(cat => (
+      cat.id === 'item_temporario'
+        ? { ...cat, aberto: isSectionOpen('map-temp', false) }
+        : cat
+    ));
     return [
       {
         id: 'item_geral', titulo: 'Elemento', aberto: true,
         propriedades: [{ id: 'item_name', rotulo: 'Nome', tipo: 'texto', valor: items[0].name || '', somenteLeitura: locked }]
       },
       {
-        id: 'item_posicao', titulo: 'Posição e tamanho', aberto: true,
+        id: 'item_posicao', titulo: 'Posição e tamanho', aberto: isSectionOpen('item-posicao', true),
         propriedades: [
           ...geometry,
           {
@@ -502,7 +513,7 @@ export class PrintPropertiesPanel {
           }
         ]
       },
-      ...PrintItemFields.categories(items[0], composer)
+      ...typeCategories
     ];
   }
 
@@ -875,6 +886,7 @@ export class PrintPropertiesPanel {
     composer.panelSections = composer.panelSections || {};
     document.querySelectorAll('#cm-print-props-panel-mount details[data-section]').forEach(d => {
       if (d.dataset.bound) return;
+      d.dataset.bound = '1';
       d.addEventListener('toggle', () => { composer.panelSections[d.dataset.section] = d.open; });
     });
 
@@ -974,6 +986,11 @@ export class PrintPropertiesPanel {
         e.stopPropagation();
         composer.toggleItemLock(btn.getAttribute('data-composer-lock'));
       });
+    });
+
+    document.getElementById('btn-prop-unlock-inline')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (composer.selectedItemId) composer.toggleItemLock?.(composer.selectedItemId);
     });
 
     document.querySelectorAll('[data-composer-vis]').forEach(btn => {
