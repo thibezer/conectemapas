@@ -10,8 +10,9 @@
 
 :root {
   /* Alinhamento estrito com os tokens Componentes-UI */
+  --ui-fonte-codigo: var(--ui-fonte-base, 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif);
   --cm-fonte: var(--ui-fonte-base, 'Inter', system-ui, sans-serif);
-  --cm-fonte-mono: var(--ui-fonte-codigo, 'Cascadia Mono', 'Consolas', 'Fira Code', monospace);
+  --cm-fonte-mono: var(--ui-fonte-codigo);
   
   /* Cores Globais */
   --cm-bg: var(--ui-cor-fundo, #0b0b0d);
