@@ -327,13 +327,45 @@ export class LayerTreeTab {
       if (feicaoId) panel.onFitFeature(feicaoId);
     });
 
-    // Feição Movida de Camada (Arrastar entre grupos)
+    // Feição Movida de Camada (Arrastar individual ou em lote na v2.42.1 entre grupos/camadas)
+    let pendingMoves = [];
+    let moveFlushQueued = false;
     el.addEventListener('ui-feicao-movida', (e) => {
       const { feicaoId, camadaDestinoId } = e.detail || {};
-      const feat = panel.features.find(f => f.id === feicaoId);
-      if (feat && camadaDestinoId) {
-        panel.onFeatureUpdate({ ...feat, layerId: camadaDestinoId });
-      }
+      if (!feicaoId || !camadaDestinoId) return;
+      pendingMoves.push({ feicaoId, camadaDestinoId });
+      if (moveFlushQueued) return;
+      moveFlushQueued = true;
+      queueMicrotask(() => {
+        moveFlushQueued = false;
+        const batch = pendingMoves;
+        pendingMoves = [];
+        if (batch.length === 0) return;
+        if (batch.length === 1) {
+          const { feicaoId: id, camadaDestinoId: targetLayerId } = batch[0];
+          const feat = panel.features.find(f => f.id === id);
+          if (feat) {
+            panel.onFeatureUpdate({ ...feat, layerId: targetLayerId });
+          }
+          return;
+        }
+        // Arraste em lote (v2.42.1): agrupa por camada de destino em um único passo de histórico
+        const byTarget = new Map();
+        for (const item of batch) {
+          if (!byTarget.has(item.camadaDestinoId)) byTarget.set(item.camadaDestinoId, []);
+          byTarget.get(item.camadaDestinoId).push(item.feicaoId);
+        }
+        for (const [targetLayerId, ids] of byTarget.entries()) {
+          if (typeof panel.app?.batchActions?.moveToLayer === 'function') {
+            panel.app.batchActions.moveToLayer(ids, targetLayerId);
+          } else {
+            for (const id of ids) {
+              const feat = panel.features.find(f => f.id === id);
+              if (feat) panel.onFeatureUpdate({ ...feat, layerId: targetLayerId });
+            }
+          }
+        }
+      });
     });
 
     // Renomeação inline de Feição (cria cópia para que o pushHistory capture o nome anterior)

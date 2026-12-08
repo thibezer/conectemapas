@@ -420,6 +420,20 @@ console.log('  3. LayerTreeTab e ProjectActionsController (traçado, hierarquia,
   assert.strictEqual(mockApp.layers.length, 1);
   assert.strictEqual(el.camadas.length, 1, 'scheduleResync impede que a última camada suma do DOM do <ui-camadas>');
   assert.strictEqual(el.camadas[0].id, 'layer-2');
+
+  // Arraste em lote de feições (v2.42.1): múltiplos ui-feicao-movida no mesmo tick viram um moveToLayer em lote
+  let batchMoveCall = null;
+  mockApp.batchActions = {
+    moveToLayer: (ids, target) => { batchMoveCall = { ids, target }; }
+  };
+  panel.features = [
+    { id: 'f1', layerId: 'layer-1', name: 'F1' },
+    { id: 'f2', layerId: 'layer-1', name: 'F2' }
+  ];
+  el.dispatchEvent({ type: 'ui-feicao-movida', detail: { feicaoId: 'f1', camadaDestinoId: 'layer-2' } });
+  el.dispatchEvent({ type: 'ui-feicao-movida', detail: { feicaoId: 'f2', camadaDestinoId: 'layer-2' } });
+  await new Promise(resolve => queueMicrotask(resolve));
+  assert.deepStrictEqual(batchMoveCall, { ids: ['f1', 'f2'], target: 'layer-2' }, 'arraste em lote usa batchActions.moveToLayer');
 }
 
 // 4. Sync Controller + LayerVisibility + api.php v11
