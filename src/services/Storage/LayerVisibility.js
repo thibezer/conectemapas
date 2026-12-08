@@ -6,7 +6,7 @@
    ========================================================================== */
 
 /** Campos compartilhados da camada (o que, mudando, precisa ir para a nuvem). */
-const SHARED_FIELDS = ['name', 'color', 'type', 'order'];
+const SHARED_FIELDS = ['name', 'color', 'type', 'order', 'parentId', 'isGroup', 'strokeWidth', 'dashArray'];
 
 /** Valor local de `visible`/`opacity` (camada desconhecida aqui: visível, opacidade vinda de fora). */
 function localView(remote, known) {

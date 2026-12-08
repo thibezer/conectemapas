@@ -87,6 +87,39 @@ export class LayerTreeTab {
       el.lastClickedFeatureId = Array.from(panel.selectedFeatureIds)[0];
     }
 
+    if (panel.selectedLayerIds && panel.selectedLayerIds.size > 0 && typeof el.selecionarCamadas === 'function') {
+      el.selecionarCamadas(Array.from(panel.selectedLayerIds), false);
+    }
+
+    let resyncQueued = false;
+    const scheduleResync = () => {
+      if (resyncQueued) return;
+      resyncQueued = true;
+      queueMicrotask(() => {
+        resyncQueued = false;
+        if (!el.isConnected && typeof document !== 'undefined' && !document.body?.contains(el)) return;
+        const layers = panel.layers || [];
+        const currentIds = Array.isArray(el.camadas) ? el.camadas.map(c => c.id) : [];
+        const changed = currentIds.length !== layers.length || layers.some((l, i) => currentIds[i] !== l.id);
+        if (!changed) return;
+        _isSyncing = true;
+        try {
+          LayerTreeTab.syncData(el, layers, panel.features || []);
+          if (panel.activeLayerId) el.camadaAtivaId = panel.activeLayerId;
+          if (panel.selectedLayerIds && panel.selectedLayerIds.size > 0 && typeof el.selecionarCamadas === 'function') {
+            const validSelected = Array.from(panel.selectedLayerIds).filter(id => layers.some(l => l.id === id));
+            panel.selectedLayerIds = new Set(validSelected);
+            el.selecionarCamadas(validSelected, false);
+          }
+          if (panel.selectedFeatureIds && panel.selectedFeatureIds.size > 0 && typeof el.selecionarFeicoes === 'function') {
+            el.selecionarFeicoes(Array.from(panel.selectedFeatureIds), false);
+          }
+        } finally {
+          _isSyncing = false;
+        }
+      });
+    };
+
     // Lembra (localmente) quais camadas o operador recolheu. O componente usa Shadow DOM e interrompe
     // a propagação do clique no chevron, então escuta-se na captura e lê-se o estado após ele tratar o clique.
     el.addEventListener('click', () => {
@@ -156,16 +189,50 @@ export class LayerTreeTab {
       }
     });
 
+    // Traçado da Camada (espessura e padrão de tracejado - v2.42.0)
+    el.addEventListener('ui-camada-tracado', (e) => {
+      const { camadaId, strokeWidth, dashArray } = e.detail || {};
+      const layer = panel.layers.find(l => l.id === camadaId);
+      if (layer) {
+        const prevStrokeWidth = layer.strokeWidth;
+        const prevDashArray = layer.dashArray;
+        if (strokeWidth !== undefined && strokeWidth !== null) {
+          layer.strokeWidth = Number(strokeWidth);
+        }
+        if (dashArray !== undefined && dashArray !== null) {
+          layer.dashArray = String(dashArray);
+        }
+        panel.onLayerStrokeChange(
+          camadaId,
+          layer.strokeWidth,
+          layer.dashArray ?? '',
+          prevStrokeWidth,
+          prevDashArray
+        );
+      }
+    });
+
+    // Seleção múltipla de camadas (v2.42.0)
+    el.addEventListener('ui-camadas-selecionadas', (e) => {
+      if (_isSyncing) return;
+      const { camadasIds = [], camadas = [] } = e.detail || {};
+      panel.selectedLayerIds = new Set(Array.isArray(camadasIds) ? camadasIds : []);
+      panel.onLayersSelect(Array.from(panel.selectedLayerIds), camadas);
+    });
+
     // Enquadrar Camada no Mapa
     el.addEventListener('ui-camada-enquadrar', (e) => {
       const camadaId = e.detail?.camadaId;
       if (camadaId) panel.onLayerFit(camadaId);
     });
 
-    // Exclusão de Camada
+    // Exclusão de Camada (o <ui-camadas> remove a camada internamente após emitir; ressincroniza se recusada)
     el.addEventListener('ui-camada-excluida', (e) => {
       const camadaId = e.detail?.camadaId;
-      if (camadaId) panel.onLayerDelete(camadaId);
+      if (camadaId) {
+        panel.onLayerDelete(camadaId);
+        scheduleResync();
+      }
     });
 
     // Reordenação de Camadas (Z-Index / Drag & Drop)
@@ -177,9 +244,25 @@ export class LayerTreeTab {
       }
     });
 
-    // Botão "+ Camada"
-    el.addEventListener('ui-camada-adicionar', () => {
-      panel.onAddLayer();
+    // Movimentação hierárquica (soltar camada dentro/fora de grupo)
+    el.addEventListener('ui-camada-mover-hierarquia', (e) => {
+      const { camadaId, novoParentId, parentAnteriorId, camada } = e.detail || {};
+      if (!camadaId) return;
+      const layer = panel.layers.find(l => l.id === camadaId);
+      if (layer) layer.parentId = novoParentId ?? null;
+      panel.onLayerReparent(camadaId, novoParentId ?? null, parentAnteriorId ?? null, camada);
+    });
+
+    // Botão "+ Camada" (ou "+ Subcamada" dentro de grupo)
+    el.addEventListener('ui-camada-adicionar', (e) => {
+      const parentId = e.detail?.parentId ?? null;
+      panel.onAddLayer({ parentId });
+    });
+
+    // Botão "+ Grupo"
+    el.addEventListener('ui-camada-grupo-adicionar', (e) => {
+      const parentId = e.detail?.parentId ?? null;
+      panel.onAddLayerGroup({ parentId, isGroup: true });
     });
 
     // Seleção de Feições (individual ou coletiva)

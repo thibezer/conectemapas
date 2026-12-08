@@ -364,16 +364,20 @@ export class AppComponentsBuilder {
       app.headerBar.updateCanvasQuality(app.mapEngine.getQuality());
     }
 
-    const initialLayer = app.layers.find(l => l.id === app.activeLayerId) || app.layers[0];
+    const initialLayer = app.layers.find(l => l.id === app.activeLayerId) || app.layers.find(l => !l.isGroup) || app.layers[0];
 
     app.drawingToolbar = new DrawingToolbar({
       initialTool: 'select',
       snappingEnabled: app.mapEngine?.snappingEnabled ?? true,
+      initialSnapTypes: app.mapEngine?.getSnapTypes?.(),
       autoZoomEnabled: app.mapEngine?.autoZoomEnabled ?? true,
       initialFillColor: initialLayer?.color || '#00E08A',
       initialStrokeColor: '#ffffff',
       initialLayer,
       getLayers: () => app.layers || [],
+      onSnapTypesChange: (snapTypes) => {
+        app.mapEngine?.setSnapTypes?.(snapTypes);
+      },
       onSelectLayer: (layerId) => {
         app.setActiveLayer(layerId);
       },
@@ -474,6 +478,9 @@ export class AppComponentsBuilder {
       app.mapEngine.onSnappingChange = (enabled) => {
         if (app.drawingToolbar) app.drawingToolbar.setSnappingEnabled(enabled);
         app.syncRibbon?.();
+      };
+      app.mapEngine.onSnapTypesChange = (snapTypes) => {
+        if (app.drawingToolbar) app.drawingToolbar.setSnapTypes(snapTypes);
       };
 
       app.mapEngine.onEyedropperSampled = (feat) => {
@@ -637,10 +644,106 @@ export class AppComponentsBuilder {
           app.saveMetadata(true);
         }
       },
+      onLayerStrokeChange: (layerId, strokeWidth, dashArray, prevStrokeWidth = null, prevDashArray = null) => {
+        const layer = app.layers.find(l => l.id === layerId);
+        if (!layer) return;
+        if (!app._layerStrokePending) app._layerStrokePending = new Map();
+        if (!app._layerStrokePending.has(layerId)) {
+          app._layerStrokePending.set(layerId, {
+            prevWidth: prevStrokeWidth !== undefined && prevStrokeWidth !== null ? Number(prevStrokeWidth) : 2.5,
+            prevDash: prevDashArray !== undefined && prevDashArray !== null ? String(prevDashArray) : '',
+            timer: null
+          });
+        }
+        const entry = app._layerStrokePending.get(layerId);
+
+        if (strokeWidth !== undefined && strokeWidth !== null) {
+          layer.strokeWidth = Number(strokeWidth);
+        }
+        if (dashArray !== undefined && dashArray !== null) {
+          layer.dashArray = String(dashArray);
+        }
+
+        app.mapEngine?.setLayerStroke?.(layerId, layer.strokeWidth, layer.dashArray);
+        if (app.activeLayerId === layerId) {
+          app.mapEngine?.setActiveDrawingLayer?.(layer);
+          if (app.drawingToolbar && AppComponentsBuilder.getSelectedFeatures(app).length === 0) {
+            app.drawingToolbar.setActiveLayer?.(layer);
+            if (!app.drawingToolbar._hasCustomStrokeWidth && layer.strokeWidth !== undefined && layer.strokeWidth !== null) {
+              app.drawingToolbar.setColors({ strokeWidth: Number(layer.strokeWidth) });
+            }
+            app.mapEngine?.setActiveDrawingStyles(app.drawingToolbar.getDrawingStyles?.() || app.drawingToolbar.getColors());
+          }
+        }
+
+        const commitStroke = () => {
+          const snapshot = app._layerStrokePending.get(layerId);
+          app._layerStrokePending.delete(layerId);
+          if (!snapshot) return;
+
+          const newW = layer.strokeWidth !== undefined && layer.strokeWidth !== null ? Number(layer.strokeWidth) : 2.5;
+          const newD = layer.dashArray !== undefined && layer.dashArray !== null ? String(layer.dashArray) : '';
+          const oldW = snapshot.prevWidth;
+          const oldD = snapshot.prevDash;
+          const widthChanged = Math.abs(newW - oldW) > 1e-4;
+          const dashChanged = newD !== oldD;
+
+          if ((widthChanged || dashChanged) && Array.isArray(app.features)) {
+            const updatedFeats = [];
+            app.features = app.features.map((f) => {
+              if (!f || f.layerId !== layerId || f.locked === true) return f;
+              const s = f.style || {};
+              const curW = s.strokeWidth !== undefined && s.strokeWidth !== null ? Number(s.strokeWidth) : oldW;
+              const curD = s.strokeDashArray !== undefined && s.strokeDashArray !== null ? String(s.strokeDashArray) : oldD;
+              const matchW = widthChanged && Math.abs(curW - oldW) < 1e-4;
+              const matchD = dashChanged && curD === oldD;
+              if (!matchW && !matchD) return f;
+              const nextStyle = { ...s };
+              if (matchW) nextStyle.strokeWidth = newW;
+              if (matchD) nextStyle.strokeDashArray = newD;
+              const nextFeat = { ...f, style: nextStyle };
+              updatedFeats.push(nextFeat);
+              return nextFeat;
+            });
+            if (updatedFeats.length > 0) {
+              app.mapEngine?.renderFeatures(app.features, app.layers);
+              if (typeof app.saveFeaturesBulk === 'function') {
+                app.saveFeaturesBulk(updatedFeats);
+              } else {
+                StorageService.queueFeaturesBulkUpsert(updatedFeats, app.projectId);
+              }
+              if (app.collabHub) {
+                updatedFeats.forEach(uf => app.collabHub.notifyFeatureUpdated(uf));
+              }
+              app.updateHUD?.();
+            }
+          }
+          StorageService.saveLayer(layer, app.projectId);
+          if (app.collabHub) app.collabHub.notifyLayerUpdated(layer);
+          app.saveMetadata(true);
+        };
+
+        if (entry.timer) clearTimeout(entry.timer);
+        // Mudança discreta de tracejado ou ambiente sem timer: grava com pequeno coalescimento para suavizar drag do slider
+        entry.timer = setTimeout(commitStroke, 180);
+      },
+      onLayerReparent: (layerId, novoParentId) => {
+        const layer = app.layers.find(l => l.id === layerId);
+        if (!layer) return;
+        layer.parentId = novoParentId || null;
+        if (novoParentId && app.layerPanel?.expandedLayers) {
+          app.layerPanel.expandedLayers.add(novoParentId);
+        }
+        StorageService.saveLayer(layer, app.projectId);
+        if (app.collabHub) app.collabHub.notifyLayerUpdated(layer);
+        if (app.newFeatureModal) app.newFeatureModal.updateLayers?.(app.layers);
+        app.saveMetadata(true);
+      },
       onLayerLockToggle: (layerId, isLocked) => FeatureSyncController.toggleLayerLock(app, layerId, isLocked),
       onLayerDelete: (layerId) => ProjectActionsController.deleteLayer(app, layerId),
       onLayerFit: (layerId) => app.mapEngine.fitLayer(layerId),
-      onAddLayer: () => ProjectActionsController.openNewLayerModal(app),
+      onAddLayer: (opts) => ProjectActionsController.openNewLayerModal(app, opts || {}),
+      onAddLayerGroup: (opts) => ProjectActionsController.openNewLayerModal(app, { ...(opts || {}), isGroup: true }),
       onFeatureToggle: (featureId, isVisible) => {
         const idx = app.features.findIndex(f => f.id === featureId);
         if (idx >= 0) {

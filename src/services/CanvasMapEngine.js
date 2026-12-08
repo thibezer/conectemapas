@@ -61,6 +61,32 @@ const SPLIT_FAIL_MESSAGE = {
 };
 
 const SVG_MARKER_ICONS = new Set(['tower', 'tree', 'warning', 'water', 'boundary']);
+
+export const SNAP_TYPES = Object.freeze([
+  'vertice',
+  'intersecao',
+  'centro',
+  'centroGeometrico',
+  'quadrante',
+  'perpendicular',
+  'tangente',
+  'meio',
+  'aresta'
+]);
+
+export const DEFAULT_SNAP_TYPES = Object.freeze({
+  vertice: true,
+  intersecao: true,
+  centro: true,
+  centroGeometrico: false,
+  quadrante: true,
+  perpendicular: true,
+  tangente: true,
+  meio: true,
+  aresta: true
+});
+
+const SNAP_STORAGE_KEY = 'cm_snap_types';
 const HIDDEN_PROPERTIES = new Set([
   'Área (ha)', 'Área (m²)', 'Perímetro', 'Extensão', 'Raio', 'Área Coberta', 'radius', 'raio', 'visible', 'text'
 ]);
@@ -97,6 +123,9 @@ export class CanvasMapEngine {
     this.selectedFeatureId = null;
     this.selectedFeatureIds = new Set();
     this.snappingEnabled = true;
+    this.snapTypes = this._loadSnapTypes();
+    this.onSnappingChange = options.onSnappingChange || (() => {});
+    this.onSnapTypesChange = options.onSnapTypesChange || (() => {});
     // Zoom/enquadramento por conta própria (selecionar, importar, abrir projeto). Os botões de enquadrar
     // continuam funcionando sempre. Preferência do operador, guardada neste navegador.
     this.autoZoomEnabled = typeof localStorage !== 'undefined' ? (localStorage.getItem('cm_auto_zoom') !== 'false') : true;
@@ -150,6 +179,9 @@ export class CanvasMapEngine {
 
     // O app já trata a tecla S (atalho + toast + botão da barra); o componente não deve alternar de novo
     host.definirAtalhoSnap(false);
+    if (typeof host.definirTiposSnap === 'function') {
+      host.definirTiposSnap(this.snapTypes);
+    }
     this._applyPopupMode();
     this._updatePopupMargins();
 
@@ -247,6 +279,17 @@ export class CanvasMapEngine {
     this._on('cad-snap', (e) => {
       this.snappingEnabled = Boolean(e.detail.ligado);
       if (typeof this.onSnappingChange === 'function') this.onSnappingChange(this.snappingEnabled);
+    });
+
+    this._on('cad-snap-tipos', (e) => {
+      const incoming = e.detail?.tipos;
+      if (incoming && typeof incoming === 'object') {
+        this.snapTypes = this._sanitizeSnapTypes(incoming);
+        this._persistSnapTypes();
+        if (typeof this.onSnapTypesChange === 'function') {
+          this.onSnapTypesChange(this.getSnapTypes());
+        }
+      }
     });
 
     this._on('cad-feicao-criada', (e) => this._handleKitCreated(e.detail));
@@ -399,7 +442,7 @@ export class CanvasMapEngine {
   // ------------------------------------------------------------------------
 
   _layerSignature(layer) {
-    return `${layer?.color || ''}|${layer?.locked ? 1 : 0}`;
+    return `${layer?.color || ''}|${layer?.locked ? 1 : 0}|${layer?.strokeWidth ?? ''}|${layer?.dashArray || ''}`;
   }
 
   _isDeleted(feat) {
@@ -800,6 +843,14 @@ export class CanvasMapEngine {
     this.renderFeatures(this._features, this._layers);
   }
 
+  setLayerStroke(layerId, strokeWidth, dashArray) {
+    const layer = this._layerMap.get(layerId);
+    if (!layer) return;
+    if (strokeWidth !== undefined && strokeWidth !== null) layer.strokeWidth = Number(strokeWidth);
+    if (dashArray !== undefined && dashArray !== null) layer.dashArray = String(dashArray);
+    this.renderFeatures(this._features, this._layers);
+  }
+
   reorderLayers(layers) {
     this._layers = layers || [];
     this._layerMap = new Map(this._layers.map(l => [l.id, l]));
@@ -948,7 +999,14 @@ export class CanvasMapEngine {
     if (s.fillColor === 'none' || s.fillColor === 'transparent') estilo.opacidadePreenchimento = 0;
     else if (s.fillOpacity !== undefined) estilo.opacidadePreenchimento = Number(s.fillOpacity);
     if (s.strokeColor === 'none' || s.strokeColor === 'transparent') estilo.espessuraTraco = 0;
-    else if (s.strokeWidth !== undefined) estilo.espessuraTraco = Number(s.strokeWidth);
+    else if (s.strokeWidth !== undefined && s.strokeWidth !== null) estilo.espessuraTraco = Number(s.strokeWidth);
+    else if (this.activeDrawingLayer?.strokeWidth !== undefined && this.activeDrawingLayer?.strokeWidth !== null) {
+      estilo.espessuraTraco = Number(this.activeDrawingLayer.strokeWidth);
+    }
+    const dash = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
+      ? String(s.strokeDashArray)
+      : (this.activeDrawingLayer?.dashArray || '');
+    if (dash) estilo.dashArray = dash;
     this.host.definirEstiloDesenho(estilo);
   }
 
@@ -1001,10 +1059,72 @@ export class CanvasMapEngine {
     this.host?.limparMedicao();
   }
 
+  _sanitizeSnapTypes(raw = {}) {
+    const out = { ...DEFAULT_SNAP_TYPES };
+    if (raw && typeof raw === 'object') {
+      for (const key of SNAP_TYPES) {
+        if (key in raw) out[key] = Boolean(raw[key]);
+      }
+    }
+    return out;
+  }
+
+  _loadSnapTypes() {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_SNAP_TYPES };
+    try {
+      const saved = localStorage.getItem(SNAP_STORAGE_KEY);
+      if (!saved) return { ...DEFAULT_SNAP_TYPES };
+      return this._sanitizeSnapTypes(JSON.parse(saved));
+    } catch {
+      return { ...DEFAULT_SNAP_TYPES };
+    }
+  }
+
+  _persistSnapTypes() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(SNAP_STORAGE_KEY, JSON.stringify(this.snapTypes));
+    } catch { /* sem armazenamento */ }
+  }
+
   setSnappingEnabled(enabled) {
     this.host.definirSnap(Boolean(enabled));
     this.snappingEnabled = this.host.snapLigado;
     return this.snappingEnabled;
+  }
+
+  getSnapTypes() {
+    const hostTypes = this.host && typeof this.host.tiposSnap === 'object' ? this.host.tiposSnap : null;
+    return this._sanitizeSnapTypes(hostTypes || this.snapTypes);
+  }
+
+  setSnapTypes(tipos = {}) {
+    const merged = this._sanitizeSnapTypes({ ...this.snapTypes, ...(tipos || {}) });
+    this.snapTypes = merged;
+    this._persistSnapTypes();
+    if (this.host && typeof this.host.definirTiposSnap === 'function') {
+      this.host.definirTiposSnap(merged);
+    }
+    if (typeof this.onSnapTypesChange === 'function') {
+      this.onSnapTypesChange({ ...merged });
+    }
+    return { ...merged };
+  }
+
+  setSnapType(tipo, ativo) {
+    if (!SNAP_TYPES.includes(tipo)) return this.getSnapTypes();
+    const next = { ...this.snapTypes, [tipo]: Boolean(ativo) };
+    this.snapTypes = next;
+    this._persistSnapTypes();
+    if (this.host && typeof this.host.definirTipoSnap === 'function') {
+      this.host.definirTipoSnap(tipo, Boolean(ativo));
+    } else if (this.host && typeof this.host.definirTiposSnap === 'function') {
+      this.host.definirTiposSnap(next);
+    }
+    if (typeof this.onSnapTypesChange === 'function') {
+      this.onSnapTypesChange({ ...next });
+    }
+    return { ...next };
   }
 
   setAutoZoomEnabled(enabled) {
@@ -1033,13 +1153,21 @@ export class CanvasMapEngine {
 
   _shapeStyle() {
     const s = this.activeDrawingStyles || {};
+    const layer = this.activeDrawingLayer;
     const isFillNone = s.fillColor === 'none' || s.fillColor === 'transparent';
     const isStrokeNone = s.strokeColor === 'none' || s.strokeColor === 'transparent';
+    const strokeWidth = (s.strokeWidth !== undefined && s.strokeWidth !== null)
+      ? Number(s.strokeWidth)
+      : (layer?.strokeWidth !== undefined && layer?.strokeWidth !== null ? Number(layer.strokeWidth) : 2.5);
+    const strokeDashArray = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
+      ? String(s.strokeDashArray)
+      : (layer?.dashArray ? String(layer.dashArray) : '');
     return {
-      fillColor: isFillNone ? 'none' : (s.fillColor || this.activeDrawingLayer?.color || '#00E08A'),
+      fillColor: isFillNone ? 'none' : (s.fillColor || layer?.color || '#00E08A'),
       strokeColor: isStrokeNone ? 'none' : (s.strokeColor || '#ffffff'),
       fillOpacity: isFillNone ? 0 : (s.fillOpacity !== undefined ? s.fillOpacity : 0.35),
-      strokeWidth: isStrokeNone ? 0 : (s.strokeWidth !== undefined ? s.strokeWidth : 2.5)
+      strokeWidth: isStrokeNone ? 0 : strokeWidth,
+      ...(strokeDashArray ? { strokeDashArray } : {})
     };
   }
 
@@ -1065,7 +1193,11 @@ export class CanvasMapEngine {
     } else if (g.tipo === 'LineString') {
       raw = {
         type: 'LineString', coordinates: g.coordenadas, layerId, color: shape.strokeColor,
-        style: { strokeColor: shape.strokeColor, strokeWidth: shape.strokeWidth }
+        style: {
+          strokeColor: shape.strokeColor,
+          strokeWidth: shape.strokeWidth,
+          ...(shape.strokeDashArray ? { strokeDashArray: shape.strokeDashArray } : {})
+        }
       };
     } else if (g.tipo === 'Polygon') {
       raw = { type: 'Polygon', coordinates: g.aneis[0], layerId, color: primaryFillColor, style: { ...shape } };

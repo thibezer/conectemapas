@@ -22,6 +22,7 @@ export class NewLayerModal {
     this.onSave = options.onSave || (() => {});
     this.container = null;
     this.selectedColor = '#00E08A';
+    this.pendingOptions = { parentId: null, isGroup: false, parentName: '' };
   }
 
   render(container) {
@@ -78,20 +79,45 @@ export class NewLayerModal {
     this.applyCompactModalStyles();
   }
 
-  open(defaultName = '') {
+  open(defaultName = '', options = {}) {
+    this.pendingOptions = {
+      parentId: options?.parentId || null,
+      isGroup: Boolean(options?.isGroup),
+      parentName: options?.parentName || ''
+    };
+
+    const modal = document.getElementById('modal-new-layer');
     const nameInput = document.getElementById('new-layer-name');
+    const btnSave = document.getElementById('btn-save-new-layer');
     const colorInput = document.getElementById('new-layer-color');
     const hexSpan = document.getElementById('new-layer-hex');
 
+    if (modal) {
+      const titulo = this.pendingOptions.isGroup
+        ? '📂 Novo Grupo de Camadas'
+        : (this.pendingOptions.parentId ? '📁 Nova Subcamada' : '📁 Nova Camada Vetorial');
+      modal.setAttribute('titulo', titulo);
+    }
+
     if (nameInput) {
+      nameInput.setAttribute('label', this.pendingOptions.isGroup ? 'Nome do Grupo' : 'Nome da Camada');
+      nameInput.setAttribute(
+        'placeholder',
+        this.pendingOptions.isGroup
+          ? 'Ex: Infraestrutura, Drenagem, Zoneamento...'
+          : (this.pendingOptions.parentName ? `Subcamada em ${this.pendingOptions.parentName}...` : 'Ex: Divisas, Curvas de Nível, APP, Infraestrutura...')
+      );
       nameInput.value = defaultName;
+    }
+
+    if (btnSave) {
+      btnSave.textContent = this.pendingOptions.isGroup ? 'Criar Grupo' : 'Criar Camada';
     }
 
     // Escolhe uma cor inicial variada
     const randomColor = DEFAULT_PALETTE[Math.floor(Math.random() * DEFAULT_PALETTE.length)];
     this.setColor(randomColor);
 
-    const modal = document.getElementById('modal-new-layer');
     if (modal && modal.abrir) {
       modal.abrir();
       setTimeout(() => {
@@ -148,9 +174,12 @@ export class NewLayerModal {
 
       this.onSave({
         name,
-        color: this.selectedColor || '#00E08A'
+        color: this.selectedColor || '#00E08A',
+        parentId: this.pendingOptions?.parentId || null,
+        isGroup: Boolean(this.pendingOptions?.isGroup)
       });
 
+      this.pendingOptions = { parentId: null, isGroup: false, parentName: '' };
       if (modal && modal.fechar) modal.fechar();
     };
 

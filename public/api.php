@@ -150,7 +150,7 @@ function getDatabaseConnection() {
 // 3. Auto-Migração do Esquema Relacional (DDL Idempotente)
 // A versão do esquema fica gravada em disco para que as requisições de alta frequência
 // (pull_changes a cada ~1s por operador) não executem DDL/SHOW COLUMNS a cada chamada.
-define('CM_SCHEMA_VERSION', 10);
+define('CM_SCHEMA_VERSION', 11);
 define('CM_SCHEMA_MARKER', __DIR__ . '/.cm_schema_version');
 define('CM_APP_VERSION_FILE', __DIR__ . '/.cm_app_version');
 
@@ -211,6 +211,10 @@ function ensureDatabaseSchema(PDO $pdo) {
             visible TINYINT(1) DEFAULT 1,
             opacity FLOAT DEFAULT 1.0,
             order_idx INT DEFAULT 0,
+            parent_id VARCHAR(64) NULL,
+            is_group TINYINT(1) NOT NULL DEFAULT 0,
+            stroke_width FLOAT NULL,
+            dash_array VARCHAR(64) NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_layers_project (project_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
@@ -428,6 +432,20 @@ function ensureDatabaseSchema(PDO $pdo) {
         if (!columnExists($pdo, 'cm_projects', 'force_reload_epoch')) {
             $pdo->exec("ALTER TABLE cm_projects ADD COLUMN force_reload_epoch BIGINT NOT NULL DEFAULT 0;");
         }
+
+        // v11: Hierarquia de camadas (grupos/subcamadas) e traçado da camada (<ui-camadas> v2.42.0)
+        if (!columnExists($pdo, 'cm_layers', 'parent_id')) {
+            $pdo->exec("ALTER TABLE cm_layers ADD COLUMN parent_id VARCHAR(64) NULL;");
+        }
+        if (!columnExists($pdo, 'cm_layers', 'is_group')) {
+            $pdo->exec("ALTER TABLE cm_layers ADD COLUMN is_group TINYINT(1) NOT NULL DEFAULT 0;");
+        }
+        if (!columnExists($pdo, 'cm_layers', 'stroke_width')) {
+            $pdo->exec("ALTER TABLE cm_layers ADD COLUMN stroke_width FLOAT NULL;");
+        }
+        if (!columnExists($pdo, 'cm_layers', 'dash_array')) {
+            $pdo->exec("ALTER TABLE cm_layers ADD COLUMN dash_array VARCHAR(64) NULL;");
+        }
     } catch (Exception $e) {
         // Mantém a API operante; a migração será tentada novamente na próxima requisição
         return;
@@ -484,6 +502,23 @@ function decodeFeatureRow(array $f) {
 }
 
 /**
+ * Normaliza tipos de campos opcionais de uma linha retornada de `cm_layers`.
+ */
+function hydrateLayerRow(array &$l, $includeRev = false) {
+    $l['visible'] = (bool)$l['visible'];
+    $l['opacity'] = (float)$l['opacity'];
+    $l['order'] = (int)$l['order'];
+    $l['parentId'] = !empty($l['parentId']) ? (string)$l['parentId'] : null;
+    $l['isGroup'] = !empty($l['isGroup']);
+    $l['strokeWidth'] = (isset($l['strokeWidth']) && $l['strokeWidth'] !== '') ? (float)$l['strokeWidth'] : null;
+    $l['dashArray'] = array_key_exists('dashArray', $l) && $l['dashArray'] !== null ? (string)$l['dashArray'] : null;
+    if ($includeRev) {
+        $l['rev'] = (int)$l['rev'];
+        $l['deleted'] = (int)$l['deleted'] === 1;
+    }
+}
+
+/**
  * Grava somente as camadas alteradas, atribuindo-lhes uma nova revisão (dentro da transação ativa).
  */
 function upsertChangedLayers(PDO $pdo, $projectId, array $layers, $clientId, $rev = null) {
@@ -495,7 +530,7 @@ function upsertChangedLayers(PDO $pdo, $projectId, array $layers, $clientId, $re
     }
     foreach (array_chunk(array_values(array_unique($layerIds)), 500) as $chunk) {
         $ph = implode(',', array_fill(0, count($chunk), '?'));
-        $stmtAll = $pdo->prepare("SELECT id, project_id, name, color, type, visible, opacity, order_idx, deleted FROM cm_layers WHERE id IN ($ph)");
+        $stmtAll = $pdo->prepare("SELECT id, project_id, name, color, type, visible, opacity, order_idx, parent_id, is_group, stroke_width, dash_array, deleted FROM cm_layers WHERE id IN ($ph)");
         $stmtAll->execute($chunk);
         foreach ($stmtAll->fetchAll() as $row) $existingById[$row['id']] = $row;
     }
@@ -503,12 +538,12 @@ function upsertChangedLayers(PDO $pdo, $projectId, array $layers, $clientId, $re
     // a camada existente nunca tem esses campos sobrescritos; o INSERT grava só o valor inicial.
     $stmtUpdate = $pdo->prepare("
         UPDATE cm_layers
-        SET project_id = ?, name = ?, color = ?, type = ?, order_idx = ?, rev = ?, client_id = ?, updated_at = NOW()
+        SET project_id = ?, name = ?, color = ?, type = ?, order_idx = ?, parent_id = ?, is_group = ?, stroke_width = ?, dash_array = ?, rev = ?, client_id = ?, updated_at = NOW()
         WHERE id = ?
     ");
     $stmtInsert = $pdo->prepare("
-        INSERT INTO cm_layers (id, project_id, name, color, type, visible, opacity, order_idx, rev, client_id, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        INSERT INTO cm_layers (id, project_id, name, color, type, visible, opacity, order_idx, parent_id, is_group, stroke_width, dash_array, rev, client_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
     ");
 
     foreach ($layers as $idx => $layer) {
@@ -526,19 +561,38 @@ function upsertChangedLayers(PDO $pdo, $projectId, array $layers, $clientId, $re
         $lvis = isset($layer['visible']) && !$layer['visible'] ? 0 : 1;
         $lopac = isset($layer['opacity']) ? (float)$layer['opacity'] : 1.0;
         $lord = (int)($layer['order'] ?? $idx);
+        $lparent = (!empty($layer['parentId']) && $layer['parentId'] !== $lid) ? substr((string)$layer['parentId'], 0, 64) : null;
+        $lisGroup = !empty($layer['isGroup']) ? 1 : 0;
+        $lstrokeW = (isset($layer['strokeWidth']) && $layer['strokeWidth'] !== '' && is_numeric($layer['strokeWidth']))
+            ? (float)$layer['strokeWidth']
+            : null;
+        $ldash = (array_key_exists('dashArray', $layer) && $layer['dashArray'] !== null)
+            ? substr((string)$layer['dashArray'], 0, 64)
+            : null;
 
         if ($existing) {
+            $exParent = !empty($existing['parent_id']) ? (string)$existing['parent_id'] : null;
+            $exSw = ($existing['stroke_width'] !== null && $existing['stroke_width'] !== '')
+                ? round((float)$existing['stroke_width'], 4)
+                : null;
+            $newSwRounded = $lstrokeW !== null ? round($lstrokeW, 4) : null;
+            $exDash = array_key_exists('dash_array', $existing) && $existing['dash_array'] !== null ? (string)$existing['dash_array'] : null;
+
             $unchanged = $existing['project_id'] === $projectId
                 && $existing['name'] === $lname
                 && $existing['color'] === $lcolor
                 && $existing['type'] === $ltype
-                && (int)$existing['order_idx'] === $lord;
+                && (int)$existing['order_idx'] === $lord
+                && $exParent === $lparent
+                && (int)($existing['is_group'] ?? 0) === $lisGroup
+                && $exSw === $newSwRounded
+                && $exDash === $ldash;
             if ($unchanged) continue;
             if ($rev === null) $rev = nextRevision($pdo, $projectId);
-            $stmtUpdate->execute([$projectId, $lname, $lcolor, $ltype, $lord, $rev, $clientId, $lid]);
+            $stmtUpdate->execute([$projectId, $lname, $lcolor, $ltype, $lord, $lparent, $lisGroup, $lstrokeW, $ldash, $rev, $clientId, $lid]);
         } else {
             if ($rev === null) $rev = nextRevision($pdo, $projectId);
-            $stmtInsert->execute([$lid, $projectId, $lname, $lcolor, $ltype, $lvis, $lopac, $lord, $rev, $clientId]);
+            $stmtInsert->execute([$lid, $projectId, $lname, $lcolor, $ltype, $lvis, $lopac, $lord, $lparent, $lisGroup, $lstrokeW, $ldash, $rev, $clientId]);
         }
     }
     return $rev;
@@ -1496,7 +1550,7 @@ switch ($action) {
 
         // 2. Carrega camadas
         $stmtLayers = $pdo->prepare("
-            SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at
+            SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at, parent_id AS parentId, is_group AS isGroup, stroke_width AS strokeWidth, dash_array AS dashArray
             FROM cm_layers
             WHERE project_id = ? AND deleted = 0
             ORDER BY order_idx ASC
@@ -1504,9 +1558,7 @@ switch ($action) {
         $stmtLayers->execute([$projectId]);
         $layers = $stmtLayers->fetchAll();
         foreach ($layers as &$l) {
-            $l['visible'] = (bool)$l['visible'];
-            $l['opacity'] = (float)$l['opacity'];
-            $l['order'] = (int)$l['order'];
+            hydrateLayerRow($l, false);
         }
         unset($l);
 
@@ -1533,9 +1585,7 @@ switch ($action) {
                 $stmtLayers->execute([$projectId]);
                 $layers = $stmtLayers->fetchAll();
                 foreach ($layers as &$l) {
-                    $l['visible'] = (bool)$l['visible'];
-                    $l['opacity'] = (float)$l['opacity'];
-                    $l['order'] = (int)$l['order'];
+                    hydrateLayerRow($l, false);
                 }
                 unset($l);
             }
@@ -1904,7 +1954,7 @@ switch ($action) {
             $deletedIds = $stmtDel->fetchAll(PDO::FETCH_COLUMN);
 
             $stmtLayers = $pdo->prepare("
-                SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at
+                SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at, parent_id AS parentId, is_group AS isGroup, stroke_width AS strokeWidth, dash_array AS dashArray
                 FROM cm_layers
                 WHERE project_id = ? AND deleted = 0
                 ORDER BY order_idx ASC
@@ -1912,8 +1962,7 @@ switch ($action) {
             $stmtLayers->execute([$projectId]);
             $layers = $stmtLayers->fetchAll();
             foreach ($layers as &$l) {
-                $l['visible'] = (bool)$l['visible'];
-                $l['opacity'] = (float)$l['opacity'];
+                hydrateLayerRow($l, false);
             }
             unset($l);
 
@@ -2062,7 +2111,7 @@ switch ($action) {
         }
 
         $sqlLayers = "
-            SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at, rev, deleted
+            SELECT id, name, color, type, visible, opacity, order_idx AS `order`, updated_at, rev, deleted, parent_id AS parentId, is_group AS isGroup, stroke_width AS strokeWidth, dash_array AS dashArray
             FROM cm_layers
             WHERE project_id = ? AND rev > ? AND rev <= ?" . $echoFilter . "
             ORDER BY order_idx ASC";
@@ -2072,11 +2121,7 @@ switch ($action) {
         $stmtLayers->execute($paramsLayers);
         $layers = $stmtLayers->fetchAll();
         foreach ($layers as &$l) {
-            $l['visible'] = (bool)$l['visible'];
-            $l['opacity'] = (float)$l['opacity'];
-            $l['order'] = (int)$l['order'];
-            $l['rev'] = (int)$l['rev'];
-            $l['deleted'] = (int)$l['deleted'] === 1;
+            hydrateLayerRow($l, true);
         }
         unset($l);
 

@@ -46,13 +46,53 @@
   width: 96px; /* paleta 2 colunas: 2x34 + gap 2 + padding 8 + borda 2 = 80 + folga para scrollbar vertical */
 }
 
-/* Cabeçalho com Toggle de Colunas */
+/* Cabeçalho com Config OSNAP e Toggle de Colunas */
 .cm-toolbar-header {
   width: 100%;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   padding: 0 2px;
   box-sizing: border-box;
+}
+
+.cm-toolbar-snap-btn {
+  height: 18px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ui-cor-texto-secundario, #888899);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cm-toolbar-snap-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cm-toolbar-snap-btn.active {
+  color: var(--ui-cor-primaria, #00E08A);
+}
+
+.cm-toolbar-snap-btn:hover,
+.cm-toolbar-snap-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ui-cor-texto, #ffffff);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.cm-toolbar-snap-count {
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .cm-toolbar-col-toggle-btn {
@@ -332,5 +372,117 @@
   width: 14px;
   height: 14px;
   color: var(--ui-cor-primaria, #00E08A);
+}
+
+/* ==========================================================================
+   Popover Flutuante de Filtros OSNAP
+   ========================================================================== */
+
+.cm-snap-popover {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  margin-left: 8px;
+  width: 248px;
+  background: rgba(22, 22, 26, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 2px 10px rgba(0, 0, 0, 0.4);
+  flex-direction: column;
+  padding: 6px;
+  z-index: 1250;
+  box-sizing: border-box;
+  animation: cmFadeInDown 0.14s ease-out;
+}
+
+.cm-snap-popover-presets {
+  display: flex;
+  gap: 4px;
+}
+
+.cm-snap-preset-btn,
+.cm-snap-enable-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  color: var(--ui-cor-texto, #e1e1e6);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.cm-snap-preset-btn:hover,
+.cm-snap-enable-btn:hover {
+  background: rgba(0, 224, 138, 0.14);
+  border-color: rgba(0, 224, 138, 0.4);
+  color: var(--ui-cor-primaria, #00E08A);
+}
+
+.cm-snap-popover-status {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  margin: 0 2px 4px 2px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  font-size: 11px;
+}
+
+.cm-snap-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.cm-snap-option-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.cm-snap-option-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cm-snap-option-item input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--ui-cor-primaria, #00E08A);
+  cursor: pointer;
+}
+
+.cm-snap-option-texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cm-snap-option-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-cor-texto, #e1e1e6);
+  line-height: 1.25;
+}
+
+.cm-snap-option-hint {
+  font-size: 10px;
+  color: var(--ui-cor-texto-secundario, #888899);
+  line-height: 1.2;
 }
 

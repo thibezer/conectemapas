@@ -40,12 +40,16 @@ export class LayerPanel {
     this.lastClickedFeatureId = null;
 
     this.activeLayerId = options.activeLayerId || (this.layers[0]?.id || null);
+    this.selectedLayerIds = new Set();
     this.onLayerSelect = options.onLayerSelect || (() => {});
+    this.onLayersSelect = options.onLayersSelect || (() => {});
     this.onLayerToggle = options.onLayerToggle || (() => {});
     this.onLayerReorder = options.onLayerReorder || (() => {});
     this.onLayerOpacityChange = options.onLayerOpacityChange || (() => {});
+    this.onLayerStrokeChange = options.onLayerStrokeChange || (() => {});
     this.onLayerRename = options.onLayerRename || (() => {});
     this.onLayerColorChange = options.onLayerColorChange || (() => {});
+    this.onLayerReparent = options.onLayerReparent || (() => {});
     this.onLayerDelete = options.onLayerDelete || (() => {});
     this.onLayerFit = options.onLayerFit || (() => {});
     this.onFeatureToggle = options.onFeatureToggle || (() => {});
@@ -59,6 +63,7 @@ export class LayerPanel {
 
     this.onBasemapChange = options.onBasemapChange || (() => {});
     this.onAddLayer = options.onAddLayer || (() => {});
+    this.onAddLayerGroup = options.onAddLayerGroup || (() => {});
     this.onDeleteFeature = options.onDeleteFeature || (() => {});
     this.onFeatureUpdate = options.onFeatureUpdate || (() => {});
     this.onFeatureCreate = options.onFeatureCreate || (() => {});
@@ -548,6 +553,12 @@ export class LayerPanel {
           this.expandedLayers.add(l.id);
         }
       });
+      if (this.selectedLayerIds && this.selectedLayerIds.size > 0) {
+        const validLayerIds = new Set(layers.map(l => l.id));
+        for (const id of this.selectedLayerIds) {
+          if (!validLayerIds.has(id)) this.selectedLayerIds.delete(id);
+        }
+      }
     }
     if (Array.isArray(features)) {
       this.features = features;
@@ -570,6 +581,9 @@ export class LayerPanel {
       }
       if (this.selectedFeatureIds && typeof uiCamadas.selecionarFeicoes === 'function') {
         uiCamadas.selecionarFeicoes(Array.from(this.selectedFeatureIds), false);
+      }
+      if (this.selectedLayerIds && this.selectedLayerIds.size > 0 && typeof uiCamadas.selecionarCamadas === 'function') {
+        uiCamadas.selecionarCamadas(Array.from(this.selectedLayerIds), false);
       }
     } else if (this.activeTab === 'layers') {
       this.updateContent();

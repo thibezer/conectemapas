@@ -25,6 +25,28 @@ const sanitizeHexColor = (color, fallback = DEFAULT_FILL) => {
 const TO_KIT_TARGET = { fill: 'preenchimento', stroke: 'traco' };
 const FROM_KIT_TARGET = { preenchimento: 'fill', traco: 'stroke' };
 const FROM_KIT_PROP = { preenchimento: 'fillColor', traco: 'strokeColor', opacidade: 'fillOpacity', espessuraTraco: 'strokeWidth' };
+const DEFAULT_SNAP_TYPES_UI = {
+  vertice: true,
+  intersecao: true,
+  centro: true,
+  centroGeometrico: false,
+  quadrante: true,
+  perpendicular: true,
+  tangente: true,
+  meio: true,
+  aresta: true
+};
+const SNAP_TYPE_OPTIONS = [
+  { id: 'vertice', label: 'Vértice', hint: 'Extremidades e nós' },
+  { id: 'meio', label: 'Meio', hint: 'Ponto médio de segmentos' },
+  { id: 'centro', label: 'Centro', hint: 'Centro de círculos e elipses' },
+  { id: 'centroGeometrico', label: 'Centro Geométrico', hint: 'Centróide de polígonos' },
+  { id: 'quadrante', label: 'Quadrante', hint: '0°, 90°, 180° e 270°' },
+  { id: 'intersecao', label: 'Interseção', hint: 'Cruzamento entre arestas' },
+  { id: 'perpendicular', label: 'Perpendicular', hint: 'Ângulo reto (90°) ao segmento' },
+  { id: 'tangente', label: 'Tangente', hint: 'Tangência a círculos/arcos' },
+  { id: 'aresta', label: 'Aresta', hint: 'Ponto mais próximo da borda' }
+];
 
 export class DrawingToolbar {
   /**
@@ -43,6 +65,7 @@ export class DrawingToolbar {
   constructor(options = {}) {
     this.activeTool = options.initialTool || 'select';
     this.snappingEnabled = options.snappingEnabled !== undefined ? options.snappingEnabled : true;
+    this.snapTypes = { ...DEFAULT_SNAP_TYPES_UI, ...(options.initialSnapTypes || {}) };
     this.autoZoomEnabled = options.autoZoomEnabled !== undefined ? options.autoZoomEnabled : true;
     this.shortcutsEnabled = options.shortcutsEnabled !== undefined ? !!options.shortcutsEnabled : true;
     this.columns = localStorage.getItem('cm_toolbar_cols') || '2';
@@ -50,6 +73,7 @@ export class DrawingToolbar {
     this.strokeColor = options.initialStrokeColor || '#ffffff';
     this.fillOpacity = options.initialFillOpacity !== undefined ? options.initialFillOpacity : 0.35;
     this.strokeWidth = options.initialStrokeWidth !== undefined ? Number(options.initialStrokeWidth) : 2.5;
+    this._hasCustomStrokeWidth = options.initialStrokeWidth !== undefined;
     this.activeColorTarget = 'fill'; // 'fill' ou 'stroke'
     this.isMixedFill = false;
     this.isMixedStroke = false;
@@ -60,11 +84,13 @@ export class DrawingToolbar {
     this.onAction = options.onAction || (() => {});
     this.onColorChange = options.onColorChange || (() => {});
     this.onSelectLayer = options.onSelectLayer || (() => {});
+    this.onSnapTypesChange = options.onSnapTypesChange || (() => {});
 
     this.container = null;
     this.paleta = null;
     this.colorControl = null; // <ui-controle-cores>, depois do render
     this.isLayerMenuOpen = false;
+    this.isSnapMenuOpen = false;
 
     this._handleDocClick = this._handleDocClick.bind(this);
     this._handleDocKeydown = this._handleDocKeydown.bind(this);
@@ -277,8 +303,17 @@ export class DrawingToolbar {
 
     this.container.innerHTML = `
       <div class="cm-drawing-toolbar-wrapper ${isCols2 ? 'cm-drawing-toolbar-wrapper--cols-2' : 'cm-drawing-toolbar-wrapper--cols-1'}">
-        <!-- Cabeçalho com Toggle de Layout Híbrido (1 ou 2 Colunas) -->
+        <!-- Cabeçalho com Config de Snap (OSNAP) e Toggle de Layout Híbrido (1 ou 2 Colunas) -->
         <div class="cm-toolbar-header">
+          <button type="button"
+                  class="cm-toolbar-snap-btn ${this.snappingEnabled ? 'active' : ''}"
+                  id="cm-snap-options-btn"
+                  title="Filtros de Snap Magnético (OSNAP)"
+                  aria-haspopup="dialog"
+                  aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
+            <span class="cm-toolbar-snap-count" id="cm-snap-options-count">${Object.values(this.snapTypes).filter(Boolean).length}</span>
+          </button>
           <button type="button" 
                   class="cm-toolbar-col-toggle-btn" 
                   id="cm-toolbar-col-toggle" 
@@ -332,6 +367,22 @@ export class DrawingToolbar {
           </div>
           <div class="cm-layer-dropdown-list" id="cm-layer-dropdown-list"></div>
         </div>
+
+        <!-- Popover Flutuante de Filtros de Snap (OSNAP v2.42.0) -->
+        <div class="cm-snap-popover" id="cm-snap-popover" style="display: none;" role="dialog" aria-label="Filtros de Snap (OSNAP)">
+          <div class="cm-layer-dropdown-title">
+            <span>Filtros OSNAP</span>
+            <div class="cm-snap-popover-presets">
+              <button type="button" class="cm-snap-preset-btn" data-snap-preset="all" title="Ativar todos os modos">Todos</button>
+              <button type="button" class="cm-snap-preset-btn" data-snap-preset="default" title="Restaurar padrão CAD">Padrão</button>
+            </div>
+          </div>
+          <div class="cm-snap-popover-status" id="cm-snap-popover-status" style="display: ${this.snappingEnabled ? 'none' : 'flex'};">
+            <span>Snap geral [S] desligado</span>
+            <button type="button" class="cm-snap-enable-btn" id="cm-snap-enable-btn">Ligar</button>
+          </div>
+          <div class="cm-snap-popover-list" id="cm-snap-popover-list"></div>
+        </div>
       </div>
     `;
 
@@ -381,6 +432,25 @@ export class DrawingToolbar {
     this.snappingEnabled = !!enabled;
     if (this.paleta && typeof this.paleta.atualizarItem === 'function') {
       this.paleta.atualizarItem('snap', { ativo: this.snappingEnabled });
+    }
+    const snapBtn = this.container?.querySelector('#cm-snap-options-btn');
+    if (snapBtn) snapBtn.classList.toggle('active', this.snappingEnabled);
+    const status = this.container?.querySelector('#cm-snap-popover-status');
+    if (status) status.style.display = this.snappingEnabled ? 'none' : 'flex';
+  }
+
+  /**
+   * Atualiza os filtros individuais de OSNAP na UI sem reemitir evento.
+   * @param {Object} snapTypes
+   */
+  setSnapTypes(snapTypes = {}) {
+    this.snapTypes = { ...DEFAULT_SNAP_TYPES_UI, ...(snapTypes || {}) };
+    const countEl = this.container?.querySelector('#cm-snap-options-count');
+    if (countEl) {
+      countEl.textContent = String(Object.values(this.snapTypes).filter(Boolean).length);
+    }
+    if (this.isSnapMenuOpen) {
+      this._renderSnapPopoverList();
     }
   }
 
@@ -594,11 +664,16 @@ export class DrawingToolbar {
    */
   resetDefaultColors() {
     const layerColor = this.activeLayer?.color || DEFAULT_FILL;
+    const layerStrokeWidth = (this.activeLayer?.strokeWidth !== undefined && this.activeLayer?.strokeWidth !== null)
+      ? Number(this.activeLayer.strokeWidth)
+      : 2.5;
+    this._hasCustomStrokeWidth = false;
     this.setColors({
       fillColor: layerColor,
-      strokeColor: DEFAULT_STROKE
+      strokeColor: DEFAULT_STROKE,
+      strokeWidth: layerStrokeWidth
     });
-    this.onColorChange(this.getColors(), { commit: true, changed: ['fillColor', 'strokeColor'] });
+    this.onColorChange(this.getColors(), { commit: true, changed: ['fillColor', 'strokeColor', 'strokeWidth'] });
   }
 
   /**
@@ -622,6 +697,44 @@ export class DrawingToolbar {
    */
   bindEvents() {
     if (!this.paleta) return;
+
+    // Configura modos OSNAP
+    const snapOptsBtn = this.container.querySelector('#cm-snap-options-btn');
+    const snapPopover = this.container.querySelector('#cm-snap-popover');
+    if (snapOptsBtn && snapPopover) {
+      snapOptsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleSnapMenu();
+      });
+      snapPopover.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const presetBtn = e.target.closest?.('[data-snap-preset]');
+        if (presetBtn) {
+          const preset = presetBtn.getAttribute('data-snap-preset');
+          const next = preset === 'all'
+            ? Object.fromEntries(SNAP_TYPE_OPTIONS.map(o => [o.id, true]))
+            : { ...DEFAULT_SNAP_TYPES_UI };
+          this.setSnapTypes(next);
+          this.onSnapTypesChange({ ...this.snapTypes });
+          return;
+        }
+        if (e.target.closest?.('#cm-snap-enable-btn')) {
+          if (!this.snappingEnabled) this.onAction('snap');
+          return;
+        }
+      });
+      snapPopover.addEventListener('change', (e) => {
+        const input = e.target;
+        const type = input?.getAttribute?.('data-snap-type');
+        if (!type) return;
+        this.snapTypes = { ...this.snapTypes, [type]: Boolean(input.checked) };
+        const countEl = this.container?.querySelector('#cm-snap-options-count');
+        if (countEl) {
+          countEl.textContent = String(Object.values(this.snapTypes).filter(Boolean).length);
+        }
+        this.onSnapTypesChange({ ...this.snapTypes });
+      });
+    }
 
     // Alternador de colunas 1 / 2
     const toggleBtn = this.container.querySelector('#cm-toolbar-col-toggle');
@@ -681,7 +794,10 @@ export class DrawingToolbar {
       this.fillColor = d.preenchimento;
       this.strokeColor = d.traco;
       if (typeof d.opacidade === 'number') this.fillOpacity = d.opacidade;
-      if (typeof d.espessuraTraco === 'number') this.strokeWidth = d.espessuraTraco;
+      if (typeof d.espessuraTraco === 'number') {
+        this.strokeWidth = d.espessuraTraco;
+        if (d.alterados?.includes('espessuraTraco')) this._hasCustomStrokeWidth = true;
+      }
       if (d.alvo) this.activeColorTarget = FROM_KIT_TARGET[d.alvo] || this.activeColorTarget;
       if (d.alterados?.includes('preenchimento')) this.isMixedFill = false;
       if (d.alterados?.includes('traco')) this.isMixedStroke = false;
@@ -764,12 +880,20 @@ export class DrawingToolbar {
   }
 
   _handleDocClick(e) {
-    if (!this.isLayerMenuOpen) return;
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-    const menu = this.container?.querySelector('#cm-layer-dropdown-menu');
-    const pill = this.container?.querySelector('#cm-active-layer-pill');
-    if (menu && !path.includes(menu) && pill && !path.includes(pill)) {
-      this.closeLayerMenu();
+    if (this.isLayerMenuOpen) {
+      const menu = this.container?.querySelector('#cm-layer-dropdown-menu');
+      const pill = this.container?.querySelector('#cm-active-layer-pill');
+      if (menu && !path.includes(menu) && pill && !path.includes(pill)) {
+        this.closeLayerMenu();
+      }
+    }
+    if (this.isSnapMenuOpen) {
+      const popover = this.container?.querySelector('#cm-snap-popover');
+      const snapBtn = this.container?.querySelector('#cm-snap-options-btn');
+      if (popover && !path.includes(popover) && snapBtn && !path.includes(snapBtn)) {
+        this.closeSnapMenu();
+      }
     }
   }
 
@@ -779,6 +903,11 @@ export class DrawingToolbar {
       e.stopPropagation();
       this.closeLayerMenu();
       this.container?.querySelector('#cm-active-layer-pill')?.focus();
+    } else if (e.key === 'Escape' && this.isSnapMenuOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeSnapMenu();
+      this.container?.querySelector('#cm-snap-options-btn')?.focus();
     }
   }
 
@@ -786,6 +915,77 @@ export class DrawingToolbar {
     if (this.isLayerMenuOpen) {
       this.closeLayerMenu();
     }
+    if (this.isSnapMenuOpen) {
+      this.closeSnapMenu();
+    }
+  }
+
+  _renderSnapPopoverList() {
+    const list = this.container?.querySelector('#cm-snap-popover-list');
+    if (!list) return;
+    list.innerHTML = SNAP_TYPE_OPTIONS.map((opt) => {
+      const checked = this.snapTypes?.[opt.id] !== false;
+      return `
+        <label class="cm-snap-option-item" title="${this._esc(opt.hint)}">
+          <input type="checkbox" data-snap-type="${this._esc(opt.id)}" ${checked ? 'checked' : ''} />
+          <span class="cm-snap-option-texts">
+            <span class="cm-snap-option-label">${this._esc(opt.label)}</span>
+            <span class="cm-snap-option-hint">${this._esc(opt.hint)}</span>
+          </span>
+        </label>
+      `;
+    }).join('');
+  }
+
+  toggleSnapMenu() {
+    if (this.isSnapMenuOpen) this.closeSnapMenu();
+    else this.openSnapMenu();
+  }
+
+  openSnapMenu() {
+    if (this.isLayerMenuOpen) this.closeLayerMenu();
+    const popover = this.container?.querySelector('#cm-snap-popover');
+    const snapBtn = this.container?.querySelector('#cm-snap-options-btn');
+    const wrapper = this.container?.querySelector('.cm-drawing-toolbar-wrapper');
+    const status = this.container?.querySelector('#cm-snap-popover-status');
+    if (!popover || !snapBtn) return;
+
+    if (status) status.style.display = this.snappingEnabled ? 'none' : 'flex';
+    this._renderSnapPopoverList();
+
+    wrapper?.classList.add('cm-toolbar--menu-open');
+    snapBtn.setAttribute('aria-expanded', 'true');
+    popover.style.display = 'flex';
+    popover.style.top = '0px';
+
+    const tableEl = document.getElementById('cm-bottom-table-wrapper');
+    let bottomBound = window.innerHeight - 10;
+    if (tableEl) {
+      const tableRect = tableEl.getBoundingClientRect();
+      if (tableRect.top > 60 && tableRect.top < window.innerHeight) {
+        bottomBound = Math.min(bottomBound, tableRect.top - 8);
+      }
+    }
+    const wrapperRect = wrapper ? wrapper.getBoundingClientRect() : { top: 10 };
+    let topPos = snapBtn.offsetTop;
+    const h = popover.offsetHeight;
+    if (wrapperRect.top + topPos + h > bottomBound) {
+      topPos = bottomBound - wrapperRect.top - h;
+    }
+    const minTopPos = 10 - wrapperRect.top;
+    if (topPos < minTopPos) topPos = minTopPos;
+    popover.style.top = `${Math.round(topPos)}px`;
+    this.isSnapMenuOpen = true;
+  }
+
+  closeSnapMenu() {
+    const popover = this.container?.querySelector('#cm-snap-popover');
+    const snapBtn = this.container?.querySelector('#cm-snap-options-btn');
+    const wrapper = this.container?.querySelector('.cm-drawing-toolbar-wrapper');
+    if (popover) popover.style.display = 'none';
+    snapBtn?.setAttribute('aria-expanded', 'false');
+    if (!this.isLayerMenuOpen) wrapper?.classList.remove('cm-toolbar--menu-open');
+    this.isSnapMenuOpen = false;
   }
 
   toggleLayerMenu(focusItem = false) {
@@ -797,6 +997,7 @@ export class DrawingToolbar {
   }
 
   openLayerMenu(focusItem = false) {
+    if (this.isSnapMenuOpen) this.closeSnapMenu();
     const menu = this.container?.querySelector('#cm-layer-dropdown-menu');
     const list = this.container?.querySelector('#cm-layer-dropdown-list');
     const badge = this.container?.querySelector('#cm-layer-dropdown-badge');
@@ -804,13 +1005,15 @@ export class DrawingToolbar {
     const pill = this.container?.querySelector('#cm-active-layer-pill');
     if (!menu || !list || !pill) return;
 
-    const layers = typeof this.getLayers === 'function' ? this.getLayers() : [];
-    if (badge) badge.textContent = String(layers.length);
+    const allLayers = typeof this.getLayers === 'function' ? this.getLayers() : [];
+    const layers = allLayers.filter(l => !l?.isGroup);
+    const drawableLayers = layers.length > 0 ? layers : allLayers;
+    if (badge) badge.textContent = String(drawableLayers.length);
 
-    if (layers.length === 0) {
+    if (drawableLayers.length === 0) {
       list.innerHTML = `<div class="cm-layer-dropdown-empty">Nenhuma camada cadastrada</div>`;
     } else {
-      list.innerHTML = layers.map(layer => {
+      list.innerHTML = drawableLayers.map(layer => {
         const isSelected = layer.id === this.activeLayer?.id;
         const safeColor = sanitizeHexColor(layer.color);
         return `
@@ -832,7 +1035,7 @@ export class DrawingToolbar {
       item.addEventListener('click', (e) => {
         e.stopPropagation();
         const layerId = item.dataset.layerId;
-        const selected = layers.find(l => l.id === layerId);
+        const selected = drawableLayers.find(l => l.id === layerId);
         if (selected) {
           this.setActiveLayer(selected);
           this.onSelectLayer(layerId);
@@ -908,6 +1111,7 @@ export class DrawingToolbar {
     wrapper?.classList.remove('cm-toolbar--menu-open');
     pill?.setAttribute('aria-expanded', 'false');
     this.isLayerMenuOpen = false;
+    if (this.isSnapMenuOpen) wrapper?.classList.add('cm-toolbar--menu-open');
   }
 
   triggerTool(tool) {

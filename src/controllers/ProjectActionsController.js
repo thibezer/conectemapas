@@ -157,32 +157,54 @@ export class ProjectActionsController {
     }
   }
 
-  static openNewLayerModal(app) {
+  static openNewLayerModal(app, options = {}) {
+    const parentId = options?.parentId || null;
+    const isGroup = Boolean(options?.isGroup);
     if (app.newLayerModal) {
-      app.newLayerModal.open(`Nova Camada ${app.layers.length + 1}`);
+      const parentLayer = parentId ? app.layers.find(l => l.id === parentId) : null;
+      const defaultName = isGroup
+        ? `Grupo ${app.layers.filter(l => l.isGroup).length + 1}`
+        : `Nova Camada ${app.layers.length + 1}`;
+      app.newLayerModal.open(defaultName, {
+        parentId,
+        isGroup,
+        parentName: parentLayer?.name || ''
+      });
     } else {
-      this.addNewLayer(app);
+      this.addNewLayer(app, { parentId, isGroup });
     }
   }
 
-  static createLayer(app, { name, color }) {
+  static createLayer(app, { name, color, parentId = null, isGroup = false, strokeWidth, dashArray } = {}) {
     if (!name) return;
 
     const newLayer = {
-      id: 'layer-' + Date.now(),
+      id: (isGroup ? 'group-' : 'layer-') + Date.now(),
       name,
       color: color || '#00E08A',
       visible: true,
       opacity: 1,
       locked: false,
-      order: app.layers.length
+      order: app.layers.length,
+      ...(parentId ? { parentId } : {}),
+      ...(isGroup ? { isGroup: true } : {}),
+      ...(strokeWidth !== undefined && strokeWidth !== null ? { strokeWidth: Number(strokeWidth) } : {}),
+      ...(dashArray !== undefined && dashArray !== null ? { dashArray: String(dashArray) } : {})
     };
+
+    if (parentId && app.layerPanel?.expandedLayers) {
+      app.layerPanel.expandedLayers.add(parentId);
+    }
 
     app.layers.push(newLayer);
     StorageService.saveLayer(newLayer, app.projectId);
     if (app.collabHub) {
       app.collabHub.notifyLayerCreated(newLayer);
-      FeatureSyncController.recordAudit(app, `Criou camada "${newLayer.name}"`, newLayer.id);
+      FeatureSyncController.recordAudit(
+        app,
+        isGroup ? `Criou grupo "${newLayer.name}"` : `Criou camada "${newLayer.name}"`,
+        newLayer.id
+      );
     }
     if (app.layerPanel) {
       app.layerPanel.updateLayers(app.getLayersWithCounts(), app.features);
@@ -203,31 +225,39 @@ export class ProjectActionsController {
       featureCount: app.features.length
     });
 
-    if (typeof app.setActiveLayer === 'function') {
+    if (!isGroup && typeof app.setActiveLayer === 'function') {
       app.setActiveLayer(newLayer.id);
     }
 
+    return newLayer;
   }
 
-  static addNewLayer(app) {
-    const name = prompt('Nome da nova camada:', 'Nova Camada ' + (app.layers.length + 1));
+  static addNewLayer(app, options = {}) {
+    const isGroup = Boolean(options?.isGroup);
+    const parentId = options?.parentId || null;
+    const label = isGroup ? 'Nome do novo grupo:' : 'Nome da nova camada:';
+    const fallback = isGroup
+      ? 'Novo Grupo ' + (app.layers.filter(l => l.isGroup).length + 1)
+      : 'Nova Camada ' + (app.layers.length + 1);
+    const name = prompt(label, fallback);
     if (!name) return;
 
     const colors = ['#00E08A', '#38bdf8', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444'];
     const color = colors[app.layers.length % colors.length];
 
-    this.createLayer(app, { name, color });
+    return this.createLayer(app, { name, color, parentId, isGroup });
   }
 
 
   static deleteLayer(app, layerId) {
-    if (app.layers.length <= 1) {
+    const layer = app.layers.find(l => l.id === layerId);
+    const nonGroupLayers = app.layers.filter(l => !l.isGroup);
+    if (app.layers.length <= 1 || (layer && !layer.isGroup && nonGroupLayers.length <= 1)) {
       UIToast.notificar({ tipo: 'alerta', titulo: 'Aviso', mensagem: 'O projeto deve conter pelo menos uma camada ativa.' });
       return;
     }
-    const layer = app.layers.find(l => l.id === layerId);
     const layerName = layer ? layer.name : layerId;
-    const remainingLayer = app.layers.find(l => l.id !== layerId);
+    const remainingLayer = app.layers.find(l => l.id !== layerId && !l.isGroup) || app.layers.find(l => l.id !== layerId);
 
     app.pushHistory?.(`Excluir camada "${layerName}"`);
 
@@ -239,6 +269,20 @@ export class ProjectActionsController {
         return updated;
       }
       return f;
+    });
+
+    // Subcamadas filhas sobem um nível para não ficarem órfãs apontando para pai excluído
+    const promotedChildren = [];
+    const nextParentId = layer?.parentId ?? null;
+    app.layers.forEach(l => {
+      if (l && l.id !== layerId && l.parentId === layerId) {
+        l.parentId = nextParentId;
+        promotedChildren.push(l);
+      }
+    });
+    promotedChildren.forEach(child => {
+      StorageService.saveLayer(child, app.projectId);
+      app.collabHub?.notifyLayerUpdated?.(child);
     });
 
     StorageService.deleteLayer(layerId, remainingLayer.id, app.projectId);

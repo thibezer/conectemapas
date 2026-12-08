@@ -175,8 +175,12 @@ export class FeatureSyncController {
         fillColor: layerColor,
         fillOpacity: rawFeature.type === 'LineString' ? 1 : 0.35,
         strokeColor: layerColor,
-        strokeWidth: 2.5,
-        strokeDashArray: '',
+        strokeWidth: (targetLayer?.strokeWidth !== undefined && targetLayer?.strokeWidth !== null)
+          ? Number(targetLayer.strokeWidth)
+          : 2.5,
+        strokeDashArray: (targetLayer?.dashArray !== undefined && targetLayer?.dashArray !== null)
+          ? String(targetLayer.dashArray)
+          : '',
         markerIcon: 'pin',
         markerSize: 24,
         markerRotation: 0,
@@ -797,6 +801,7 @@ export class FeatureSyncController {
           }, { syncCloud: false });
           if (app.mapEngine) {
             app.mapEngine.setLayerColor?.(data.layer.id, data.layer.color);
+            app.mapEngine.setLayerStroke?.(data.layer.id, merged.strokeWidth, merged.dashArray);
             // visible e opacity são preferências locais (keepLocalVisibility já os preservou)
           }
           if (app.layerPanel) app.layerPanel.updateLayers(app.getLayersWithCounts(), app.features);
@@ -805,7 +810,9 @@ export class FeatureSyncController {
       }
     } else if (type === 'layer:deleted') {
       if (data.layerId && app.layers.length > 1) {
+        const deletedLayer = app.layers.find(l => l.id === data.layerId);
         const fallback = (data.fallbackLayerId && app.layers.find(l => l.id === data.fallbackLayerId && l.id !== data.layerId))
+          || app.layers.find(l => l.id !== data.layerId && !l.isGroup)
           || app.layers.find(l => l.id !== data.layerId);
         if (fallback) {
           const moved = [];
@@ -814,6 +821,11 @@ export class FeatureSyncController {
           });
           ShortcutsController.markRemoteTouched(app, moved);
         }
+        app.layers.forEach(l => {
+          if (l && l.id !== data.layerId && l.parentId === data.layerId) {
+            l.parentId = deletedLayer?.parentId ?? null;
+          }
+        });
         app.layers = app.layers.filter(l => l.id !== data.layerId);
         StorageService.deleteLayer(data.layerId, fallback ? fallback.id : null, app.projectId);
         if (app.activeLayerId === data.layerId && fallback && typeof app.setActiveLayer === 'function') {
@@ -903,9 +915,14 @@ export class FeatureSyncController {
         if (remLayer.deleted) {
           // Camada excluída por outro operador (as feições chegam já movidas, via upsert)
           if (localLayer && app.layers.length > 1) {
-            const fallback = app.layers.find(l => l.id !== remLayer.id);
+            const fallback = app.layers.find(l => l.id !== remLayer.id && !l.isGroup) || app.layers.find(l => l.id !== remLayer.id);
             const moved = [];
             app.features.forEach(f => { if (f.layerId === remLayer.id) { f.layerId = fallback.id; moved.push(f.id); } });
+            app.layers.forEach(l => {
+              if (l && l.id !== remLayer.id && l.parentId === remLayer.id) {
+                l.parentId = localLayer.parentId ?? null;
+              }
+            });
             ShortcutsController.markRemoteTouched(app, moved);
             app.layers = app.layers.filter(l => l.id !== remLayer.id);
             StorageService.deleteLayer(remLayer.id, fallback.id, app.projectId);
@@ -927,6 +944,25 @@ export class FeatureSyncController {
           if (remLayer.color !== undefined && localLayer.color !== remLayer.color) {
             localLayer.color = remLayer.color;
             app.mapEngine?.setLayerColor?.(localLayer.id, remLayer.color);
+            layersChanged = true;
+          }
+          if (remLayer.parentId !== undefined && (localLayer.parentId ?? null) !== (remLayer.parentId ?? null)) {
+            localLayer.parentId = remLayer.parentId ?? null;
+            layersChanged = true;
+          }
+          if (remLayer.isGroup !== undefined && Boolean(localLayer.isGroup) !== Boolean(remLayer.isGroup)) {
+            localLayer.isGroup = Boolean(remLayer.isGroup);
+            layersChanged = true;
+          }
+          const remSw = remLayer.strokeWidth ?? null;
+          const locSw = localLayer.strokeWidth ?? null;
+          const remDa = remLayer.dashArray ?? null;
+          const locDa = localLayer.dashArray ?? null;
+          if ((remLayer.strokeWidth !== undefined && Number(remSw) !== Number(locSw))
+            || (remLayer.dashArray !== undefined && String(remDa ?? '') !== String(locDa ?? ''))) {
+            if (remLayer.strokeWidth !== undefined) localLayer.strokeWidth = remSw !== null ? Number(remSw) : undefined;
+            if (remLayer.dashArray !== undefined) localLayer.dashArray = remDa !== null ? String(remDa) : undefined;
+            app.mapEngine?.setLayerStroke?.(localLayer.id, localLayer.strokeWidth, localLayer.dashArray);
             layersChanged = true;
           }
           // `visible` (olhinho) é preferência local: nunca vem de outro operador

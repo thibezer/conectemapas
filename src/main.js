@@ -360,7 +360,11 @@ class ConecteMapasApp {
   }
 
   setActiveLayer(layerId, notify = true) {
-    const layer = this.layers.find(l => l.id === layerId) || this.layers[0];
+    const candidate = this.layers.find(l => l.id === layerId);
+    const layer = (candidate && !candidate.isGroup ? candidate : null)
+      || this.layers.find(l => !l.isGroup)
+      || candidate
+      || this.layers[0];
     if (!layer) return;
     this.activeLayerId = layer.id;
 
@@ -368,10 +372,17 @@ class ConecteMapasApp {
     if (this.mapEngine?.setActiveDrawingLayer) this.mapEngine.setActiveDrawingLayer(layer);
     if (this.drawingToolbar?.setActiveLayer) {
       this.drawingToolbar.setActiveLayer(layer);
-      // Novos desenhos herdam a cor da camada, a menos que haja feição selecionada refletida na barra
+      // Novos desenhos herdam a cor e o traçado da camada, a menos que haja feição selecionada ou espessura manual
       const hasSelection = Boolean(this.layerPanel?.selectedFeature) || (this.layerPanel?.selectedFeatureIds?.size || 0) > 0;
-      if (layer.color && !hasSelection) {
-        this.drawingToolbar.setColors({ fillColor: layer.color });
+      if (!hasSelection && (layer.color || layer.strokeWidth !== undefined)) {
+        const nextColors = {};
+        if (layer.color) nextColors.fillColor = layer.color;
+        if (!this.drawingToolbar._hasCustomStrokeWidth) {
+          nextColors.strokeWidth = (layer.strokeWidth !== undefined && layer.strokeWidth !== null)
+            ? Number(layer.strokeWidth)
+            : 2.5;
+        }
+        this.drawingToolbar.setColors(nextColors);
         this.mapEngine?.setActiveDrawingStyles(this.drawingToolbar.getDrawingStyles?.() || this.drawingToolbar.getColors());
       }
     }

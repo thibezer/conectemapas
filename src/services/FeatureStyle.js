@@ -62,13 +62,22 @@ export const FeatureStyle = {
     else if (kind === 'line') strokeColor = color;
     else strokeColor = s.fillColor && !fillNone ? '#ffffff' : color;
 
+    const strokeWidth = strokeNone
+      ? 0
+      : (s.strokeWidth !== undefined && s.strokeWidth !== null
+        ? Number(s.strokeWidth)
+        : (layer?.strokeWidth !== undefined && layer?.strokeWidth !== null ? Number(layer.strokeWidth) : 2.5));
+    const rawDash = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
+      ? s.strokeDashArray
+      : (layer?.dashArray || '');
+
     return {
       kind,
       color,
       stroke: {
         color: strokeColor,
-        width: strokeNone ? 0 : (s.strokeWidth !== undefined ? Number(s.strokeWidth) : 2.5),
-        dash: scaleDash(s.strokeDashArray, dashScaleOf(s))
+        width: strokeWidth,
+        dash: scaleDash(rawDash, dashScaleOf(s))
       },
       fill: {
         color: fillNone ? 'none' : (s.fillColor || color),
