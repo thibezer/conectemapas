@@ -38,17 +38,56 @@ export const TRAFFIC_SIGN_CATALOG = {
   pedestre: { label: 'Travessia Pedestres (A-32b)', icon: 'warning', color: '#f59e0b', size: 24 }
 };
 
-/** Vegetação de paisagismo (ícones desenhados pelo kit em marcadores_feicoes). */
+/**
+ * Vegetação em PLANTA (vista de cima, como em projeto de paisagismo): a copa é um polígono em
+ * tamanho real (diâmetro em metros) e o centro (tronco) é o ponto mestre.
+ * forma: contorno da copa; detalhe: traços internos (galhos/nervuras).
+ */
 export const VEGETATION_CATALOG = {
-  arvore_copa: { label: 'Árvore (copa redonda)', icon: 'tree_round', color: '#16a34a', size: 30 },
-  arvore_ornamental: { label: 'Árvore ornamental', icon: 'tree', color: '#22c55e', size: 26 },
-  conifera: { label: 'Conífera / Pinheiro', icon: 'tree_conifer', color: '#15803d', size: 28 },
-  palmeira: { label: 'Palmeira', icon: 'palm', color: '#65a30d', size: 30 },
-  arbusto: { label: 'Arbusto', icon: 'shrub', color: '#4ade80', size: 22 },
-  flor: { label: 'Flor / Canteiro', icon: 'flower', color: '#ec4899', size: 20 },
-  grama: { label: 'Grama / Forração', icon: 'grass', color: '#84cc16', size: 20 },
-  cerca_viva: { label: 'Cerca-viva', icon: 'hedge', color: '#166534', size: 24 }
+  arvore_copa: { label: 'Árvore (copa em nuvem)', color: '#16a34a', diameter: 6, forma: 'nuvem', detalhe: 'galhos' },
+  arvore_ornamental: { label: 'Árvore ornamental', color: '#22c55e', diameter: 4, forma: 'circulo', detalhe: 'raios' },
+  conifera: { label: 'Conífera / Pinheiro', color: '#15803d', diameter: 4, forma: 'estrela', detalhe: null },
+  palmeira: { label: 'Palmeira', color: '#65a30d', diameter: 5, forma: 'palma', detalhe: null },
+  arbusto: { label: 'Arbusto', color: '#4ade80', diameter: 1.5, forma: 'moita', detalhe: null },
+  flor: { label: 'Flor / Canteiro', color: '#ec4899', diameter: 0.6, forma: 'roseta', detalhe: null },
+  grama: { label: 'Grama / Forração', color: '#84cc16', diameter: 2.5, forma: 'mancha', detalhe: null }
 };
+
+export const VEGETATION_DIAMETER_RANGE = { min: 0.3, max: 40 };
+
+/** Contorno da copa (em metros, centrado na origem) de raio r. */
+function vegetationOutline(forma, r) {
+  const pts = [];
+  const push = (rad, th) => pts.push([rad * Math.cos(th), rad * Math.sin(th)]);
+  const N = { nuvem: 56, circulo: 36, estrela: 28, palma: 36, moita: 40, roseta: 60, mancha: 40 }[forma] || 36;
+  for (let i = 0; i < N; i++) {
+    const th = (i / N) * Math.PI * 2;
+    switch (forma) {
+      case 'nuvem': push(r * (0.9 + 0.1 * Math.abs(Math.cos(th * 5))) , th); break; // 10 lóbulos
+      case 'estrela': push(i % 2 === 0 ? r : r * 0.55, th); break; // 14 pontas
+      case 'palma': push(i % 2 === 0 ? r : r * 0.16, th); break; // 18 folhas
+      case 'moita': push(r * (0.85 + 0.1 * Math.sin(th * 3 + 0.6) + 0.05 * Math.cos(th * 5)), th); break;
+      case 'roseta': push(r * (0.5 + 0.5 * Math.abs(Math.cos(th * 2.5))), th); break; // 5 pétalas
+      case 'mancha': push(r * (0.92 + 0.08 * Math.sin(th * 4)), th); break;
+      default: push(r, th);
+    }
+  }
+  return pts;
+}
+
+/** Traços internos da copa (em metros). */
+function vegetationDetails(detalhe, r) {
+  const out = [];
+  if (detalhe === 'galhos' || detalhe === 'raios') {
+    const n = detalhe === 'galhos' ? 6 : 8;
+    const rot = detalhe === 'galhos' ? 0.35 : 0;
+    for (let i = 0; i < n; i++) {
+      const th = rot + (i / n) * Math.PI * 2;
+      out.push([[0, 0], [r * (detalhe === 'galhos' ? 0.7 : 0.85) * Math.cos(th), r * (detalhe === 'galhos' ? 0.7 : 0.85) * Math.sin(th)]]);
+    }
+  }
+  return out;
+}
 
 const MAX_LOT_COLUMNS = 500;
 
@@ -658,44 +697,84 @@ export class UrbanGenerator {
   }
 
   /**
-   * Cria um elemento de vegetação (Point) com ícone, cor e tamanho de símbolo.
+   * Cria uma planta em VISTA EM PLANTA: mestre (Point, centro/tronco) + copa (Polygon em metros)
+   * + traços internos (LineString). Tudo cresce/encolhe com o zoom, pois está em escala real.
    * @param {[number, number]} coord [lat, lng]
-   * @param {Object} opts { plantType, size (px, 12–80), layerId, groupId }
+   * @param {Object} opts { plantType, diameter (m), layerId, groupId }
+   * @returns {Array<Object>} [mestre, copa, ...detalhes] ou [] se a coordenada for inválida
    */
   static createVegetation(coord, opts = {}) {
-    if (!Array.isArray(coord) || !Number.isFinite(coord[0]) || !Number.isFinite(coord[1])) return null;
+    if (!Array.isArray(coord) || !Number.isFinite(coord[0]) || !Number.isFinite(coord[1])) return [];
     const typeKey = VEGETATION_CATALOG[opts.plantType] ? opts.plantType : 'arvore_copa';
     const spec = VEGETATION_CATALOG[typeKey];
-    const raw = Number(opts.size);
-    const size = Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(12, raw)) : spec.size;
+    const raw = Number(opts.diameter);
+    const { min, max } = VEGETATION_DIAMETER_RANGE;
+    const diameter = Number.isFinite(raw) && raw > 0 ? Math.min(max, Math.max(min, raw)) : spec.diameter;
+    const r = diameter / 2;
+    const layerId = opts.layerId || URBAN_LAYER_IDS.vegetation;
+    const groupId = opts.groupId || makeId('grp_veg');
+    const now = new Date().toISOString();
+    const frame = createLocalFrame([coord[0], coord[1]]);
+    const toLL = ([x, y]) => frame.toLatLng([x, y]);
 
-    const plant = {
+    const master = {
       id: makeId('exp_veg'),
       name: spec.label,
-      layerId: opts.layerId || URBAN_LAYER_IDS.vegetation,
+      layerId,
       type: 'Point',
       coordinates: [coord[0], coord[1]],
       category: 'Vegetação',
       color: spec.color,
       style: {
+        fillColor: '#7c4a1e', fillOpacity: 1, strokeColor: '#ffffff', strokeWidth: 1,
+        markerIcon: 'pin', markerSize: 7, showLabel: false
+      },
+      properties: { tipo_urbano: 'vegetacao', especie: typeKey, diametro_copa_m: `${diameter.toFixed(1)} m` },
+      createdAt: now
+    };
+    tagGroup(master, { groupId, tipo: 'vegetacao', papel: 'mestre', params: { plantType: typeKey, diameter } });
+    const created = [master];
+
+    const canopy = {
+      id: makeId('exp_copa'),
+      name: `${spec.label} (copa)`,
+      layerId,
+      type: 'Polygon',
+      coordinates: vegetationOutline(spec.forma, r).map(toLL),
+      category: 'Vegetação',
+      color: spec.color,
+      style: {
         fillColor: spec.color,
-        fillOpacity: 0.35,
+        fillOpacity: spec.forma === 'mancha' ? 0.25 : 0.4,
         strokeColor: spec.color,
-        strokeWidth: 2,
-        markerIcon: spec.icon,
-        markerSize: size,
-        markerRotation: 0,
+        strokeWidth: 1.5,
+        ...(spec.forma === 'mancha' ? { strokeDashArray: '4, 3' } : {}),
         showLabel: false
       },
-      properties: { tipo_urbano: 'vegetacao', especie: typeKey },
-      createdAt: new Date().toISOString()
+      properties: { tipo_urbano: 'vegetacao_copa', especie: typeKey },
+      createdAt: now
     };
-    return tagGroup(plant, {
-      groupId: opts.groupId || makeId('grp_veg'),
-      tipo: 'vegetacao',
-      papel: 'mestre',
-      params: { plantType: typeKey, size }
+    canopy.properties = { ...canopy.properties, ...FeatureGeometryUtils.computeMetricProperties(canopy) };
+    tagGroup(canopy, { groupId, tipo: 'vegetacao', papel: 'copa' });
+    created.push(canopy);
+
+    vegetationDetails(spec.detalhe, r).forEach((seg, i) => {
+      const line = {
+        id: makeId('exp_ramo'),
+        name: `${spec.label} (detalhe ${i + 1})`,
+        layerId,
+        type: 'LineString',
+        coordinates: seg.map(toLL),
+        category: 'Vegetação',
+        color: spec.color,
+        style: { strokeColor: spec.color, strokeWidth: 1, showLabel: false },
+        properties: { tipo_urbano: 'vegetacao_detalhe', especie: typeKey },
+        createdAt: now
+      };
+      tagGroup(line, { groupId, tipo: 'vegetacao', papel: 'detalhe' });
+      created.push(line);
     });
+    return created;
   }
 
   /**

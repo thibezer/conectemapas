@@ -552,11 +552,11 @@ export class UrbanToolController {
     if (mode === 'plant' && rawFeature.type === 'Point') {
       const plant = UrbanGenerator.createVegetation(rawFeature.coordinates, {
         plantType: params.plantType || 'arvore_copa',
-        size: params.plantSize,
+        diameter: params.plantDiameter,
         layerId: layerIds.vegetation
       });
-      if (plant) {
-        this._commitCreatedFeatures(app, [plant], 'Inserir Vegetação', `"${plant.name}" inserida.`, { selectCreated: false });
+      if (plant.length > 0) {
+        this._commitCreatedFeatures(app, plant, 'Inserir Vegetação', `"${plant[0].name}" inserida.`, { selectCreated: false });
       } else {
         this._warnNothingCreated('Inserir Vegetação', 'Posição inválida para a vegetação.');
       }

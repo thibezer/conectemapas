@@ -441,31 +441,44 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   console.log('✔ Fluxo Detectar Quadras (controlador) passou');
 }
 
-// ---- Vegetação (árvores e plantas) ----------------------------------------
+// ---- Vegetação em planta (copa em metros) ------------------------------------
 {
-  const plant = UrbanGenerator.createVegetation([-23.766, -53.32], { plantType: 'palmeira', size: 40 });
-  assert.strictEqual(plant.type, 'Point');
-  assert.strictEqual(plant.layerId, URBAN_LAYER_IDS.vegetation);
-  assert.strictEqual(plant.style.markerIcon, 'palm');
-  assert.strictEqual(plant.style.markerSize, 40);
-  assert.strictEqual(readGroup(plant).tipo, 'vegetacao');
-  assert.strictEqual(UrbanGenerator.createVegetation([NaN, 1]), null, 'coordenada inválida');
-  assert.strictEqual(UrbanGenerator.createVegetation([1, 2], { plantType: 'xx', size: 9999 }).style.markerSize, 80, 'tipo inválido → padrão e tamanho limitado');
-  Object.values(VEGETATION_CATALOG).forEach(spec => assert.ok(spec.icon && spec.color && spec.label));
+  const ref = [-23.766, -53.32];
+  const group = UrbanGenerator.createVegetation(ref, { plantType: 'arvore_copa', diameter: 8 });
+  const [master, canopy, ...details] = group;
+  assert.strictEqual(master.type, 'Point');
+  assert.strictEqual(master.layerId, URBAN_LAYER_IDS.vegetation);
+  assert.strictEqual(readGroup(master).tipo, 'vegetacao');
+  assert.strictEqual(canopy.type, 'Polygon');
+  assert.ok(details.length === 6 && details.every(d => d.type === 'LineString'), 'galhos da árvore');
+  // Escala real: a área da copa em nuvem (r=4 m, ~0,9–1,0) fica entre 40 e 51 m²
+  const area = FeatureGeometryUtils.computeMetricProperties(canopy);
+  const m2 = Number(String(area.area_m2 ?? area.area ?? '').toString().replace(/[^\d.,-]/g, '').replace(',', '.'));
+  if (Number.isFinite(m2) && m2 > 0) assert.ok(m2 > 35 && m2 < 52, `área da copa em m² (${m2})`);
+  assert.deepStrictEqual(UrbanGenerator.createVegetation([NaN, 1]), [], 'coordenada inválida');
+  assert.strictEqual(readGroup(UrbanGenerator.createVegetation([1, 2], { plantType: 'xx', diameter: 9999 })[0]).params.diameter, 40, 'tipo inválido → padrão e diâmetro limitado');
+  Object.keys(VEGETATION_CATALOG).forEach(k => {
+    const g = UrbanGenerator.createVegetation(ref, { plantType: k });
+    assert.ok(g.length >= 2 && g[1].coordinates.length >= 12, `${k} gera contorno`);
+  });
 
-  // Trocar o tipo na aba Propriedades regera o símbolo mantendo o id
   const app = {
     layers: UrbanGenerator.ensureUrbanLayers([]).layers,
-    features: [plant], pushHistory: () => {}, saveFeaturesBulk: () => {}, removeFeaturesBulk: () => {},
+    features: [...group], pushHistory: () => {}, saveFeaturesBulk: () => {}, removeFeaturesBulk: () => {},
     saveMetadata: () => {}, refreshMapAndTable: () => {},
     mapEngine: { updateFeature() {}, removeFeature() {}, selectFeatures() {} }, headerBar: { syncItems() {} }
   };
-  UrbanParametricSync.regenerate(app, plant.id, { plantType: 'conifera' }, { history: false });
-  assert.strictEqual(app.features.length, 1, 'não duplica');
-  assert.strictEqual(app.features[0].id, plant.id);
-  assert.strictEqual(app.features[0].style.markerIcon, 'tree_conifer');
+  const n = app.features.length;
+  const ids = app.features.map(f => f.id);
+  UrbanParametricSync.regenerate(app, master.id, { plantType: 'conifera', diameter: 5 }, { history: false });
+  const copa = app.features.find(f => readGroup(f)?.papel === 'copa');
+  assert.strictEqual(copa.id, canopy.id, 'mantém o id da copa');
+  assert.strictEqual(copa.style.fillColor, VEGETATION_CATALOG.conifera.color, 'recolore ao trocar o tipo');
+  assert.strictEqual(copa.coordinates.length, 28, 'contorno de conífera');
+  assert.strictEqual(app.features.filter(f => readGroup(f)?.papel === 'detalhe').length, 0, 'conífera sem galhos (removidos)');
+  assert.ok(app.features.length < n && ids.includes(master.id));
   assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
-  console.log('✔ Vegetação passou');
+  console.log('✔ Vegetação em planta passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');

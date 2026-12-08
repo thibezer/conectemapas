@@ -49,7 +49,7 @@ function propFields(info) {
       return [
         { key: 'plantType', label: 'Tipo de vegetação', type: 'select', full: true,
           options: Object.entries(VEGETATION_CATALOG).map(([v, spec]) => [v, spec.label]) },
-        { key: 'size', label: 'Tamanho do símbolo (px)', type: 'number', min: 12, max: 80, step: 2, full: true }
+        { key: 'diameter', label: 'Diâmetro da copa (m)', type: 'number', min: 0.3, max: 40, step: 0.5, full: true }
       ];
     case 'quadra': {
       const fields = [{ key: 'quadra', label: 'Código da Quadra', type: 'text', full: true }];
@@ -114,7 +114,7 @@ export class UrbanToolPanel {
       crosswalkDepth: 3.0,
       // Vegetação
       plantType: 'arvore_copa',
-      plantSize: VEGETATION_CATALOG.arvore_copa.size
+      plantDiameter: VEGETATION_CATALOG.arvore_copa.diameter
     };
     this._defaults = { ...this.params };
   }
@@ -469,12 +469,12 @@ export class UrbanToolPanel {
           <select class="cm-urb-select" data-param="plantType">${optionsHtml}</select>
         </div>
         <div class="cm-urb-field full">
-          <span class="cm-urb-label">Tamanho do símbolo (px)</span>
-          <input class="cm-urb-input" type="number" min="12" max="80" step="2" data-param="plantSize" value="${Number(p.plantSize) || 30}" />
+          <span class="cm-urb-label">Diâmetro da copa (m)</span>
+          <input class="cm-urb-input" type="number" min="0.3" max="40" step="0.5" data-param="plantDiameter" value="${Number(p.plantDiameter) || 6}" />
         </div>
       </div>
       <div class="cm-urb-hint">
-        Clique no mapa para plantar. Cada elemento vai para a camada Vegetação e pode ser trocado depois na aba Propriedades.
+        Clique no mapa para plantar, em vista de planta e tamanho real (copa em metros). Tipo e diâmetro podem ser trocados depois na aba Propriedades.
       </div>
       <div class="cm-urb-actions">
         <ui-botao-primario inline data-act="place-plant">
@@ -580,7 +580,7 @@ export class UrbanToolPanel {
         this.params[key] = el.value;
       }
       if (key === 'plantType' && VEGETATION_CATALOG[el.value]) {
-        this.params.plantSize = VEGETATION_CATALOG[el.value].size;
+        this.params.plantDiameter = VEGETATION_CATALOG[el.value].diameter;
       }
       if (key === 'lotMode' || key === 'orientation' || key === 'plantType') {
         this.render();
