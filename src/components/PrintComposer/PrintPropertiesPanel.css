@@ -155,7 +155,8 @@
 .cm-pp-header-paper {
   font-size: 11px;
   color: var(--cm-primary);
-  font-family: monospace;
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-weight: 600;
 }
 
 .cm-print-props-scroll {
@@ -293,7 +294,8 @@
 .cm-pp-value {
   font-size: 11px;
   color: #e1e1e6;
-  font-family: monospace;
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Larguras dos controles */

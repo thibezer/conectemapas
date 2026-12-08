@@ -196,7 +196,8 @@
 
 .cm-grid-label {
   position: absolute;
-  font-family: monospace;
+  font-family: Arial, Helvetica, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 7px;
   font-weight: 700;
   line-height: 1.2;
@@ -380,7 +381,8 @@
   line-height: 1;
   border-bottom: 1px solid #e0e0e0;
   border-right: 1px solid #e0e0e0;
-  font-family: monospace;
+  font-family: Arial, Helvetica, sans-serif;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -579,7 +581,8 @@
 }
 
 .cm-psb-hint kbd {
-  font: 600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 600 10px var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
   color: #e2e8f0;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -594,7 +597,8 @@
 }
 
 .cm-psb-coords {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
   color: #cbd5e1;
   background: rgba(255, 255, 255, 0.04);
   padding: 1px 8px;
@@ -731,9 +735,10 @@
   position: absolute;
   background: #0284c7;
   color: #fff;
-  font-family: monospace;
-  font-size: 9px;
-  font-weight: 700;
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 600;
   padding: 2px 6px;
   border-radius: 3px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.4);

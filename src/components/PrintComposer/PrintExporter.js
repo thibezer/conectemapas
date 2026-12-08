@@ -512,7 +512,7 @@ export class PrintExporter {
     ctx.stroke();
 
     // Rótulo com fundo branco, centrado em (cx, cy), opcionalmente girado
-    ctx.font = `bold ${fontSize}px monospace`;
+    ctx.font = `bold ${fontSize}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const label = (text, cx, cy, angle = 0) => {
@@ -777,7 +777,7 @@ export class PrintExporter {
       ctx.stroke();
       cols.forEach(c => {
         const isName = c.key === 'name';
-        ctx.font = isName ? `bold ${px}px Arial, sans-serif` : `${px}px monospace`;
+        ctx.font = isName ? `bold ${px}px Arial, Helvetica, sans-serif` : `${px}px Arial, Helvetica, sans-serif`;
         ctx.fillStyle = '#000000';
         ctx.fillText(fitText(String(v[c.key] ?? ''), c.w - pad * 2), c.x0 + c.w / 2, ry + rowH / 2);
       });

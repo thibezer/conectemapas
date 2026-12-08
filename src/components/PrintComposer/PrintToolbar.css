@@ -132,7 +132,8 @@
 }
 
 .cm-ptb-zoom {
-  font-family: var(--cm-fonte-mono, monospace);
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 11.5px;
 }
 
@@ -149,7 +150,8 @@
 
 .cm-ptb-count {
   color: #888899;
-  font-family: var(--cm-fonte-mono, monospace);
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
 }
 
@@ -240,7 +242,8 @@
 }
 
 .cm-ptb-kbd {
-  font-family: var(--cm-fonte-mono, monospace);
+  font-family: var(--cm-fonte, Inter, "Segoe UI", system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 10.5px;
   color: #77778a;
 }
