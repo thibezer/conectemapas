@@ -662,7 +662,7 @@ export class CanvasMapEngine {
       }
     }
 
-    this.host.setLayerVisibility(layer.id, layer.visible !== false);
+    this.host.setLayerVisibility(layer.id, this._isLayerEffectivelyVisible(layer.id));
     this.host.getLayerManager().setLayerBlocked(layer.id, layer.locked === true);
   }
 
@@ -749,10 +749,42 @@ export class CanvasMapEngine {
     }
   }
 
+  /** Visibilidade efetiva considerando toda a cadeia de camadas pai (`parentId`). */
+  _isLayerEffectivelyVisible(layerId) {
+    const visited = new Set();
+    let cur = this._layerMap.get(layerId);
+    while (cur && !visited.has(cur.id)) {
+      if (cur.visible === false) return false;
+      visited.add(cur.id);
+      cur = cur.parentId ? this._layerMap.get(cur.parentId) : null;
+    }
+    return true;
+  }
+
+  /** Retorna `rootId` e todos os IDs das camadas descendentes (`parentId`). */
+  _collectDescendantLayerIds(rootId) {
+    const result = [];
+    const visited = new Set([rootId]);
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const id = queue.shift();
+      result.push(id);
+      for (const layer of this._layers || []) {
+        if (layer && layer.parentId === id && !visited.has(layer.id)) {
+          visited.add(layer.id);
+          queue.push(layer.id);
+        }
+      }
+    }
+    return result;
+  }
+
   setLayerVisibility(layerId, isVisible) {
     const layer = this._layerMap.get(layerId);
     if (layer) layer.visible = isVisible;
-    this.host.setLayerVisibility(layerId, isVisible !== false);
+    for (const id of this._collectDescendantLayerIds(layerId)) {
+      this.host.setLayerVisibility(id, this._isLayerEffectivelyVisible(id));
+    }
   }
 
   setLayerOpacity(layerId, opacity) {
