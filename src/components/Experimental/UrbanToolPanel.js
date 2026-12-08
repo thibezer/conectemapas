@@ -5,7 +5,7 @@
    ========================================================================== */
 
 import './UrbanToolPanel.css';
-import { TRAFFIC_SIGN_CATALOG } from '../../services/UrbanGenerator.js';
+import { TRAFFIC_SIGN_CATALOG, VEGETATION_CATALOG } from '../../services/UrbanGenerator.js';
 
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;')
@@ -17,12 +17,13 @@ const MODE_STATUS = {
   block: 'Desenhando quadra: clique para marcar os vértices e dê duplo clique para concluir. Esc sai.',
   street: 'Traçando rua: clique para marcar o eixo e dê duplo clique para concluir. Esc sai.',
   sign: 'Inserindo placa: clique no mapa onde ela deve ficar. Esc sai.',
-  crosswalk: 'Faixa de pedestres: marque dois pontos atravessando a rua. Esc sai.'
+  crosswalk: 'Faixa de pedestres: marque dois pontos atravessando a rua. Esc sai.',
+  plant: 'Inserindo vegetação: clique no mapa onde ela deve ficar (um clique por planta). Esc sai.'
 };
 
 const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
-const TIPO_LABEL = { rua: 'Rua', faixa: 'Faixa de Pedestres', quadra: 'Quadra', placa: 'Placa' };
+const TIPO_LABEL = { rua: 'Rua', faixa: 'Faixa de Pedestres', quadra: 'Quadra', placa: 'Placa', vegetacao: 'Vegetação' };
 
 /** Campos editáveis (aba Propriedades) por tipo de elemento paramétrico. */
 function propFields(info) {
@@ -43,6 +44,12 @@ function propFields(info) {
           options: Object.entries(TRAFFIC_SIGN_CATALOG).map(([v, spec]) => [v, spec.label]) },
         { key: 'detail', label: 'Complemento', type: 'text' },
         { key: 'rotation', label: 'Orientação (°)', type: 'number', min: 0, max: 360, step: 15 }
+      ];
+    case 'vegetacao':
+      return [
+        { key: 'plantType', label: 'Tipo de vegetação', type: 'select', full: true,
+          options: Object.entries(VEGETATION_CATALOG).map(([v, spec]) => [v, spec.label]) },
+        { key: 'size', label: 'Tamanho do símbolo (px)', type: 'number', min: 12, max: 80, step: 2, full: true }
       ];
     case 'quadra': {
       const fields = [{ key: 'quadra', label: 'Código da Quadra', type: 'text', full: true }];
@@ -104,7 +111,10 @@ export class UrbanToolPanel {
       signType: 'pare',
       signDetail: '',
       signRotation: 0,
-      crosswalkDepth: 3.0
+      crosswalkDepth: 3.0,
+      // Vegetação
+      plantType: 'arvore_copa',
+      plantSize: VEGETATION_CATALOG.arvore_copa.size
     };
     this._defaults = { ...this.params };
   }
@@ -230,6 +240,10 @@ export class UrbanToolPanel {
       active: ctx.activeMode === 'sign',
       text: ctx.activeMode === 'sign' ? 'Clicando Placa…' : 'Inserir Placa'
     });
+    setBtn('place-plant', {
+      active: ctx.activeMode === 'plant',
+      text: ctx.activeMode === 'plant' ? 'Clicando no Mapa…' : 'Inserir Vegetação'
+    });
     setBtn('place-crosswalk', {
       active: ctx.activeMode === 'crosswalk',
       text: ctx.activeMode === 'crosswalk' ? 'Desenhando Faixa…' : 'Faixa Pedestres'
@@ -257,7 +271,7 @@ export class UrbanToolPanel {
         <button type="button" class="cm-urb-close" data-act="close" title="Fechar" aria-label="Fechar Estúdio Urbano">×</button>
       </div>
       <div class="cm-urb-tabs" role="tablist">
-        ${[['lotes', 'Quadras'], ['ruas', 'Ruas'], ['sinal', 'Sinal.'], ['props', 'Propriedades']].map(([id, label]) =>
+        ${[['lotes', 'Quadras'], ['ruas', 'Ruas'], ['sinal', 'Sinal.'], ['veg', 'Vegetação'], ['props', 'Propriedades']].map(([id, label]) =>
           `<button type="button" role="tab" aria-selected="${this.activeTab === id}" class="cm-urb-tab ${this.activeTab === id ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('')}
       </div>
       <div class="cm-urb-status" data-role="status" role="status" hidden></div>
@@ -265,6 +279,7 @@ export class UrbanToolPanel {
         ${this.activeTab === 'lotes' ? this._renderLotsTab(p, ctx) : ''}
         ${this.activeTab === 'ruas' ? this._renderStreetsTab(p, ctx) : ''}
         ${this.activeTab === 'sinal' ? this._renderSignageTab(p, ctx) : ''}
+        ${this.activeTab === 'veg' ? this._renderVegetationTab(p, ctx) : ''}
         ${this.activeTab === 'props' ? this._renderPropsTab(ctx) : ''}
       </div>
     `;
@@ -443,6 +458,32 @@ export class UrbanToolPanel {
     `;
   }
 
+  _renderVegetationTab(p, ctx) {
+    const optionsHtml = Object.entries(VEGETATION_CATALOG).map(([key, spec]) =>
+      `<option value="${key}" ${p.plantType === key ? 'selected' : ''}>${esc(spec.label)}</option>`
+    ).join('');
+    return `
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Tipo de Vegetação</span>
+          <select class="cm-urb-select" data-param="plantType">${optionsHtml}</select>
+        </div>
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Tamanho do símbolo (px)</span>
+          <input class="cm-urb-input" type="number" min="12" max="80" step="2" data-param="plantSize" value="${Number(p.plantSize) || 30}" />
+        </div>
+      </div>
+      <div class="cm-urb-hint">
+        Clique no mapa para plantar. Cada elemento vai para a camada Vegetação e pode ser trocado depois na aba Propriedades.
+      </div>
+      <div class="cm-urb-actions">
+        <ui-botao-primario inline data-act="place-plant">
+          ${ctx.activeMode === 'plant' ? 'Clicando no Mapa…' : 'Inserir Vegetação'}
+        </ui-botao-primario>
+      </div>
+    `;
+  }
+
   _bindEvents() {
     let dragging = false;
     let startX = 0;
@@ -538,7 +579,10 @@ export class UrbanToolPanel {
       } else {
         this.params[key] = el.value;
       }
-      if (key === 'lotMode' || key === 'orientation') {
+      if (key === 'plantType' && VEGETATION_CATALOG[el.value]) {
+        this.params.plantSize = VEGETATION_CATALOG[el.value].size;
+      }
+      if (key === 'lotMode' || key === 'orientation' || key === 'plantType') {
         this.render();
       }
     };

@@ -24,7 +24,14 @@ const MARKER_ICON_OPTIONS = [
   { id: 'tree', rotulo: '🌲 Árvore / Vegetação' },
   { id: 'warning', rotulo: '⚠️ Alerta / Risco' },
   { id: 'water', rotulo: '💧 Água / Hidrante' },
-  { id: 'boundary', rotulo: '◼ Marco de Divisa' }
+  { id: 'boundary', rotulo: '◼ Marco de Divisa' },
+  { id: 'tree_round', rotulo: '🌳 Árvore (copa redonda)' },
+  { id: 'tree_conifer', rotulo: '🌲 Conífera / Pinheiro' },
+  { id: 'palm', rotulo: '🌴 Palmeira' },
+  { id: 'shrub', rotulo: '🌿 Arbusto' },
+  { id: 'flower', rotulo: '🌸 Flor / Canteiro' },
+  { id: 'grass', rotulo: '🌱 Grama / Forração' },
+  { id: 'hedge', rotulo: '🟩 Cerca-viva' }
 ];
 
 // O editor 'linha' do kit desenha a amostra a partir do id (contínua, tracej…, pontilh…, traço-ponto)

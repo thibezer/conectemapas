@@ -146,7 +146,7 @@ const perim = geom.find(p => p.id === 'perimetro_m');
 assert(perim && !perim.valor.startsWith('0,00'), `perímetro do polígono exibido (${perim && perim.valor})`);
 const pointCfg = FeaturePropertiesAdapter.gerarConfiguracao(panel, { id: 'pt', type: 'Point', coordinates: c, style: { markerIcon: 'star' }, properties: {} });
 const icon = pointCfg.categorias.find(cat => cat.id === 'simbologia').propriedades.find(p => p.id === 'markerIcon');
-assert(icon.opcoes.every(o => ['pin', 'tower', 'tree', 'warning', 'water', 'boundary'].includes(o.id)) && icon.valor === 'pin', 'símbolos oferecidos são os que o mapa desenha');
+assert(icon.opcoes.every(o => ['pin', 'tower', 'tree', 'warning', 'water', 'boundary', 'tree_round', 'tree_conifer', 'palm', 'shrub', 'flower', 'grass', 'hedge'].includes(o.id)) && icon.valor === 'pin', 'símbolos oferecidos são os que o mapa desenha');
 
 console.log('--- Sincronização de texto e geometrias densas ---');
 const textFeat = { id: 'txt1', type: 'Text', name: 'Anotação', coordinates: c, properties: { text: 'Anotação' } };

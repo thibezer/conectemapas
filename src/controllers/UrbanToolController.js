@@ -18,7 +18,8 @@ const MODE_TO_MAP_TOOL = {
   block: 'polygon',
   street: 'line',
   sign: 'point',
-  crosswalk: 'line'
+  crosswalk: 'line',
+  plant: 'point'
 };
 
 /** Camadas urbanas que cada ação grava (para checar bloqueio/visibilidade). */
@@ -27,12 +28,13 @@ const MODE_LAYER_KEYS = {
   street: ['streets', 'signage'],
   sign: ['signage'],
   crosswalk: ['signage'],
+  plant: ['vegetation'],
   subdivide: ['lots'],
   convert: ['streets', 'signage']
 };
 
 /** Camada ativa de desenho de cada modo. */
-const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage' };
+const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage', plant: 'vegetation' };
 
 /** Membro derivado de um grupo (pista, calçada, barra, lote): só o mestre se edita por parâmetros. */
 const isDerived = (f) => {
@@ -123,7 +125,7 @@ export class UrbanToolController {
       UIToast.notificar({
         tipo: 'informativo',
         titulo: 'Camadas Urbanas',
-        mensagem: 'As camadas Quadras, Lotes, Sistema Viário e Sinalização já existem no projeto.',
+        mensagem: 'As camadas Quadras, Lotes, Sistema Viário, Sinalização e Vegetação já existem no projeto.',
         duracao: 2500
       });
     }
@@ -131,7 +133,8 @@ export class UrbanToolController {
       blocks: UrbanGenerator.resolveLayerId(app.layers, 'blocks'),
       lots: UrbanGenerator.resolveLayerId(app.layers, 'lots'),
       streets: UrbanGenerator.resolveLayerId(app.layers, 'streets'),
-      signage: UrbanGenerator.resolveLayerId(app.layers, 'signage')
+      signage: UrbanGenerator.resolveLayerId(app.layers, 'signage'),
+      vegetation: UrbanGenerator.resolveLayerId(app.layers, 'vegetation')
     };
   }
 
@@ -250,6 +253,10 @@ export class UrbanToolController {
       case 'place-crosswalk':
         app.urbanPanel?.setTab('sinal');
         this.setMode(app, 'crosswalk');
+        break;
+      case 'place-plant':
+        app.urbanPanel?.setTab('veg');
+        this.setMode(app, 'plant');
         break;
       case 'subdivide-lots':
         this.subdivideSelectedBlocks(app, params);
@@ -538,6 +545,20 @@ export class UrbanToolController {
         this._commitCreatedFeatures(app, [sign], 'Inserir Sinalização', `Placa "${sign.name}" inserida.`, { selectCreated: false });
       } else {
         this._warnNothingCreated('Inserir Sinalização', 'Posição inválida para a placa.');
+      }
+      return true;
+    }
+
+    if (mode === 'plant' && rawFeature.type === 'Point') {
+      const plant = UrbanGenerator.createVegetation(rawFeature.coordinates, {
+        plantType: params.plantType || 'arvore_copa',
+        size: params.plantSize,
+        layerId: layerIds.vegetation
+      });
+      if (plant) {
+        this._commitCreatedFeatures(app, [plant], 'Inserir Vegetação', `"${plant.name}" inserida.`, { selectCreated: false });
+      } else {
+        this._warnNothingCreated('Inserir Vegetação', 'Posição inválida para a vegetação.');
       }
       return true;
     }

@@ -5,6 +5,7 @@
    - Subdivisão de quadras/glebas em lotes (por testada, quantidade ou área)
    - Ruas por eixo viário (pista + calçadas + sinalização de eixo/bordo)
    - Sinalização vertical (placas com ícone/cor/rotação) e horizontal (faixa de pedestres, linhas)
+   - Vegetação (árvores, palmeiras, arbustos, flores, grama e cerca-viva)
    Usa Geodesy (GRS80) para projeção métrica local e FeatureGeometryUtils para métricas.
    ========================================================================== */
 
@@ -15,14 +16,16 @@ export const URBAN_LAYER_IDS = {
   blocks: 'layer-exp-quadras',
   lots: 'layer-exp-lotes',
   streets: 'layer-exp-ruas',
-  signage: 'layer-exp-sinalizacao'
+  signage: 'layer-exp-sinalizacao',
+  vegetation: 'layer-exp-vegetacao'
 };
 
 export const URBAN_LAYER_DEFS = [
   { id: URBAN_LAYER_IDS.blocks, name: 'Quadras', color: '#6366f1', visible: true, opacity: 0.45, locked: false },
   { id: URBAN_LAYER_IDS.lots, name: 'Lotes', color: '#00E08A', visible: true, opacity: 0.38, locked: false },
   { id: URBAN_LAYER_IDS.streets, name: 'Sistema Viário', color: '#64748b', visible: true, opacity: 0.65, locked: false },
-  { id: URBAN_LAYER_IDS.signage, name: 'Sinalização', color: '#f59e0b', visible: true, opacity: 1, locked: false }
+  { id: URBAN_LAYER_IDS.signage, name: 'Sinalização', color: '#f59e0b', visible: true, opacity: 1, locked: false },
+  { id: URBAN_LAYER_IDS.vegetation, name: 'Vegetação', color: '#16a34a', visible: true, opacity: 1, locked: false }
 ];
 
 export const TRAFFIC_SIGN_CATALOG = {
@@ -33,6 +36,18 @@ export const TRAFFIC_SIGN_CATALOG = {
   proibido_estacionar: { label: 'Proibido Estacionar (R-6a)', icon: 'warning', color: '#dc2626', size: 24 },
   semaforo: { label: 'Semáforo', icon: 'tower', color: '#eab308', size: 26 },
   pedestre: { label: 'Travessia Pedestres (A-32b)', icon: 'warning', color: '#f59e0b', size: 24 }
+};
+
+/** Vegetação de paisagismo (ícones desenhados pelo kit em marcadores_feicoes). */
+export const VEGETATION_CATALOG = {
+  arvore_copa: { label: 'Árvore (copa redonda)', icon: 'tree_round', color: '#16a34a', size: 30 },
+  arvore_ornamental: { label: 'Árvore ornamental', icon: 'tree', color: '#22c55e', size: 26 },
+  conifera: { label: 'Conífera / Pinheiro', icon: 'tree_conifer', color: '#15803d', size: 28 },
+  palmeira: { label: 'Palmeira', icon: 'palm', color: '#65a30d', size: 30 },
+  arbusto: { label: 'Arbusto', icon: 'shrub', color: '#4ade80', size: 22 },
+  flor: { label: 'Flor / Canteiro', icon: 'flower', color: '#ec4899', size: 20 },
+  grama: { label: 'Grama / Forração', icon: 'grass', color: '#84cc16', size: 20 },
+  cerca_viva: { label: 'Cerca-viva', icon: 'hedge', color: '#166534', size: 24 }
 };
 
 const MAX_LOT_COLUMNS = 500;
@@ -639,6 +654,47 @@ export class UrbanGenerator {
       tipo: 'placa',
       papel: 'mestre',
       params: { signType: typeKey, detail, rotation }
+    });
+  }
+
+  /**
+   * Cria um elemento de vegetação (Point) com ícone, cor e tamanho de símbolo.
+   * @param {[number, number]} coord [lat, lng]
+   * @param {Object} opts { plantType, size (px, 12–80), layerId, groupId }
+   */
+  static createVegetation(coord, opts = {}) {
+    if (!Array.isArray(coord) || !Number.isFinite(coord[0]) || !Number.isFinite(coord[1])) return null;
+    const typeKey = VEGETATION_CATALOG[opts.plantType] ? opts.plantType : 'arvore_copa';
+    const spec = VEGETATION_CATALOG[typeKey];
+    const raw = Number(opts.size);
+    const size = Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(12, raw)) : spec.size;
+
+    const plant = {
+      id: makeId('exp_veg'),
+      name: spec.label,
+      layerId: opts.layerId || URBAN_LAYER_IDS.vegetation,
+      type: 'Point',
+      coordinates: [coord[0], coord[1]],
+      category: 'Vegetação',
+      color: spec.color,
+      style: {
+        fillColor: spec.color,
+        fillOpacity: 0.35,
+        strokeColor: spec.color,
+        strokeWidth: 2,
+        markerIcon: spec.icon,
+        markerSize: size,
+        markerRotation: 0,
+        showLabel: false
+      },
+      properties: { tipo_urbano: 'vegetacao', especie: typeKey },
+      createdAt: new Date().toISOString()
+    };
+    return tagGroup(plant, {
+      groupId: opts.groupId || makeId('grp_veg'),
+      tipo: 'vegetacao',
+      papel: 'mestre',
+      params: { plantType: typeKey, size }
     });
   }
 

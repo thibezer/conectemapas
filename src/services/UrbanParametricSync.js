@@ -1,14 +1,14 @@
 /* ==========================================================================
    ConecteMapas - UrbanParametricSync (Experimental)
    Elementos urbanos paramétricos (estilo Revit): cada rua, faixa de pedestres,
-   quadra (com lotes) e placa é um GRUPO com uma feição MESTRE e membros derivados.
+   quadra (com lotes), placa e vegetação é um GRUPO com uma feição MESTRE e membros derivados.
    Este serviço regera os membros quando os parâmetros ou a geometria do mestre
    mudam, preservando ids, estilo e bloqueio dos membros já existentes, e aplica o
    resultado (mapa, tabela, persistência, colaboração) em UM passo de histórico.
    ========================================================================== */
 
 import { UIToast } from '@thibezer/ui-components-kit';
-import { UrbanGenerator, GRUPO_PROPS, readGroup } from './UrbanGenerator.js';
+import { UrbanGenerator, VEGETATION_CATALOG, GRUPO_PROPS, readGroup } from './UrbanGenerator.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
 
 /** Tipos cuja seleção de um membro seleciona o grupo inteiro (rua e faixa). */
@@ -19,6 +19,14 @@ const clamp = (v, min, max, fallback) => {
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
 };
+
+/** Assinatura curta da geometria (detecta se o mestre realmente mudou de forma). */
+function geoSig(feature) {
+  const str = JSON.stringify(feature?.coordinates ?? null);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return `${str.length}:${h}`;
+}
 
 /** Aplica `value` em `obj` no caminho "a.b.c" (clonando o objeto). */
 function setPath(obj, path, value) {
@@ -46,6 +54,9 @@ function sanitize(tipo, p) {
   } else if (tipo === 'placa') {
     q.rotation = clamp(q.rotation, 0, 360, 0);
     q.detail = String(q.detail ?? '');
+  } else if (tipo === 'vegetacao') {
+    q.plantType = VEGETATION_CATALOG[q.plantType] ? q.plantType : 'arvore_copa';
+    q.size = clamp(q.size, 12, 80, VEGETATION_CATALOG[q.plantType].size);
   } else if (tipo === 'quadra') {
     q.quadra = String(q.quadra ?? '').trim() || 'Q-01';
     if (q.subdivisao) {
@@ -120,25 +131,53 @@ export class UrbanParametricSync {
         });
         return sign ? [sign] : [];
       }
+      case 'vegetacao': {
+        const c = master.coordinates;
+        const plant = UrbanGenerator.createVegetation(Array.isArray(c) ? c : [c?.lat, c?.lng], {
+          plantType: params.plantType, size: params.size, layerId: master.layerId, groupId
+        });
+        return plant ? [plant] : [];
+      }
       default:
         return [];
     }
   }
 
-  /** Atualiza o mestre NO LUGAR (mesma referência que editores/seleção seguram). */
-  static _mergeMaster(master, tipo, genMaster, params) {
+  /**
+   * Atualiza o mestre NO LUGAR (mesma referência que editores/seleção seguram).
+   * Nome, estilo, cor e camada escolhidos pelo usuário são preservados; só são
+   * regerados quando o parâmetro que os define (tipo de placa, eixo) mudou.
+   */
+  static _mergeMaster(master, tipo, genMaster, params, oldParams = {}) {
     const keepProps = { ...(master.properties || {}) };
+    const autoOld = keepProps.nome_auto
+      ?? (tipo === 'rua' ? `Eixo · ${keepProps.nome_via}` : undefined);
+    const renamed = autoOld !== undefined && master.name !== autoOld;
     if (tipo === 'rua' && genMaster) {
-      Object.assign(master, {
-        name: genMaster.name, layerId: genMaster.layerId, category: genMaster.category,
-        color: genMaster.color, style: genMaster.style
-      });
-      master.properties = { ...keepProps, ...genMaster.properties };
+      if (!renamed) master.name = genMaster.name;
+      if (oldParams.includeCenterline !== params.includeCenterline) {
+        Object.assign(master, {
+          layerId: genMaster.layerId, category: genMaster.category,
+          color: genMaster.color, style: genMaster.style
+        });
+      }
+      master.properties = { ...keepProps, ...genMaster.properties, nome_auto: genMaster.name };
     } else if (tipo === 'placa' && genMaster) {
-      Object.assign(master, {
-        name: genMaster.name, color: genMaster.color, style: genMaster.style, category: genMaster.category
-      });
-      master.properties = { ...keepProps, ...genMaster.properties };
+      if (!renamed) master.name = genMaster.name;
+      if (oldParams.signType !== params.signType) {
+        Object.assign(master, { color: genMaster.color, style: genMaster.style, category: genMaster.category });
+      } else if (oldParams.rotation !== params.rotation && master.style) {
+        master.style = { ...master.style, markerRotation: genMaster.style.markerRotation };
+      }
+      master.properties = { ...keepProps, ...genMaster.properties, nome_auto: genMaster.name };
+    } else if (tipo === 'vegetacao' && genMaster) {
+      if (!renamed) master.name = genMaster.name;
+      if (oldParams.plantType !== params.plantType) {
+        Object.assign(master, { color: genMaster.color, style: genMaster.style, category: genMaster.category });
+      } else if (oldParams.size !== params.size && master.style) {
+        master.style = { ...master.style, markerSize: genMaster.style.markerSize };
+      }
+      master.properties = { ...keepProps, ...genMaster.properties, nome_auto: genMaster.name };
     } else if (tipo === 'quadra') {
       const oldCode = keepProps.quadra;
       if (params.quadra !== oldCode && /^Quadra\b/.test(master.name || '')) master.name = `Quadra ${params.quadra}`;
@@ -149,6 +188,7 @@ export class UrbanParametricSync {
     master.properties[GRUPO_PROPS.params] = JSON.stringify(params);
     const metrics = FeatureGeometryUtils.computeMetricProperties(master);
     if (Object.keys(metrics).length > 0) master.properties = { ...master.properties, ...metrics };
+    master.properties.grupo_geo = geoSig(master);
     return master;
   }
 
@@ -176,9 +216,14 @@ export class UrbanParametricSync {
       const exs = exMap.get(papel) || [];
       gens.forEach((gen, i) => {
         const ex = exs[i];
+        gen.properties = { ...gen.properties, nome_auto: gen.name };
         if (!ex) { created.push(gen); return; }
+        // Nome editado à mão (difere do último nome gerado) e demais atributos do usuário são mantidos
+        const userRenamed = ex.properties?.nome_auto !== undefined && ex.name !== ex.properties.nome_auto;
         updated.push({
           ...gen,
+          name: userRenamed ? ex.name : gen.name,
+          properties: { ...(ex.properties || {}), ...gen.properties },
           id: ex.id,
           layerId: ex.layerId || gen.layerId,
           style: ex.style || gen.style,
@@ -227,7 +272,7 @@ export class UrbanParametricSync {
       const genMembers = generated.filter(f => f !== genMaster);
       const existing = this.members(app.features, info.groupId).filter(f => f.id !== master.id);
 
-      this._mergeMaster(master, info.tipo, genMaster, params);
+      this._mergeMaster(master, info.tipo, genMaster, params, info.params || {});
       const diff = this.reconcile(existing, genMembers);
       this.apply(app, { updated: [master, ...diff.updated], created: diff.created, removedIds: diff.removedIds });
       return {
@@ -274,10 +319,12 @@ export class UrbanParametricSync {
   static onFeatureUpdated(app, feature) {
     if (this.isRegenerating(app)) return;
     const info = readGroup(feature);
-    if (!info || info.papel !== 'mestre' || info.tipo === 'placa') return;
+    if (!info || info.papel !== 'mestre' || info.tipo === 'placa' || info.tipo === 'vegetacao') return;
     const patch = {};
     const code = feature.properties?.quadra;
     if (info.tipo === 'quadra' && code && code !== info.params?.quadra) patch.quadra = code;
+    // Só regera se a forma ou o código mudou (renomear, recolorir ou bloquear não mexe nos membros)
+    if (!patch.quadra && feature.properties?.grupo_geo === geoSig(feature)) return;
     this.regenerate(app, feature.id, patch, { history: false });
   }
 

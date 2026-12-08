@@ -60,7 +60,7 @@ const SPLIT_FAIL_MESSAGE = {
   'geometria-invalida': 'Geometria inválida para a divisão.'
 };
 
-const SVG_MARKER_ICONS = new Set(['tower', 'tree', 'warning', 'water', 'boundary']);
+const SVG_MARKER_ICONS = new Set(['tower', 'tree', 'warning', 'water', 'boundary', 'tree_round', 'tree_conifer', 'palm', 'shrub', 'flower', 'grass', 'hedge']);
 
 export const SNAP_TYPES = Object.freeze([
   'vertice',

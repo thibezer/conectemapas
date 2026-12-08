@@ -1,6 +1,6 @@
 /* ==========================================================================
    ConecteMapas - ExperimentalRibbon (SRP Module)
-   Aba "Experimental" da ribbon: ferramentas de loteamento e sinalização
+   Aba "Experimental" da ribbon: ferramentas de loteamento, sinalização e vegetação
    (Estúdio Urbano, quadras, lotes, ruas por eixo, sinalização vertical e horizontal).
    Módulo puro (sem DOM): declara a aba e calcula o estado dinâmico dos itens.
    ========================================================================== */
@@ -20,6 +20,7 @@ const ICONES = {
   placa: svg('<polygon points="12 2 21 7 21 15 12 20 3 15 3 7 12 2"/><line x1="12" y1="20" x2="12" y2="23"/>'),
   faixa: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/>'),
   detectar: svg('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><circle cx="17" cy="17" r="3"/><path d="m19.2 19.2 2 2"/>'),
+  planta: svg('<path d="M12 22V13"/><circle cx="12" cy="8" r="6"/><path d="M12 17c-2.5 0-4-1.5-4-1.5"/>'),
   camadas: svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>')
 };
 
@@ -32,6 +33,7 @@ export const EXPERIMENTAL_ITEM_IDS = [
   'exp-convert-street',
   'exp-place-sign',
   'exp-place-crosswalk',
+  'exp-place-plant',
   'exp-ensure-layers'
 ];
 
@@ -134,6 +136,21 @@ export function buildExperimentalTab() {
         ]
       },
       {
+        id: 'grp-exp-veg',
+        rotulo: 'Vegetação',
+        itens: [
+          {
+            id: 'exp-place-plant',
+            rotulo: 'Árvores e Plantas',
+            icone: ICONES.planta,
+            tamanho: 'grande',
+            tipo: 'toggle',
+            ativo: false,
+            rotuloAcessivel: 'Inserir árvores, palmeiras, arbustos e plantas ao clicar no mapa'
+          }
+        ]
+      },
+      {
         id: 'grp-exp-org',
         rotulo: 'Camadas',
         itens: [
@@ -142,7 +159,7 @@ export function buildExperimentalTab() {
             rotulo: 'Camadas Urbanas',
             icone: ICONES.camadas,
             tamanho: 'pequeno',
-            rotuloAcessivel: 'Criar camadas Quadras, Lotes, Sistema Viário e Sinalização'
+            rotuloAcessivel: 'Criar camadas Quadras, Lotes, Sistema Viário, Sinalização e Vegetação'
           }
         ]
       }
@@ -154,7 +171,7 @@ export function buildExperimentalTab() {
  * Calcula o estado dinâmico dos itens da aba Experimental.
  * @param {Object} ctx
  * @param {boolean} [ctx.panelOpen]
- * @param {string|null} [ctx.activeMode] 'block'|'street'|'sign'|'crosswalk'|null
+ * @param {string|null} [ctx.activeMode] 'block'|'street'|'sign'|'crosswalk'|'plant'|null
  * @param {boolean} [ctx.hasPolygonSelected]
  * @param {boolean} [ctx.hasLineSelected]
  * @param {boolean} [ctx.readOnly]
@@ -175,6 +192,7 @@ export function computeExperimentalState({
     'exp-convert-street': { disabled: !!readOnly || !hasLineSelected },
     'exp-place-sign': { ativo: activeMode === 'sign', disabled: !!readOnly },
     'exp-place-crosswalk': { ativo: activeMode === 'crosswalk', disabled: !!readOnly },
+    'exp-place-plant': { ativo: activeMode === 'plant', disabled: !!readOnly },
     'exp-ensure-layers': { disabled: !!readOnly }
   };
 }

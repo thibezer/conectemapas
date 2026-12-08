@@ -4,6 +4,7 @@ import {
   URBAN_LAYER_IDS,
   URBAN_LAYER_DEFS,
   TRAFFIC_SIGN_CATALOG,
+  VEGETATION_CATALOG,
   readGroup
 } from '../src/services/UrbanGenerator.js';
 import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
@@ -24,17 +25,17 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
 // ---- 1. Camadas automáticas ----------------------------------------------
 {
   const { layers, added } = UrbanGenerator.ensureUrbanLayers([]);
-  assert.strictEqual(layers.length, 4, 'Cria as 4 camadas urbanas');
-  assert.strictEqual(added.length, 4);
+  assert.strictEqual(layers.length, 5, 'Cria as 5 camadas urbanas');
+  assert.strictEqual(added.length, 5);
 
   const second = UrbanGenerator.ensureUrbanLayers(layers);
   assert.strictEqual(second.added.length, 0, 'Não duplica camadas existentes');
-  assert.strictEqual(second.layers.length, 4);
+  assert.strictEqual(second.layers.length, 5);
 
   // Respeita camada já existente com mesmo nome (case-insensitive)
   const custom = [{ id: 'custom-lotes', name: 'lotes', color: '#111' }];
   assert.strictEqual(UrbanGenerator.resolveLayerId(custom, 'lots'), 'custom-lotes');
-  assert.strictEqual(URBAN_LAYER_DEFS.length, 4);
+  assert.strictEqual(URBAN_LAYER_DEFS.length, 5);
   console.log('✔ Camadas automáticas passou');
 }
 
@@ -208,7 +209,7 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   UrbanToolController.setMode(app, 'street');
   assert.strictEqual(app._urbanMode, 'street');
   assert.strictEqual(app.mapEngine.activeTool, 'line');
-  assert.strictEqual(app.layers.length, 4, 'Camadas urbanas criadas automaticamente antes de desenhar');
+  assert.strictEqual(app.layers.length, 5, 'Camadas urbanas criadas automaticamente antes de desenhar');
 
   // Simula transição intermediária de _handleKitCreated: onToolChange('select') antes de onFeatureCreated
   UrbanToolController.clearModeIfExternalTool(app, 'select');
@@ -352,6 +353,36 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   UrbanParametricSync.regenerate(app, sign.id, { signType: 'semaforo', rotation: 90 }, { history: false });
   assert.strictEqual(app.features[0].properties.codigo_placa, 'semaforo');
   assert.strictEqual(app.features[0].style.markerRotation, 90);
+  // Edições do usuário sobrevivem à regeração
+  {
+    const blk = UrbanGenerator.formatAsBlock({ id: 'q2', type: 'Polygon', coordinates: [P(0, 20), P(100, 20), P(100, 60), P(0, 60)], properties: {} }, { blockCode: 'Q-02' });
+    app.features = [blk];
+    UrbanParametricSync.regenerate(app, 'q2', { subdivisao: sub }, { history: false });
+    const lot = app.features.find(f => readGroup(f).papel === 'lote');
+    lot.properties.proprietario = 'Fulano';
+    lot.name = 'Lote do Fulano';
+    UrbanParametricSync.regenerate(app, 'q2', { 'subdivisao.frontageMeters': 10.5 }, { history: false });
+    const same = app.features.find(f => f.id === lot.id);
+    assert.strictEqual(same.properties.proprietario, 'Fulano', 'atributo do lote preservado');
+    assert.strictEqual(same.name, 'Lote do Fulano', 'nome editado preservado');
+
+    const st = UrbanGenerator.generateStreetFromAxis([P(0, 0), P(100, 0)], { streetName: 'Rua B' });
+    app.features = st;
+    const ax = st.find(f => readGroup(f).papel === 'mestre');
+    UrbanParametricSync.regenerate(app, ax.id, {}, { history: false });
+    ax.style = { ...ax.style, strokeColor: '#123456' };
+    ax.name = 'Meu eixo';
+    UrbanParametricSync.regenerate(app, ax.id, { roadWidth: 10 }, { history: false });
+    assert.strictEqual(ax.style.strokeColor, '#123456', 'estilo do mestre preservado');
+    assert.strictEqual(ax.name, 'Meu eixo', 'nome do mestre preservado');
+
+    // Renomear/recolorir sem mexer na geometria não regera
+    const roadId = st.find(f => readGroup(f).papel === 'pista').id;
+    const before = JSON.stringify(app.features.find(f => f.id === roadId).coordinates);
+    app.features.find(f => f.id === roadId).coordinates = [P(0, 0), P(1, 0), P(1, 1)];
+    UrbanParametricSync.onFeatureUpdated(app, ax);
+    assert.notStrictEqual(JSON.stringify(app.features.find(f => f.id === roadId).coordinates), before, 'sem mudança de geometria não regera');
+  }
   console.log('✔ Elementos paramétricos (rua, quadra, placa) passaram');
 
   // ---- Detecção de quadras ----
@@ -408,6 +439,33 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   const lots1 = app2.features.filter(f => readGroup(f)?.papel === 'lote').length;
   assert.ok(lots1 >= 4, `lotes gerados (${lots1})`);
   console.log('✔ Fluxo Detectar Quadras (controlador) passou');
+}
+
+// ---- Vegetação (árvores e plantas) ----------------------------------------
+{
+  const plant = UrbanGenerator.createVegetation([-23.766, -53.32], { plantType: 'palmeira', size: 40 });
+  assert.strictEqual(plant.type, 'Point');
+  assert.strictEqual(plant.layerId, URBAN_LAYER_IDS.vegetation);
+  assert.strictEqual(plant.style.markerIcon, 'palm');
+  assert.strictEqual(plant.style.markerSize, 40);
+  assert.strictEqual(readGroup(plant).tipo, 'vegetacao');
+  assert.strictEqual(UrbanGenerator.createVegetation([NaN, 1]), null, 'coordenada inválida');
+  assert.strictEqual(UrbanGenerator.createVegetation([1, 2], { plantType: 'xx', size: 9999 }).style.markerSize, 80, 'tipo inválido → padrão e tamanho limitado');
+  Object.values(VEGETATION_CATALOG).forEach(spec => assert.ok(spec.icon && spec.color && spec.label));
+
+  // Trocar o tipo na aba Propriedades regera o símbolo mantendo o id
+  const app = {
+    layers: UrbanGenerator.ensureUrbanLayers([]).layers,
+    features: [plant], pushHistory: () => {}, saveFeaturesBulk: () => {}, removeFeaturesBulk: () => {},
+    saveMetadata: () => {}, refreshMapAndTable: () => {},
+    mapEngine: { updateFeature() {}, removeFeature() {}, selectFeatures() {} }, headerBar: { syncItems() {} }
+  };
+  UrbanParametricSync.regenerate(app, plant.id, { plantType: 'conifera' }, { history: false });
+  assert.strictEqual(app.features.length, 1, 'não duplica');
+  assert.strictEqual(app.features[0].id, plant.id);
+  assert.strictEqual(app.features[0].style.markerIcon, 'tree_conifer');
+  assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
+  console.log('✔ Vegetação passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');
