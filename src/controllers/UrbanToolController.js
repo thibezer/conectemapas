@@ -101,6 +101,22 @@ export class UrbanToolController {
     }
   }
 
+  /** Alça de escala do mapa: o raio arrastado (m) vira o diâmetro da copa e o grupo é regerado. */
+  static applyScale(app, feature, radiusMeters) {
+    if (this.isReadOnly()) return;
+    const info = readGroup(feature);
+    if (!info || info.tipo !== 'vegetacao') return;
+    const master = UrbanParametricSync.findMaster(app.features, info.groupId);
+    if (!master) return;
+    const res = UrbanParametricSync.regenerate(app, master.id, { diameter: Number(radiusMeters) * 2 }, { label: `Escalar "${master.name}"` });
+    if (res) {
+      app.layerPanel?.refreshSelectedFeature?.(master, { immediate: true });
+      // mantém a planta selecionada: a alça continua ali para ajustar de novo
+      app.mapEngine?.selectFeatures?.(UrbanParametricSync.members(app.features, info.groupId).map(f => f.id));
+      this.sync(app);
+    }
+  }
+
   static sync(app) {
     const state = computeExperimentalState(this.getContext(app));
     app.headerBar?.syncItems?.(state);

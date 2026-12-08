@@ -5,6 +5,7 @@ import {
   URBAN_LAYER_DEFS,
   TRAFFIC_SIGN_CATALOG,
   VEGETATION_CATALOG,
+  vegetationScaleHandle,
   readGroup
 } from '../src/services/UrbanGenerator.js';
 import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
@@ -478,6 +479,20 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   assert.strictEqual(app.features.filter(f => readGroup(f)?.papel === 'detalhe').length, 0, 'conífera sem galhos (removidos)');
   assert.ok(app.features.length < n && ids.includes(master.id));
   assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
+
+  // Alça de escala (kit): só o mestre, com o raio da copa; escalar pelo mapa regera no tamanho novo
+  const mestre = app.features.find(f => readGroup(f)?.papel === 'mestre');
+  const handle = vegetationScaleHandle(mestre);
+  assert.deepStrictEqual(handle.centro, mestre.coordinates);
+  assert.strictEqual(handle.raioM, 2.5, 'raio = diâmetro/2');
+  assert.strictEqual(vegetationScaleHandle(app.features.find(f => readGroup(f)?.papel === 'copa')), null, 'membros não têm alça');
+  const selecionados = [];
+  app.mapEngine.selectFeatures = (ids) => selecionados.push(...ids);
+  UrbanToolController.applyScale(app, mestre, 7);
+  assert.strictEqual(readGroup(mestre).params.diameter, 14, 'raio 7 m → diâmetro 14 m');
+  assert.ok(selecionados.length >= 2, 'mantém a planta selecionada');
+  UrbanToolController.applyScale(app, mestre, 9999);
+  assert.strictEqual(readGroup(mestre).params.diameter, 40, 'limitado ao máximo');
   console.log('✔ Vegetação em planta passou');
 }
 

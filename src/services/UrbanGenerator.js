@@ -55,6 +55,23 @@ export const VEGETATION_CATALOG = {
 
 export const VEGETATION_DIAMETER_RANGE = { min: 0.3, max: 40 };
 
+/**
+ * Alça de escala (kit: `estilo.alcaEscala`) da planta: só o ponto mestre a tem, com o raio da copa.
+ * @returns {{centro:[number,number], raioM:number, minM:number, maxM:number}|null}
+ */
+export function vegetationScaleHandle(feat) {
+  const g = readGroup(feat);
+  if (!g || g.tipo !== 'vegetacao' || g.papel !== 'mestre' || !Array.isArray(feat.coordinates)) return null;
+  const d = Number(g.params?.diameter);
+  if (!Number.isFinite(d) || d <= 0) return null;
+  return {
+    centro: [feat.coordinates[0], feat.coordinates[1]],
+    raioM: d / 2,
+    minM: VEGETATION_DIAMETER_RANGE.min / 2,
+    maxM: VEGETATION_DIAMETER_RANGE.max / 2
+  };
+}
+
 /** Contorno da copa (em metros, centrado na origem) de raio r. */
 function vegetationOutline(forma, r) {
   const pts = [];

@@ -20,6 +20,7 @@ import { GeometryVersionManager } from './GeometryVersionManager.js';
 import { SpatialIndex } from './SpatialIndex.js';
 import { BasemapCatalog } from './BasemapCatalog.js';
 import { FeatureStyle } from './FeatureStyle.js';
+import { vegetationScaleHandle } from './UrbanGenerator.js';
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
 const TOOL_TO_KIT = {
@@ -111,6 +112,7 @@ export class CanvasMapEngine {
     this.onFeatureCreated = options.onFeatureCreated || (() => {});
     this.onFeatureUpdated = options.onFeatureUpdated || (() => {});
     this.onFeatureOffset = options.onFeatureOffset || (() => {});
+    this.onFeatureScaled = options.onFeatureScaled || (() => {});
     this.onFeatureSelected = options.onFeatureSelected || (() => {});
     this.onFeaturesSelected = options.onFeaturesSelected || (() => {});
     this.onCursorMove = options.onCursorMove || (() => {});
@@ -255,6 +257,11 @@ export class CanvasMapEngine {
     this._on('cad-feicao-selecionada', (e) => {
       const feicao = e.detail.feicao;
       this.onFeatureSelected(feicao ? (this._featureMap.get(feicao.id) || null) : null);
+    });
+
+    this._on('cad-feicao-escalada', (e) => {
+      const feat = this._featureMap.get(e.detail?.id);
+      if (feat && Number.isFinite(e.detail?.raioM)) this.onFeatureScaled(feat, e.detail.raioM);
     });
 
     this._on('cad-feicao-acao', (e) => {
@@ -516,7 +523,9 @@ export class CanvasMapEngine {
       mostrarRotulo: st.label.show,
       campoRotulo: st.label.field,
       halo: st.text.halo,
-      tamanhoFonte: st.text.size
+      tamanhoFonte: st.text.size,
+      // Alça de escala do kit (arrastar a borda muda o tamanho); só plantas do Estúdio Urbano
+      alcaEscala: vegetationScaleHandle(feat) || undefined
     };
   }
 

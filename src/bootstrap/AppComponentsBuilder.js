@@ -172,6 +172,9 @@ export class AppComponentsBuilder {
       onFeatureOffset: (info) => {
         ModifyActionsController.addOffset(app, info);
       },
+      onFeatureScaled: (feature, radiusMeters) => {
+        UrbanToolController.applyScale(app, feature, radiusMeters);
+      },
       onTextPromptRequested: (latlng) => {
         if (app.textPromptModal) {
           app.textPromptModal.openWithLocation(latlng);
