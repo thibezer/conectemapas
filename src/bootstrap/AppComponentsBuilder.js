@@ -737,6 +737,7 @@ export class AppComponentsBuilder {
         if (novoParentId && app.layerPanel?.expandedLayers) {
           app.layerPanel.expandedLayers.add(novoParentId);
         }
+        app.mapEngine?.reorderLayers?.(app.layers);
         StorageService.saveLayer(layer, app.projectId);
         if (app.collabHub) app.collabHub.notifyLayerUpdated(layer);
         if (app.newFeatureModal) app.newFeatureModal.updateLayers?.(app.layers);

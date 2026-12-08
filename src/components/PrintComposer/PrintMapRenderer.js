@@ -9,6 +9,7 @@
 import RBush from 'rbush';
 import { PrintViewResolver, BLEND_MODES, HATCH_DEFAULTS } from './PrintViewResolver.js';
 import { PrintFonts } from './PrintFonts.js';
+import { buildLayerVisualOrderMap } from '../../services/LayerOrder.js';
 
 const PT_TO_MM = 0.3528;
 const bboxCache = new WeakMap();
@@ -144,7 +145,7 @@ export const PrintMapRenderer = {
    * a prévia usa um canvas por trecho, com `mix-blend-mode` (PrintVectorLayer).
    */
   plan({ features = [], layers = [], resolveCtx, bounds = null }) {
-    const order = new Map(layers.map((l, i) => [l.id, i]));
+    const order = buildLayerVisualOrderMap(layers);
     const items = [];
     const pushIfVisible = (f, idx) => {
       const g = PrintViewResolver.resolve(f, resolveCtx);
@@ -199,7 +200,7 @@ export const PrintMapRenderer = {
    * na vista (ou reveladas). Tolerância em px para linhas e pontos.
    */
   hitTest({ features = [], layers = [], resolveCtx, project, point, tolerance = 6 }) {
-    const order = new Map(layers.map((l, i) => [l.id, i]));
+    const order = buildLayerVisualOrderMap(layers);
     const candidates = [];
     features.forEach((f, idx) => {
       const g = PrintViewResolver.resolve(f, resolveCtx);

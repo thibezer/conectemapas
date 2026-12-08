@@ -20,6 +20,7 @@ import { GeometryVersionManager } from './GeometryVersionManager.js';
 import { SpatialIndex } from './SpatialIndex.js';
 import { BasemapCatalog } from './BasemapCatalog.js';
 import { FeatureStyle } from './FeatureStyle.js';
+import { flattenLayersVisualOrder } from './LayerOrder.js';
 import { vegetationScaleHandle } from './UrbanGenerator.js';
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
@@ -650,8 +651,9 @@ export class CanvasMapEngine {
       if (list) list.push(f);
     }
 
-    const total = this._layers.length;
-    this._layers.forEach((layer, index) => {
+    const visualLayers = flattenLayersVisualOrder(this._layers);
+    const total = visualLayers.length;
+    visualLayers.forEach((layer, index) => {
       this._syncLayer(layer, byLayer.get(layer.id) || [], entities, this._zIndexFor(index, total), appliedByLayer.get(layer.id) || []);
     });
   }
@@ -864,8 +866,10 @@ export class CanvasMapEngine {
     this._layers = layers || [];
     this._layerMap = new Map(this._layers.map(l => [l.id, l]));
     const lm = this.host.getLayerManager();
-    const total = this._layers.length;
-    this._layers.forEach((layer, index) => lm.setLayerZIndex(layer.id, this._zIndexFor(index, total)));
+    const visualLayers = flattenLayersVisualOrder(this._layers);
+    const total = visualLayers.length;
+    visualLayers.forEach((layer, index) => lm.setLayerZIndex(layer.id, this._zIndexFor(index, total)));
+    lm.ensurePanes?.();
   }
 
   // ------------------------------------------------------------------------
