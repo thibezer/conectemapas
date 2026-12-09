@@ -277,6 +277,8 @@ export class PrintToolbar {
       <div class="cm-ptb-menu-divider"></div>
       ${menuItem('sheet:new', 'sheetPlus', 'Nova prancha')}
       ${menuItem('sheet:duplicate', 'copy', 'Duplicar prancha')}
+      ${menuItem('sheet:import', 'sheetPlus', 'Importar prancha (.json)')}
+      ${menuItem('sheet:export', 'save', 'Exportar prancha (.json)')}
       ${menuItem('sheet:rename', 'pencil', 'Renomear')}
       ${menuItem('sheet:delete', 'trash', 'Excluir')}
     `;

@@ -178,6 +178,23 @@ server.tool('prancha_exportar_pdf', 'Gera o PDF vetorial da folha ativa e grava 
     return texto({ arquivo: arq, bytes: fs.statSync(arq).size, mapaBaseDispensado: r.usouFallback });
   }));
 
+server.tool('prancha_exportar_json',
+  'Grava a folha ativa num arquivo .json que o app importa em Pranchas > Importar prancha (.json).',
+  { caminho: z.string().optional() },
+  seguro(async ({ caminho }) => {
+    const dados = await api('exportarFolha');
+    const arq = caminho ? path.resolve(caminho) : path.join(SAIDA, `prancha_${Date.now()}.json`);
+    if (path.extname(arq).toLowerCase() !== '.json') throw new Error('O caminho deve terminar em .json');
+    fs.mkdirSync(path.dirname(arq), { recursive: true });
+    fs.writeFileSync(arq, JSON.stringify(dados, null, 2));
+    return texto({ arquivo: arq, itens: dados.items.length, nome: dados.name });
+  }));
+
+server.tool('prancha_importar_json',
+  'Importa um arquivo .json de prancha (exportado pelo app ou por prancha_exportar_json) como nova folha.',
+  { arquivo: z.string() },
+  seguro(async ({ arquivo }) => texto(await api('importarFolha', JSON.parse(fs.readFileSync(arquivo, 'utf8'))))));
+
 server.tool('prancha_js',
   'Saída de emergência: executa JavaScript na página do harness (acesso a window.__prancha). Só para depuração.',
   { codigo: z.string() },

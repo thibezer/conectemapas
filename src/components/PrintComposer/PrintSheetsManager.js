@@ -15,6 +15,7 @@ export class PrintSheetsManager {
   static PRESETS_PREFIX = 'cm_print_presets_';
   static LIBRARY_PREFIX = 'cm_print_library_';
   static AUTOSAVE_DELAY_MS = 400;
+  static FILE_FORMAT = 'conectemapas-prancha';
 
   constructor(composer) {
     this.composer = composer;
@@ -275,6 +276,95 @@ export class PrintSheetsManager {
     });
   }
 
+  /** Prancha ativa como objeto portátil (arquivo .json): serve para levar a prancha a outro projeto */
+  exportCurrentSheet() {
+    this.saveCurrentStateFromComposer();
+    const cur = this.getCurrentSheet();
+    if (!cur) return null;
+    return {
+      formato: PrintSheetsManager.FILE_FORMAT,
+      versao: 1,
+      name: cur.name,
+      paperSize: JSON.parse(JSON.stringify(cur.paperSize)),
+      showAbntMargins: cur.showAbntMargins !== false,
+      items: JSON.parse(JSON.stringify(cur.items || [])),
+      manualGuides: cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] }
+    };
+  }
+
+  /** Confere um arquivo de prancha; devolve a mensagem do problema ou null se estiver ok */
+  static validateSheetFile(d) {
+    if (!d || typeof d !== 'object') return 'Arquivo vazio ou inválido.';
+    if (d.formato !== PrintSheetsManager.FILE_FORMAT) return 'Este arquivo não é uma prancha do ConecteMapas.';
+    if (!Array.isArray(d.items)) return 'A prancha não tem a lista de itens.';
+    if (d.items.length > 500) return 'A prancha tem itens demais (máximo 500).';
+    const ps = d.paperSize;
+    if (!ps || !(ps.width > 0 && ps.height > 0 && ps.width <= 5000 && ps.height <= 5000)) return 'Tamanho de folha inválido.';
+    if (d.items.some(it => !it || typeof it.type !== 'string' || !Number.isFinite(it.x) || !Number.isFinite(it.y) || !(it.width > 0) || !(it.height > 0))) {
+      return 'Há itens com tipo ou posição inválidos.';
+    }
+    return null;
+  }
+
+  /** Cria uma prancha nova a partir de um arquivo exportado (ids novos; nada existente é alterado) */
+  importSheet(data) {
+    const problem = PrintSheetsManager.validateSheetFile(data);
+    if (problem) throw new Error(problem);
+    this.saveCurrentStateFromComposer();
+    const stamp = Date.now();
+    const items = JSON.parse(JSON.stringify(data.items)).map(it => ({
+      ...it,
+      id: `item-${it.type}-${stamp}-${Math.random().toString(36).slice(2, 6)}`
+    }));
+    const name = String(data.name || 'Prancha importada').slice(0, 120);
+    const sheet = {
+      id: `sheet-${stamp}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      paperSize: JSON.parse(JSON.stringify(data.paperSize)),
+      showAbntMargins: data.showAbntMargins !== false,
+      items,
+      manualGuides: data.manualGuides && Array.isArray(data.manualGuides.x) && Array.isArray(data.manualGuides.y)
+        ? JSON.parse(JSON.stringify(data.manualGuides)) : { x: [], y: [] },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.sheets.push(sheet);
+    this.saveToStorage();
+    this.switchToSheet(sheet.id);
+    UIToast.notificar({ tipo: 'sucesso', titulo: 'Prancha Importada', mensagem: `"${name}" adicionada ao projeto.`, duracao: 2500 });
+    return sheet;
+  }
+
+  /** Abre o seletor de arquivo .json e importa a prancha escolhida */
+  pickAndImportSheet() {
+    if (this.composer.readOnly) { this.blockedWhileReadOnly(this.activeSheetId); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        this.importSheet(JSON.parse(await file.text()));
+      } catch (e) {
+        UIToast.notificar({ tipo: 'erro', titulo: 'Não foi possível importar', mensagem: e.message || String(e), duracao: 4000 });
+      }
+    });
+    input.click();
+  }
+
+  /** Baixa a prancha ativa como arquivo .json */
+  downloadCurrentSheet() {
+    const data = this.exportCurrentSheet();
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(data.name || 'prancha').replace(/[^\w\-]+/g, '_')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   /**
    * Renomeia uma prancha
    */
@@ -422,7 +512,7 @@ export class PrintSheetsManager {
     );
   }
 
-  /** Ações do menu de Pranchas: `switch=<id>`, `new`, `duplicate`, `rename`, `delete` */
+  /** Ações do menu de Pranchas: `switch=<id>`, `new`, `duplicate`, `import`, `export`, `rename`, `delete` */
   runMenuAction(action) {
     if (action.startsWith('switch=')) {
       this.switchToSheet(action.slice('switch='.length));
@@ -435,6 +525,10 @@ export class PrintSheetsManager {
       if (name !== null) this.createSheet(name, this.composer.paperSize.id, 'abnt');
     } else if (action === 'duplicate') {
       this.duplicateCurrentSheet();
+    } else if (action === 'import') {
+      this.pickAndImportSheet();
+    } else if (action === 'export') {
+      this.downloadCurrentSheet();
     } else if (action === 'rename' && curSheet) {
       const name = prompt('Novo nome da prancha:', curSheet.name);
       if (name && name.trim()) this.renameSheet(curSheet.id, name);

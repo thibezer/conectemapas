@@ -25,6 +25,7 @@ const transport = new StdioClientTransport({
   stderr: 'pipe'
 });
 const client = new Client({ name: 'teste-fumaca', version: '1.0.0' });
+const saidaJson = path.join(process.env.TEMP || process.env.TMPDIR || raiz, `prancha_fumaca_${Date.now()}.json`);
 const saida = path.join(process.env.TEMP || process.env.TMPDIR || raiz, `prancha_fumaca_${Date.now()}.pdf`);
 
 async function chamar(nome, args = {}) {
@@ -74,6 +75,20 @@ try {
   const js = await chamar('prancha_js', { codigo: 'var x = 1;' });
   assert.ok(!js.erro, js.texto);
 
+  // Exportar a folha em .json e importar como folha nova (ids novos, original intacto)
+  const ex = await chamar('prancha_exportar_json', { caminho: saidaJson });
+  assert.ok(!ex.erro, ex.texto);
+  const arqJson = JSON.parse(fs.readFileSync(saidaJson, 'utf8'));
+  assert.strictEqual(arqJson.formato, 'conectemapas-prancha');
+  const itensAntes = json(await chamar('prancha_estado')).itens.length;
+  const im = await chamar('prancha_importar_json', { arquivo: saidaJson });
+  assert.ok(!im.erro, im.texto);
+  const depois = json(await chamar('prancha_folhas', { acao: 'listar' }));
+  assert.strictEqual(depois.pranchas.length, 2, 'importar deve criar uma folha nova');
+  assert.strictEqual(depois.itens.length, itensAntes, 'a folha importada deve ter os mesmos itens');
+  fs.writeFileSync(saidaJson, JSON.stringify({ formato: 'outro' }));
+  assert.ok((await chamar('prancha_importar_json', { arquivo: saidaJson })).erro, 'arquivo inválido deve ser recusado');
+
   // Captura e PDF
   const cap = await chamar('prancha_capturar', { dpi: 40 });
   const img = cap.c.find(x => x.type === 'image');
@@ -88,7 +103,7 @@ try {
   console.error(e);
   process.exitCode = 1;
 } finally {
-  try { fs.rmSync(saida, { force: true }); } catch { /* ignora */ }
+  try { fs.rmSync(saida, { force: true }); fs.rmSync(saidaJson, { force: true }); } catch { /* ignora */ }
   try { await client.close(); } catch { /* ignora */ }
   process.exit(process.exitCode || 0);
 }

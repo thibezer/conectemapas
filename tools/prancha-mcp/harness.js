@@ -140,6 +140,15 @@ window.__prancha = {
     else if (acao !== 'listar') throw new Error(`Ação desconhecida: ${acao}`);
     return estado();
   },
+  exportarFolha() {
+    const d = exigir().sheetsManager.exportCurrentSheet();
+    if (!d) throw new Error('Nenhuma prancha ativa.');
+    return d;
+  },
+  importarFolha(dados) {
+    const sh = exigir().sheetsManager.importSheet(dados);
+    return { id: sh.id, nome: sh.name, itens: sh.items.length };
+  },
   async aguardarMapas() { await exigir().waitForMapsReady(); return true; },
 
   /** Renderização de exportação (mesmo caminho do PNG/PDF do app), devolvida em data URL */
