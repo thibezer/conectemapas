@@ -10,6 +10,7 @@
 
 import RBush from 'rbush';
 import { Geodesy } from './Geodesy.js';
+import { stripGroupMarks } from './UrbanBlocks.js';
 
 export class SpatialAlgorithms {
   /**
@@ -469,6 +470,7 @@ export class SpatialAlgorithms {
     delete clone.is_deleted;
     delete clone._deleted;
     delete clone.deleted_at;
+    stripGroupMarks(clone);
     return {
       ...clone,
       id: `feat-clone-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

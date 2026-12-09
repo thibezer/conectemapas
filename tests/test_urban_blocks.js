@@ -18,7 +18,7 @@ globalThis.CSSStyleSheet = class { replaceSync() {} };
 import assert from 'assert';
 import { RegistroBlocos, inserirBloco, mestreComParametros, regerarBloco } from '@thibezer/ui-components-kit/blocos';
 import {
-  URBAN_BLOCK_DEFINITIONS, registerUrbanBlocks, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType
+  URBAN_BLOCK_DEFINITIONS, registerUrbanBlocks, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType, stripGroupMarks
 } from '../src/services/UrbanBlocks.js';
 import { UrbanGenerator, VEGETATION_CATALOG, readGroup } from '../src/services/UrbanGenerator.js';
 import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
@@ -226,6 +226,26 @@ function makeApp() {
   }, layer);
   assert.strictEqual(rua.propriedades.nome, undefined, 'tipos do app não são tocados');
   console.log('✔ Dados antigos passaram');
+}
+
+{
+  const { SpatialAlgorithms } = await import('../src/services/SpatialAlgorithms.js');
+  const mestre = { id: 'm', type: 'Point', coordinates: [-23.5, -46.6], name: 'Arvore', properties: { grupo_id: 'g', grupo_tipo: 'vegetacao', grupo_papel: 'mestre', grupo_params: {}, nome_auto: 'x', owner: 'ana' } };
+  const copia = SpatialAlgorithms.duplicateWithOffset(mestre, 30);
+  assert.strictEqual(copia.properties.grupo_id, undefined, 'cópia não herda o grupo');
+  assert.strictEqual(copia.properties.owner, 'ana', 'dados do usuário ficam');
+  assert.ok(mestre.properties.grupo_id, 'origem intacta');
+  assert.strictEqual(stripGroupMarks({ properties: { grupo_tipo: 'rua' } }).properties.grupo_tipo, undefined);
+
+  const feats = [
+    { id: 'm', properties: { grupo_id: 'g', grupo_tipo: 'faixa', grupo_papel: 'mestre' } },
+    { id: 'b1', properties: { grupo_id: 'g', grupo_tipo: 'faixa', grupo_papel: 'barra_3' } },
+    { id: 'r1', properties: { grupo_id: 'h', grupo_tipo: 'rua', grupo_papel: 'pista' } },
+    { id: 'x', properties: {} }
+  ];
+  assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(feats, ['b1', 'r1', 'x']), ['b1'], 'só membro de bloco do kit é recusado');
+  assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(feats, ['b1', 'm']), [], 'com o mestre junto, a cascata cuida');
+  console.log('✔ Cópia e exclusão de membro passaram');
 }
 
 console.log('🎉 Todos os testes dos blocos urbanos passaram!');

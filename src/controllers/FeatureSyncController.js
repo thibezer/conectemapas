@@ -604,6 +604,10 @@ export class FeatureSyncController {
       FeatureSyncController.notifyLocked(`"${feat.name || 'A feição'}"`);
       return false;
     }
+    if (UrbanParametricSync.refusedMemberDeletions(app.features, [featureId]).length > 0) {
+      UIToast.notificar({ tipo: 'alerta', titulo: 'Parte de um bloco', mensagem: 'Esta feição é derivada de um bloco. Exclua o bloco inteiro (selecione o mestre).', duracao: 4000 });
+      return false;
+    }
     const name = feat ? feat.name : featureId;
     app.pushHistory(`Exclusão de "${name}"`);
     // Excluir o mestre de um elemento urbano leva junto os membros derivados (pista, calçadas, barras, lotes)

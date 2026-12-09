@@ -832,7 +832,11 @@ export class AppComponentsBuilder {
         // Feições bloqueadas ficam de fora da exclusão em lote
         const lockedIds = requestedIds.filter(id => FeatureSyncController.isFeatureLocked(app, id));
         const lockedSet = new Set(lockedIds);
-        const featureIds = requestedIds.filter(id => !lockedSet.has(id));
+        const memberRefused = new Set(UrbanParametricSync.refusedMemberDeletions(app.features, requestedIds.filter(id => !lockedSet.has(id))));
+        const featureIds = requestedIds.filter(id => !lockedSet.has(id) && !memberRefused.has(id));
+        if (memberRefused.size > 0) {
+          UIToast.notificar({ tipo: 'alerta', titulo: 'Parte de um bloco', mensagem: `${memberRefused.size} feição(ões) derivada(s) de bloco não saem sozinhas; exclua o bloco inteiro.`, duracao: 4000 });
+        }
         if (lockedIds.length > 0) {
           FeatureSyncController.notifyLocked(`${lockedIds.length} feição(ões) selecionada(s)`);
         }

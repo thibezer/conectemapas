@@ -14,6 +14,7 @@ import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
 import { SelectionStyleController } from './SelectionStyleController.js';
 import { ShortcutsController } from './ShortcutsController.js';
+import { stripGroupMarks } from '../services/UrbanBlocks.js';
 import { MODIFY_LAYER_PREFIX, computeModifyState } from '../components/ModifyRibbon.js';
 
 /** Comandos que são só um atalho para uma ação da barra de desenho (fonte única do comportamento). */
@@ -312,7 +313,7 @@ export class ModifyActionsController {
     const clone = JSON.parse(JSON.stringify(origin));
     for (const k of ['is_deleted', '_deleted', 'deleted_at', 'curve', 'curva']) delete clone[k];
     // a curva da origem não vale para o offset: usa a do componente (ou nenhuma, se o offset é de segmentos retos)
-    const { _curve: _antiga, ...propsClone } = clone.properties || {};
+    const { _curve: _antiga, ...propsClone } = stripGroupMarks(clone).properties || {};
     const feature = {
       ...clone,
       ...(Number.isFinite(radius) && radius > 0 ? { radius } : {}),

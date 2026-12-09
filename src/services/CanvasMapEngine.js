@@ -372,6 +372,7 @@ export class CanvasMapEngine {
     const text = {
       'poligono-com-furos': 'Polígonos com furos ou multipartes são editados pela tabela de vértices do Inspetor.',
       'tipo-nao-suportado': 'Este tipo de feição não tem vértices editáveis no mapa.',
+      'membro-de-bloco': 'Esta feição é derivada de um bloco. Edite o mestre ou os parâmetros do bloco.',
       'muitos-vertices': 'Geometria com vértices demais para editar no mapa; use a tabela de vértices do Inspetor.'
     }[motivo];
     if (!text) return; // 'bloqueada': o app sempre ignorou em silêncio

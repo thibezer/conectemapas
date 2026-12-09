@@ -330,6 +330,24 @@ export class UrbanParametricSync {
   }
 
   /**
+   * Membros de bloco do kit que não podem sair sozinhos (a política do kit recusa excluir só um membro).
+   * Membro cujo mestre também está na lista, ou bloqueado, não entra (a cascata já cuida).
+   * @returns {string[]} ids recusados
+   */
+  static refusedMemberDeletions(features, ids) {
+    const want = new Set(ids);
+    const byId = new Map((features || []).map(f => [f.id, f]));
+    const refused = [];
+    for (const id of ids) {
+      const info = readGroup(byId.get(id));
+      if (!info || info.papel === 'mestre' || !isKitBlockType(info.tipo)) continue;
+      const master = this.findMaster(features, info.groupId);
+      if (master && !want.has(master.id)) refused.push(id);
+    }
+    return refused;
+  }
+
+  /**
    * Seleção: clicar numa parte de rua/faixa seleciona o grupo todo (só ao ENTRAR no grupo,
    * para ainda ser possível tirar uma parte com Shift).
    * @returns {string[]|null} ids a selecionar, ou null se nada a expandir

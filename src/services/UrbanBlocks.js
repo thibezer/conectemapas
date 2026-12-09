@@ -6,6 +6,7 @@
    Coordenadas locais em metros (x leste, y norte), origem no ponto de inserção.
    ========================================================================== */
 
+import { semMarcasDeBloco } from '@thibezer/ui-components-kit/blocos';
 import { VEGETATION_CATALOG, vegetationDetails, vegetationOutline } from './UrbanGenerator.js';
 
 /** Tipos (`grupo_tipo`) que o kit gere. Os demais `grupo_*` continuam sendo feições comuns geridas pelo app. */
@@ -149,4 +150,16 @@ export function registerUrbanBlocks(host) {
     if (!r?.ok) erros.push(`${def.nome}: ${(r?.erros || []).join('; ')}`);
   }
   return { ok: erros.length === 0, erros };
+}
+
+/**
+ * Cópia (duplicar, colar, offset) nasce como feição comum: sem as marcas `grupo_*`/`nome_auto`,
+ * senão ficaria presa ao grupo da origem (dois mestres no mesmo bloco).
+ * @param {Object} feature feição já clonada (é alterada e devolvida)
+ */
+export function stripGroupMarks(feature) {
+  if (feature?.properties && typeof feature.properties === 'object') {
+    feature.properties = semMarcasDeBloco(feature.properties);
+  }
+  return feature;
 }
