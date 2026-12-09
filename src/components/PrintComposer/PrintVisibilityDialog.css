@@ -32,6 +32,15 @@
   max-height: none;
 }
 
+.cm-vv-modal::part(cabecalho) {
+  padding: 6px 14px;
+}
+
+.cm-vv-modal::part(titulo) {
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .cm-vv-modal::part(corpo) {
   padding: 0;
   display: flex;
