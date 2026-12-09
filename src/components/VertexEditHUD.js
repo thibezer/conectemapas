@@ -77,6 +77,7 @@ export class VertexEditHUD {
     this.host.removeEventListener('cad-edicao-estado', this._aoEstado);
     this.host.removeEventListener('cad-edicao-aviso', this._aoAviso);
     clearTimeout(this._aviso);
+    this._observador?.disconnect();
     try { this.host.definirHuds({ edicao: undefined }); } catch { /* host já destruído */ }
     this.raiz?.remove();
   }
@@ -97,7 +98,21 @@ export class VertexEditHUD {
     if (this._temNos(editor)) raiz.append(this._painelNo(editor));
 
     this.atualizar(editor.estado);
+    // O kit põe a barra no mapa logo depois: mede o espaço no próximo quadro e quando o mapa mudar de tamanho
+    this._observador?.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._observador = new ResizeObserver(() => this.ajustar());
+      requestAnimationFrame(() => { if (raiz.parentElement) this._observador.observe(raiz.parentElement); this.ajustar(); });
+    }
     return raiz;
+  }
+
+  /** Só ícones quando os rótulos não cabem na faixa livre (a barra não quebra a primeira linha). */
+  ajustar() {
+    const r = this.raiz?.querySelector('.cm-edit-row');
+    if (!r || !this.raiz.isConnected) return;
+    this.raiz.classList.remove('compact');
+    if (r.scrollWidth > r.clientWidth + 1 || this.raiz.scrollWidth > this.raiz.clientWidth + 1) this.raiz.classList.add('compact');
   }
 
   _temNos(editor) {

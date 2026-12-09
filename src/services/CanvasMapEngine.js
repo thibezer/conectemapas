@@ -394,7 +394,8 @@ export class CanvasMapEngine {
     this.host.definirMargensPopup({ topo: 76, base: 40, esquerda: 24, direita });
     // HUDs de desenho e edição de vértices ficam no topo (ver CanvasHost): centralizam na área livre,
     // fora da barra de ferramentas à esquerda e do painel lateral à direita
-    this.host.definirMargensHud?.({ topo: 44, esquerda: 72, direita });
+    // esquerda: 124 = mesma faixa livre do HUD de seleção (a paleta de ferramentas ocupa ~104 px)
+    this.host.definirMargensHud?.({ topo: 44, esquerda: 124, direita });
   }
 
   /**
