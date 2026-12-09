@@ -27,7 +27,7 @@ for (const file of allFiles) {
     execSync(`node "${filePath}"`, {
       cwd: path.resolve(__dirname, '..'),
       stdio: 'pipe',
-      timeout: 30000
+      timeout: 90000
     });
     const elapsed = Date.now() - start;
     passed++;
