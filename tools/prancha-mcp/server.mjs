@@ -38,16 +38,24 @@ async function garantirServidor() {
   const bin = path.join(RAIZ, 'node_modules', 'vite', 'bin', 'vite.js');
   vite = spawn(process.execPath, [bin, '--port', String(PORTA), '--strictPort', '--host', 'localhost'], { cwd: RAIZ, stdio: ['ignore', 'ignore', 'pipe'] });
   vite.stderr.on('data', d => log('vite:', String(d).trim()));
-  vite.on('exit', () => { vite = null; });
+  let saiu = null;
+  vite.on('exit', (code) => { saiu = code ?? -1; vite = null; });
   for (let i = 0; i < 80; i++) {
     if (await servidorNoAr()) return;
+    if (saiu !== null) throw new Error(`O vite encerrou (código ${saiu}). A porta ${PORTA} pode estar ocupada: defina PRANCHA_PORT.`);
     await dorme(500);
   }
   throw new Error('O vite não subiu em 40 s.');
 }
 
-async function garantirPagina() {
-  if (page && !page.isClosed()) return page;
+let abrindo = null;
+function garantirPagina() {
+  if (page && !page.isClosed()) return Promise.resolve(page);
+  abrindo ??= abrirPagina().finally(() => { abrindo = null; });
+  return abrindo;
+}
+
+async function abrirPagina() {
   await garantirServidor();
   if (!browser) {
     let ultimoErro;
@@ -55,6 +63,7 @@ async function garantirPagina() {
       try { browser = await chromium.launch({ channel, headless: true }); break; } catch (e) { ultimoErro = e; }
     }
     if (!browser) throw new Error(`Nenhum Edge/Chrome encontrado: ${ultimoErro?.message}`);
+    browser.on('disconnected', () => { browser = null; page = null; });
   }
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
   page = await ctx.newPage();
@@ -71,9 +80,12 @@ async function api(metodo, ...args) {
   return p.evaluate(async ({ metodo, args }) => window.__prancha[metodo](...args), { metodo, args });
 }
 
-const texto = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
+const texto = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : (JSON.stringify(obj, null, 2) ?? 'ok (sem retorno)') }] });
 const falha = (e) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${e?.message || e}` }] });
 const seguro = (fn) => async (args) => { try { return await fn(args || {}); } catch (e) { return falha(e); } };
+
+const TIPOS_ITEM = ['map', 'inset_map', 'north_arrow', 'scale_bar', 'legend', 'title_block', 'table_vertices', 'drawing', 'image', 'label', 'text_block'];
+const PAPEIS = ['A4_L', 'A4_P', 'A3_L', 'A3_P', 'A2_L', 'A2_P', 'A1_L', 'A1_P', 'A0_L', 'A0_P'];
 
 const server = new McpServer({ name: 'prancha-conectemapas', version: '0.1.0' });
 
@@ -82,7 +94,7 @@ server.tool('prancha_abrir',
   { arquivo_projeto: z.string().optional().describe('Caminho de um JSON {projectName, layers, features}'), mapa_base: z.string().optional().describe("Chave do mapa base (padrão 'none'; satelite/osm dependem de internet)") },
   seguro(async ({ arquivo_projeto, mapa_base }) => {
     const projeto = arquivo_projeto ? JSON.parse(fs.readFileSync(arquivo_projeto, 'utf8')) : undefined;
-    return texto(await api('abrir', { projeto, basemap: mapa_base || 'none' }));
+    return texto(await api('abrir', { projeto, basemap: mapa_base || 'none', limparStorage: !process.env.PRANCHA_URL }));
   }));
 
 server.tool('prancha_estado',
@@ -98,15 +110,18 @@ server.tool('prancha_item_atualizar',
   seguro(async ({ id, props }) => texto(await api('atualizarItem', id, props))));
 
 server.tool('prancha_item_inserir',
-  'Insere um item (ex.: map, scalebar, northarrow, legend, title-block, text, label, table, drawing, image). Retângulo e propriedades são opcionais.',
-  { tipo: z.string(), x: z.number().optional(), y: z.number().optional(), largura: z.number().optional(), altura: z.number().optional(), props: z.record(z.any()).optional() },
+  'Insere um item. Tipos: map, inset_map, north_arrow, scale_bar, legend, title_block, table_vertices, drawing, image, label, text_block. Posição (x, y em mm) e tamanho (largura, altura em mm) são opcionais e independentes; props sobrescreve.',
+  { tipo: z.enum(TIPOS_ITEM), x: z.number().optional(), y: z.number().optional(), largura: z.number().optional(), altura: z.number().optional(), props: z.record(z.any()).optional() },
   seguro(async ({ tipo, x, y, largura, altura, props }) => {
     const rect = largura && altura ? { x: x ?? 20, y: y ?? 20, width: largura, height: altura } : null;
-    return texto(await api('inserirItem', tipo, rect, props));
+    const geo = {};
+    if (!rect) { if (x !== undefined) geo.x = x; if (y !== undefined) geo.y = y; if (largura) geo.width = largura; if (altura) geo.height = altura; }
+    const todas = { ...geo, ...(props || {}) };
+    return texto(await api('inserirItem', tipo, rect, Object.keys(todas).length ? todas : undefined));
   }));
 
 server.tool('prancha_item_remover', 'Remove um item.', { id: z.string() },
-  seguro(async ({ id }) => texto({ itensRestantes: await api('removerItem', id) })));
+  seguro(async ({ id }) => texto(await api('removerItem', id))));
 
 server.tool('prancha_selecionar', 'Seleciona itens (lista de ids; vazio limpa).', { ids: z.array(z.string()) },
   seguro(async ({ ids }) => texto(await api('selecionar', ids))));
@@ -117,15 +132,18 @@ server.tool('prancha_alinhar',
   seguro(async ({ acao, ids }) => texto(await api('alinhar', acao, ids))));
 
 server.tool('prancha_papel', 'Troca o tamanho do papel (A4_L, A4_P, A3_L, A3_P, A2_L, A2_P, A1_L, A1_P, A0_L, A0_P).',
-  { id: z.string() }, seguro(async ({ id }) => texto(await api('papel', id))));
+  { id: z.enum(PAPEIS) }, seguro(async ({ id }) => texto(await api('papel', id))));
 
 server.tool('prancha_margens_abnt', 'Liga/desliga as margens ABNT.', { ligado: z.boolean() },
   seguro(async ({ ligado }) => texto(await api('margensAbnt', ligado))));
 
 server.tool('prancha_folhas',
   'Gerencia as folhas (pranchas) do projeto: listar, criar, trocar, duplicar (a atual) ou excluir.',
-  { acao: z.enum(['listar', 'criar', 'trocar', 'duplicar', 'excluir']), id: z.string().optional(), nome: z.string().optional(), papel: z.string().optional(), modelo: z.string().optional() },
-  seguro(async ({ acao, id, nome, papel, modelo }) => texto(await api('pranchas', acao, { id, nome, papel, modelo }))));
+  { acao: z.enum(['listar', 'criar', 'trocar', 'duplicar', 'excluir']), id: z.string().optional(), nome: z.string().optional(), papel: z.enum(PAPEIS).optional(), modelo: z.string().optional() },
+  seguro(async ({ acao, id, nome, papel, modelo }) => {
+    if ((acao === 'trocar' || acao === 'excluir') && !id) throw new Error(`A ação "${acao}" exige o id da folha (veja "listar").`);
+    return texto(await api('pranchas', acao, { id, nome, papel, modelo }));
+  }));
 
 server.tool('prancha_desfazer', 'Desfaz a última alteração.', {}, seguro(async () => texto(await api('desfazer'))));
 server.tool('prancha_refazer', 'Refaz a alteração desfeita.', {}, seguro(async () => texto(await api('refazer'))));
@@ -153,7 +171,9 @@ server.tool('prancha_exportar_pdf', 'Gera o PDF vetorial da folha ativa e grava 
   { caminho: z.string().optional(), dpi: z.number().min(72).max(300).optional() },
   seguro(async ({ caminho, dpi = 150 }) => {
     const r = await api('exportarPdf', dpi);
-    const arq = caminho || path.join(SAIDA, `prancha_${Date.now()}.pdf`);
+    const arq = caminho ? path.resolve(caminho) : path.join(SAIDA, `prancha_${Date.now()}.pdf`);
+    if (path.extname(arq).toLowerCase() !== '.pdf') throw new Error('O caminho deve terminar em .pdf');
+    fs.mkdirSync(path.dirname(arq), { recursive: true });
     fs.writeFileSync(arq, Buffer.from(r.base64, 'base64'));
     return texto({ arquivo: arq, bytes: fs.statSync(arq).size, mapaBaseDispensado: r.usouFallback });
   }));

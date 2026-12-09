@@ -54,9 +54,9 @@ function refrescar(c) {
 }
 
 window.__prancha = {
-  async abrir({ projeto, basemap = 'none', projectId = 'mcp_harness' } = {}) {
+  async abrir({ projeto, basemap = 'none', projectId = 'mcp_harness', limparStorage = true } = {}) {
     const dados = projeto || AMOSTRA;
-    try { localStorage.clear(); } catch { /* sem storage */ }
+    try { if (limparStorage) localStorage.clear(); } catch { /* sem storage */ }
     document.getElementById('print-composer-mount').innerHTML = '';
     composer = new PrintComposerModal({
       projectName: dados.projectName || dados.name || 'Projeto',
@@ -75,7 +75,9 @@ window.__prancha = {
     const c = exigir();
     const it = c.items.find(i => i.id === id);
     if (!it) throw new Error(`Item não encontrado: ${id}`);
-    Object.assign(it, limpar(props));
+    const { id: _id, type: _type, ...resto } = limpar(props);
+    if (_id !== undefined || _type !== undefined) throw new Error('As propriedades "id" e "type" não podem ser alteradas.');
+    Object.assign(it, resto);
     PrintItemsManager.clampItemToPaper?.(it, c.paperSize);
     refrescar(c);
     c.pushHistoryState('Edição via MCP');
@@ -85,10 +87,23 @@ window.__prancha = {
     const c = exigir();
     const it = c.insertItem(type, rect || null);
     if (!it) throw new Error(`Tipo de item inválido ou prancha somente leitura: ${type}`);
-    if (props) { Object.assign(it, limpar(props)); refrescar(c); c.pushHistoryState('Edição via MCP'); }
+    if (props) {
+      const { id: _id, type: _type, ...resto } = limpar(props);
+      Object.assign(it, resto);
+      PrintItemsManager.clampItemToPaper?.(it, c.paperSize);
+      refrescar(c);
+      c.pushHistoryState('Edição via MCP');
+    }
     return resumoItem(it);
   },
-  removerItem(id) { exigir().deleteItem(id); return estado().itens.length; },
+  removerItem(id) {
+    const c = exigir();
+    const it = c.items.find(i => i.id === id);
+    if (!it) throw new Error(`Item não encontrado: ${id}`);
+    if (it.locked) throw new Error(`Item bloqueado: ${id}. Desbloqueie antes (prancha_item_atualizar locked=false).`);
+    if (!c.deleteItem(id)) throw new Error(`Não foi possível remover ${id} (prancha somente leitura?).`);
+    return { removido: id, itensRestantes: c.items.length };
+  },
   detalheItem(id) {
     const it = exigir().items.find(i => i.id === id);
     if (!it) throw new Error(`Item não encontrado: ${id}`);
@@ -101,10 +116,19 @@ window.__prancha = {
   refazer() { exigir().redo(); return estado(); },
   alinhar(acao, ids) {
     const c = exigir();
-    if (ids) c.selectItems(ids);
+    const anterior = [...c.selectedItemIds];
+    if (ids) {
+      const falta = ids.filter(i => !c.items.some(it => it.id === i));
+      if (falta.length) throw new Error(`Itens não encontrados: ${falta.join(', ')}`);
+      c.selectItems(ids);
+    }
+    const alvo = c.items.filter(i => c.selectedItemIds.has(i.id) && !i.locked).length;
+    if (!alvo) throw new Error('Nenhum item desbloqueado para alinhar (selecione ou passe ids).');
+    if (acao.startsWith('distribuir') && alvo < 3) throw new Error('Distribuir exige 3 ou mais itens desbloqueados.');
     const fn = { esquerda: 'alignLeft', centroH: 'alignCenterH', direita: 'alignRight', topo: 'alignTop', centroV: 'alignCenterV', base: 'alignBottom', distribuirH: 'distributeH', distribuirV: 'distributeV' }[acao];
     if (!fn) throw new Error(`Alinhamento desconhecido: ${acao}`);
     c[fn]();
+    if (ids) c.selectItems(anterior);
     return estado().itens;
   },
   pranchas(acao, arg) {
