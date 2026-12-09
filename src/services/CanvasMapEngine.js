@@ -15,6 +15,7 @@
 import L from 'leaflet';
 import { UIToast } from '@thibezer/ui-components-kit';
 import { CanvasHost } from './MapEngine/CanvasHost.js';
+import { VertexEditHUD } from '../components/VertexEditHUD.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
 import { GeometryVersionManager } from './GeometryVersionManager.js';
 import { SpatialIndex } from './SpatialIndex.js';
@@ -192,6 +193,8 @@ export class CanvasMapEngine {
     if (typeof host.definirTiposSnap === 'function') {
       host.definirTiposSnap(this.snapTypes);
     }
+    // Barra da edição de vértices no padrão do app (kit >= 2.48; em versão antiga fica a barra do kit)
+    this._vertexHud = VertexEditHUD.install(host, { alternarSnap: () => this.toggleSnapping() });
     this._applyPopupMode();
     this._updatePopupMargins();
 
@@ -1571,6 +1574,8 @@ export class CanvasMapEngine {
     this._applied.clear();
     this._featureMap.clear();
     this._features = [];
+    this._vertexHud?.destroy();
+    this._vertexHud = null;
     CanvasHost.dispose(host);
   }
 }

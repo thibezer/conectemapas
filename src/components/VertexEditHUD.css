@@ -1,0 +1,168 @@
+/* ==========================================================================
+   ConecteMapas - VertexEditHUD (barra da edição de vértices)
+   Mesmo padrão do SelectionHUD: uma superfície e uma borda fina, 28 px de linha,
+   barrinha de acento e botões "fantasmas" (sem borda até o hover).
+   O elemento vive dentro do shadow root do <ui-canvas-cad>; o CanvasHost espelha este CSS lá.
+   ========================================================================== */
+
+.cm-edit-hud {
+  --cm-edit-surface: var(--cm-surface, #141417);
+  --cm-edit-border: var(--cm-border, rgba(255, 255, 255, 0.10));
+  --cm-edit-muted: var(--cm-text-muted, #888899);
+  --cm-edit-text: var(--cm-text, #e1e1e6);
+  --cm-edit-accent: var(--cm-primary, #00E08A);
+  /* Centraliza na área livre (margens gravadas pelo kit em --cad-hud-*) */
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 10000;
+  top: var(--cad-hud-topo, 44px);
+  left: calc(var(--cad-hud-esquerda, 0px) + (100% - var(--cad-hud-esquerda, 0px) - var(--cad-hud-direita, 0px)) / 2);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - var(--cad-hud-esquerda, 0px) - var(--cad-hud-direita, 0px) - 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 4px 0 0;
+  background: var(--cm-edit-surface);
+  border: 1px solid var(--cm-edit-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: var(--cm-edit-text);
+  font-family: var(--cm-fonte, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: cmEditSlideDown 0.15s ease-out;
+}
+
+@keyframes cmEditSlideDown {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.cm-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+
+/* Barrinha de acento (mesmo recurso da barra de seleção) */
+.cm-edit-row::before {
+  content: "";
+  flex: none;
+  align-self: stretch;
+  width: 4px;
+  margin: 3px 8px 3px 4px;
+  border-radius: 2px;
+  background: var(--cm-edit-accent);
+}
+
+.cm-edit-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  min-width: 0;
+}
+.cm-edit-title { font-weight: 600; color: var(--cm-edit-text); }
+.cm-edit-badge,
+.cm-edit-metric { color: var(--cm-edit-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cm-edit-aviso { color: #fbbf24; font-size: 11px; }
+.cm-edit-aviso:empty { display: none; }
+
+.cm-edit-snap {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--cm-edit-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cm-edit-snap.on { color: var(--cm-edit-accent); }
+.cm-edit-snap:hover { background: rgba(255, 255, 255, 0.08); color: var(--cm-edit-text); }
+
+.cm-edit-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+
+/* Traço fino entre os grupos de ações */
+.cm-edit-sep { flex: none; width: 1px; height: 12px; margin: 0 3px; background: var(--cm-edit-border); }
+
+.cm-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--cm-edit-muted);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+  outline: none;
+}
+.cm-edit-ico { flex: none; width: 13px; height: 13px; }
+.cm-edit-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--cm-edit-text); }
+.cm-edit-btn:focus-visible { outline: 1px solid var(--cm-edit-accent); outline-offset: -1px; }
+.cm-edit-btn:active:not(:disabled) { transform: scale(0.97); }
+.cm-edit-btn:disabled { opacity: 0.4; cursor: default; }
+.cm-edit-btn.primary { color: var(--cm-edit-accent); }
+.cm-edit-btn.primary:hover:not(:disabled) { background: rgba(0, 224, 138, 0.14); color: var(--cm-edit-accent); }
+.cm-edit-btn.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.16); color: #f87171; }
+
+/* Painel do nó: segunda linha, separada por um traço fino */
+.cm-edit-no {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 0 4px;
+  padding: 4px 0 5px;
+  border-top: 1px solid var(--cm-edit-border);
+}
+.cm-edit-no[hidden] { display: none; }
+.cm-edit-grupo { display: inline-flex; align-items: center; gap: 6px; }
+.cm-edit-rot { color: var(--cm-edit-muted); font-size: 11px; }
+
+.cm-edit-seg {
+  display: inline-flex;
+  padding: 1px;
+  gap: 1px;
+  border: 1px solid var(--cm-edit-border);
+  border-radius: 5px;
+}
+.cm-edit-seg .cm-edit-btn { height: 20px; padding: 0 8px; }
+.cm-edit-seg .cm-edit-btn.ativo { background: var(--cm-edit-accent); color: #0b0b0d; font-weight: 600; }
+
+.cm-edit-campo {
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--cm-edit-border);
+  border-radius: 4px;
+  color: var(--cm-edit-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.cm-edit-campo:focus { border-color: var(--cm-edit-accent); }
+.cm-edit-campo:disabled { opacity: 0.4; }
+.cm-edit-unidade { display: inline-flex; align-items: center; gap: 3px; }
+.cm-edit-un { color: var(--cm-edit-muted); font-size: 11px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-edit-hud { animation: none; }
+  .cm-edit-btn, .cm-edit-snap { transition: none; }
+}
