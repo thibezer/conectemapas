@@ -1286,14 +1286,24 @@ export class CanvasMapEngine {
     const p = feicao.propriedades || {};
     const { nome, name, category, description, author, created_at: createdAt, ...rest } = p;
     const e = feicao.estilo || {};
-    const pick = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+    // O que o app enviou ao kit (já resolvido: tracejado escalado, cor padrão do polígono, espessura da camada...).
+    // Só grava de volta o que o kit realmente mudou: senão o padrão derivado vira estilo da feição
+    // (ex.: tracejado escalado 2x seria escalado de novo a cada ida e volta).
+    const sent = original ? this._styleOf(original, (this._layers || []).find(l => l.id === original.layerId)) : null;
+    const pick = (obj) => Object.fromEntries(Object.entries(obj).filter(([k, v]) => v !== undefined && !(sent && sent[k] === v)));
+    const changed = pick({
+      corTraco: e.corTraco, espessuraTraco: e.espessuraTraco, corPreenchimento: e.corPreenchimento, opacidadePreenchimento: e.opacidadePreenchimento,
+      dashArray: e.dashArray, mostrarRotulo: e.mostrarRotulo, campoRotulo: e.campoRotulo,
+      icone: e.icone, tamanhoIcone: e.tamanhoIcone, rotacaoIcone: e.rotacaoIcone
+    });
+    const APP_KEY = {
+      corTraco: 'strokeColor', espessuraTraco: 'strokeWidth', corPreenchimento: 'fillColor', opacidadePreenchimento: 'fillOpacity',
+      dashArray: 'strokeDashArray', mostrarRotulo: 'showLabel', campoRotulo: 'labelField',
+      icone: 'markerIcon', tamanhoIcone: 'markerSize', rotacaoIcone: 'markerRotation'
+    };
     const style = {
       ...(original?.style || {}),
-      ...pick({
-        strokeColor: e.corTraco, strokeWidth: e.espessuraTraco, fillColor: e.corPreenchimento, fillOpacity: e.opacidadePreenchimento,
-        strokeDashArray: e.dashArray, showLabel: e.mostrarRotulo, labelField: e.campoRotulo,
-        markerIcon: e.icone, markerSize: e.tamanhoIcone, markerRotation: e.rotacaoIcone
-      })
+      ...Object.fromEntries(Object.entries(changed).map(([k, v]) => [APP_KEY[k], v]))
     };
     const kept = {};
     for (const [key, value] of Object.entries(original?.properties || {})) {

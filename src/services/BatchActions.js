@@ -302,8 +302,11 @@ export class BatchActions {
       }
     }
     if (changed.includes('fillOpacity') && colors.fillOpacity !== undefined && !isLine) {
-      draft.style.fillOpacity = Math.max(0, Math.min(1, Number(colors.fillOpacity)));
-      touched = true;
+      const o = Number(colors.fillOpacity);
+      if (Number.isFinite(o)) {
+        draft.style.fillOpacity = Math.max(0, Math.min(1, o));
+        touched = true;
+      }
     }
     // Pintar com o valor que já estava não é uma alteração (sem histórico nem gravação à toa)
     return touched && JSON.stringify([draft.color, draft.style]) !== before;

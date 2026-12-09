@@ -5,6 +5,7 @@
    ========================================================================== */
 
 import { abrirSeletorCor } from '@thibezer/ui-components-kit';
+import { FeatureStyle } from '../services/FeatureStyle.js';
 import { BatchActions } from '../services/BatchActions.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
 import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
@@ -109,7 +110,11 @@ export class SelectionStyleController {
     const first = features[0];
     const allLines = features.every(f => /LineString/.test(f.type));
     const fillOf = (f) => f.style?.fillColor || f.style?.textColor || f.color || '#00E08A';
-    const strokeOf = (f) => f.style?.strokeColor || (f.type === 'LineString' ? f.color : undefined) || '#ffffff';
+    // Mesma regra do mapa e da prancha (FeatureStyle): linha usa a cor da feição; polígono sem preenchimento também
+    const strokeOf = (f) => {
+      const c = FeatureStyle.base(f, null).stroke.color;
+      return c === 'none' ? (f.style?._lastStrokeColor || '#ffffff') : c;
+    };
 
     let initial = null;
 

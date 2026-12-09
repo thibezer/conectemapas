@@ -12,6 +12,13 @@ export const PX_TO_MM = 0.1;
 
 const NONE = new Set(['none', 'transparent']);
 
+/** Número finito dentro de [min, max]; valor inválido (texto, NaN, vazio) vira `fallback`. */
+function num(v, fallback, min = -Infinity, max = Infinity) {
+  if (v === undefined || v === null || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
 export const DASH_SCALE_MIN = 0.1;
 export const DASH_SCALE_MAX = 20;
 
@@ -64,9 +71,7 @@ export const FeatureStyle = {
 
     const strokeWidth = strokeNone
       ? 0
-      : (s.strokeWidth !== undefined && s.strokeWidth !== null
-        ? Number(s.strokeWidth)
-        : (layer?.strokeWidth !== undefined && layer?.strokeWidth !== null ? Number(layer.strokeWidth) : 2.5));
+      : num(s.strokeWidth, num(layer?.strokeWidth, 2.5, 0, 50), 0, 50);
     const rawDash = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
       ? s.strokeDashArray
       : (layer?.dashArray || '');
@@ -81,17 +86,17 @@ export const FeatureStyle = {
       },
       fill: {
         color: fillNone ? 'none' : (s.fillColor || color),
-        opacity: fillNone ? 0 : (s.fillOpacity !== undefined ? Number(s.fillOpacity) : 0.35)
+        opacity: fillNone ? 0 : num(s.fillOpacity, 0.35, 0, 1)
       },
       marker: {
         icon: s.markerIcon,
-        size: s.markerSize !== undefined ? Number(s.markerSize) : 24,
-        rotation: s.markerRotation !== undefined ? Number(s.markerRotation) : 0
+        size: num(s.markerSize, 24, 1, 400),
+        rotation: num(s.markerRotation, 0)
       },
       label: { show: s.showLabel === true, field: s.labelField || 'name' },
       text: {
         color: s.textColor || '#ffffff',
-        size: s.fontSize !== undefined ? Number(s.fontSize) : undefined,
+        size: num(s.fontSize, undefined, 1, 400),
         halo: Boolean(s.halo)
       }
     };

@@ -13,7 +13,7 @@ import { GeometryVersionManager } from '../../services/GeometryVersionManager.js
 import { FeatureGeometryUtils } from '../../services/MapEngine/FeatureGeometryUtils.js';
 import { BatchActions } from '../../services/BatchActions.js';
 import { UIToast } from '@thibezer/ui-components-kit';
-import { dashScaleOf, DASH_SCALE_MIN, DASH_SCALE_MAX } from '../../services/FeatureStyle.js';
+import { FeatureStyle, dashScaleOf, DASH_SCALE_MIN, DASH_SCALE_MAX } from '../../services/FeatureStyle.js';
 
 const COORD_DECIMALS = 8;
 
@@ -142,7 +142,7 @@ export class FeaturePropertiesAdapter {
 
     const rawStroke = feat.style?.strokeColor;
     const isStrokeNone = rawStroke === 'none' || rawStroke === 'transparent';
-    const effectiveStrokeColor = isStrokeNone ? (feat.style?._lastStrokeColor || '#ffffff') : (rawStroke || (isLine ? defaultColor : '#ffffff'));
+    const effectiveStrokeColor = isStrokeNone ? (feat.style?._lastStrokeColor || '#ffffff') : (rawStroke || FeatureStyle.base(feat, null).stroke.color);
 
     const style = {
       fillColor: isFillNone ? 'none' : effectiveFillColor,
