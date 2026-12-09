@@ -77,7 +77,7 @@ export class VertexEditHUD {
     this.host.removeEventListener('cad-edicao-estado', this._aoEstado);
     this.host.removeEventListener('cad-edicao-aviso', this._aoAviso);
     clearTimeout(this._aviso);
-    this._observador?.disconnect();
+    this._desligarObservadores();
     try { this.host.definirHuds({ edicao: undefined }); } catch { /* host já destruído */ }
     this.raiz?.remove();
   }
@@ -99,12 +99,22 @@ export class VertexEditHUD {
 
     this.atualizar(editor.estado);
     // O kit põe a barra no mapa logo depois: mede o espaço no próximo quadro e quando o mapa mudar de tamanho
-    this._observador?.disconnect();
-    if (typeof ResizeObserver !== 'undefined') {
-      this._observador = new ResizeObserver(() => this.ajustar());
-      requestAnimationFrame(() => { if (raiz.parentElement) this._observador.observe(raiz.parentElement); this.ajustar(); });
-    }
+    this._desligarObservadores();
+    requestAnimationFrame(() => {
+      const mapa = raiz.parentElement;
+      if (mapa) {
+        // tamanho do mapa e margens do kit (--cad-hud-*, gravadas inline) mudam o espaço livre
+        if (typeof ResizeObserver !== 'undefined') { this._observador = new ResizeObserver(() => this.ajustar()); this._observador.observe(mapa); }
+        if (typeof MutationObserver !== 'undefined') { this._mutacoes = new MutationObserver(() => this.ajustar()); this._mutacoes.observe(mapa, { attributes: true, attributeFilter: ['style'] }); }
+      }
+      this.ajustar();
+    });
     return raiz;
+  }
+
+  _desligarObservadores() {
+    this._observador?.disconnect();
+    this._mutacoes?.disconnect();
   }
 
   /** Só ícones quando os rótulos não cabem na faixa livre (a barra não quebra a primeira linha). */
@@ -234,7 +244,7 @@ export class VertexEditHUD {
         rot('Lat'), this._campo('lat', 'Latitude do nó (graus decimais)', () => this._confirmarCoordenada(), 88),
         rot('Lon'), this._campo('lon', 'Longitude do nó (graus decimais)', () => this._confirmarCoordenada(), 88)
       ), sep(),
-      alca('entrada', 'Alça ←', 'entrada'), alca('saida', 'Alça →', 'saída'), sep(),
+      this._grupoAlcas(sep(), alca('entrada', 'Alça ←', 'entrada'), alca('saida', 'Alça →', 'saída')),
       grupo(rot('Segmento →'), this._segmentado(
         sb('reto', 'Reto', 'Tira as alças do trecho que sai deste nó', () => editor.endireitarSegmentoSeguinte()),
         sb('curvo', 'Curvo', 'Dá alças ao trecho que sai deste nó', () => editor.curvarSegmentoSeguinte())
@@ -248,6 +258,15 @@ export class VertexEditHUD {
       )
     );
     return painel;
+  }
+
+  /** Alças só aparecem quando o nó selecionado tem alguma (nó de canto não tem: evita campos vazios). */
+  _grupoAlcas(...filhos) {
+    const g = el('span', 'cm-edit-grupo');
+    g.append(...filhos);
+    g.hidden = true;
+    this.refs.alcas = g;
+    return g;
   }
 
   _confirmarCoordenada() {
@@ -327,6 +346,7 @@ export class VertexEditHUD {
     ponha('entrada-az', ent ? ent.azimuteGraus.toFixed(2) : '', !!ent);
     ponha('saida-comp', sai ? sai.comprimentoM.toFixed(3) : '', !!sai);
     ponha('saida-az', sai ? sai.azimuteGraus.toFixed(2) : '', !!sai);
+    this.refs.alcas.hidden = !(ent || sai);
     for (const a of ['reto', 'curvo', 'arco-esq', 'arco-dir']) this._habilitar(a, d.temTrechoSeguinte);
     this._habilitar('concordar', d.tipo === 'canto');
   }

@@ -59,12 +59,14 @@
   background: var(--cm-edit-accent);
 }
 
+.cm-edit-hud [hidden] { display: none !important; }
+
 .cm-edit-info {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding-right: 8px;
-  min-width: 0;
 }
 .cm-edit-title { font-weight: 600; color: var(--cm-edit-text); }
 .cm-edit-badge,
@@ -89,7 +91,8 @@
 .cm-edit-snap.on { color: var(--cm-edit-accent); }
 .cm-edit-snap:hover { background: rgba(255, 255, 255, 0.08); color: var(--cm-edit-text); }
 
-.cm-edit-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+/* Ações coladas à direita: a linha de cima ocupa a largura toda, sem sobrar vazio */
+.cm-edit-actions { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; padding-left: 20px; }
 
 /* Traço fino entre os grupos de ações */
 .cm-edit-sep { flex: none; width: 1px; height: 12px; margin: 0 3px; background: var(--cm-edit-border); }
@@ -114,52 +117,54 @@
 .cm-edit-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--cm-edit-text); }
 .cm-edit-btn:focus-visible { outline: 1px solid var(--cm-edit-accent); outline-offset: -1px; }
 .cm-edit-btn:active:not(:disabled) { transform: scale(0.97); }
-.cm-edit-btn:disabled { opacity: 0.4; cursor: default; }
+.cm-edit-btn:disabled { opacity: 0.35; cursor: default; }
 .cm-edit-btn.primary { color: var(--cm-edit-accent); }
 .cm-edit-btn.primary:hover:not(:disabled) { background: rgba(0, 224, 138, 0.14); color: var(--cm-edit-accent); }
 .cm-edit-btn.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.16); color: #f87171; }
 
-/* Painel do nó: segunda linha, separada por um traço fino */
+/* Painel do nó: segunda linha leve, alinhada ao texto da primeira (4 + 4 + 8 = 16 px) */
 .cm-edit-no {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin: 0 0 0 4px;
-  padding: 4px 0 5px;
-  border-top: 1px solid var(--cm-edit-border);
+  gap: 2px 12px;
+  min-height: 28px;
+  padding: 2px 4px 2px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
-.cm-edit-no[hidden] { display: none; }
 .cm-edit-grupo { display: inline-flex; align-items: center; gap: 6px; }
-.cm-edit-rot { color: var(--cm-edit-muted); font-size: 11px; }
+.cm-edit-rot { color: var(--cm-edit-muted); font-size: 10.5px; letter-spacing: 0.02em; }
 
+/* Segmentado discreto: fundo sutil e o ativo só tingido, sem bloco sólido */
 .cm-edit-seg {
   display: inline-flex;
   padding: 1px;
   gap: 1px;
-  border: 1px solid var(--cm-edit-border);
+  background: rgba(255, 255, 255, 0.05);
   border-radius: 5px;
 }
-.cm-edit-seg .cm-edit-btn { height: 20px; padding: 0 8px; }
-.cm-edit-seg .cm-edit-btn.ativo { background: var(--cm-edit-accent); color: #0b0b0d; font-weight: 600; }
+.cm-edit-seg .cm-edit-btn { height: 20px; padding: 0 8px; font-size: 11px; }
+.cm-edit-seg .cm-edit-btn.ativo { background: rgba(0, 224, 138, 0.16); color: var(--cm-edit-accent); }
 
 .cm-edit-campo {
-  height: 22px;
+  height: 20px;
   padding: 0 6px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--cm-edit-border);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid transparent;
   border-radius: 4px;
   color: var(--cm-edit-text);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   outline: none;
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
-.cm-edit-campo:focus { border-color: var(--cm-edit-accent); }
-.cm-edit-campo:disabled { opacity: 0.4; }
+.cm-edit-campo:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
+.cm-edit-campo:focus { border-color: var(--cm-edit-accent); background: rgba(255, 255, 255, 0.07); }
+.cm-edit-campo:disabled { opacity: 0.35; }
 .cm-edit-unidade { display: inline-flex; align-items: center; gap: 3px; }
-.cm-edit-un { color: var(--cm-edit-muted); font-size: 11px; }
+.cm-edit-un { color: var(--cm-edit-muted); font-size: 10.5px; }
 
 /* Pouco espaço livre: só ícones (o title de cada botão continua explicando). Classe ligada por VertexEditHUD.ajustar() */
 .cm-edit-hud.compact .cm-edit-row > .cm-edit-actions .cm-edit-label { display: none; }
