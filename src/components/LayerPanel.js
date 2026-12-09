@@ -55,6 +55,7 @@ export class LayerPanel {
     this.onFeatureToggle = options.onFeatureToggle || (() => {});
     this.onFeatureSelect = options.onFeatureSelect || (() => {});
     this.onFeatureLockToggle = options.onFeatureLockToggle || (() => {});
+    this.onFeaturesLockToggle = options.onFeaturesLockToggle || (() => {});
     this.onLayerLockToggle = options.onLayerLockToggle || (() => {});
     this.onBulkDelete = options.onBulkDelete || (() => {});
     this.onBulkUpdate = options.onBulkUpdate || (() => {});
@@ -68,6 +69,7 @@ export class LayerPanel {
     this.onFeatureUpdate = options.onFeatureUpdate || (() => {});
     this.onFeatureCreate = options.onFeatureCreate || (() => {});
     this.onFitFeature = options.onFitFeature || (() => {});
+    this.onFitFeatures = options.onFitFeatures || (() => {});
     this.onSendMessage = options.onSendMessage || (() => {});
     this.onStartVertexEdit = options.onStartVertexEdit || (() => {});
     this.onStopVertexEdit = options.onStopVertexEdit || (() => {});

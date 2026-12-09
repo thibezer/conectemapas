@@ -176,6 +176,7 @@ export class AppComponentsBuilder {
         UrbanToolController.applyScale(app, feature, radiusMeters);
       },
       // O kit regerou um bloco (faixa, vegetação): o app grava o que mudou
+      resolveFeature: (id) => app.features.find(f => f.id === id),
       onBlockChanged: (change) => {
         UrbanToolController.persistBlock(app, change);
       },
@@ -792,6 +793,24 @@ export class AppComponentsBuilder {
           app.updateHUD?.();
         }
       },
+      // Bloco (linha do painel de camadas): bloqueia mestre e membros num único passo de histórico
+      onFeaturesLockToggle: (featureIds, isLocked) => {
+        const want = new Set(featureIds || []);
+        const changed = [];
+        app.features = app.features.map(f => {
+          if (!want.has(f.id) || f.locked === isLocked) return f;
+          const updated = { ...f, locked: isLocked };
+          changed.push(updated);
+          return updated;
+        });
+        if (changed.length === 0) return;
+        app.pushHistory?.(`${isLocked ? 'Bloquear' : 'Desbloquear'} bloco (${changed.length} itens)`);
+        changed.forEach(f => app.mapEngine?.updateFeature?.(f, app.layers)); // o kit passa a saber do bloqueio
+        if (app.collabHub) changed.forEach(f => app.collabHub.notifyFeatureUpdated(f));
+        if (typeof app.saveFeaturesBulk === 'function') app.saveFeaturesBulk(changed);
+        else changed.forEach(f => app.saveFeature(f));
+        app.updateHUD?.();
+      },
       onBulkUpdate: (updatedFeatures) => {
         app.pushHistory(`Modificação coletiva (${updatedFeatures.length} itens)`);
         const updateMap = new Map(updatedFeatures.map(f => [f.id, f]));
@@ -847,6 +866,7 @@ export class AppComponentsBuilder {
       onFeatureUpdate: (updatedFeature) => FeatureSyncController.updateFeature(app, updatedFeature),
       onFeatureCreate: (newFeature) => FeatureSyncController.createFeature(app, newFeature),
       onFitFeature: (featureId) => app.mapEngine.zoomToFeature(featureId),
+      onFitFeatures: (featureIds) => app.mapEngine.zoomToFeatures((featureIds || []).map(id => app.features.find(f => f.id === id)).filter(Boolean)),
       onStartVertexEdit: (feature) => {
         app.mapEngine.startVertexEditing(feature, (updated) => FeatureSyncController.updateFeature(app, updated));
       },

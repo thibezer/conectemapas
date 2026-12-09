@@ -116,6 +116,8 @@ export class CanvasMapEngine {
     this.onFeatureOffset = options.onFeatureOffset || (() => {});
     this.onFeatureScaled = options.onFeatureScaled || (() => {});
     this.onBlockChanged = options.onBlockChanged || (() => {});
+    /** O app é a fonte da verdade das feições (o cache `_featureMap` pode ficar atrás de edições feitas só no app). */
+    this.resolveFeature = options.resolveFeature || null;
     this.onFeatureSelected = options.onFeatureSelected || (() => {});
     this.onFeaturesSelected = options.onFeaturesSelected || (() => {});
     this.onCursorMove = options.onCursorMove || (() => {});
@@ -1323,7 +1325,7 @@ export class CanvasMapEngine {
       if (!bloco) return;
       const features = [bloco.mestre, ...bloco.membros]
         .filter(Boolean)
-        .map(f => this._fromFeicao(f, this._featureMap.get(f.id)))
+        .map(f => this._fromFeicao(f, this.resolveFeature?.(f.id) || this._featureMap.get(f.id)))
         .filter(Boolean);
       const removedIds = (detail.removidasIds || []).map(String);
       this.onBlockChanged({ type: detail.tipo, groupId: detail.grupoId, features, removedIds, event: detail });

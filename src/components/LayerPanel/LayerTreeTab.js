@@ -7,6 +7,7 @@
 import '@thibezer/ui-components-kit/camadas';
 import { BatchActions } from '../../services/BatchActions.js';
 import { loadCollapsedLayers, saveCollapsedLayers } from '../../services/Storage/LayerExpansion.js';
+import { KIT_BLOCK_TYPES } from '../../services/UrbanBlocks.js';
 
 export class LayerTreeTab {
   /**
@@ -68,6 +69,9 @@ export class LayerTreeTab {
         localStorage.removeItem('ui-camadas:cm-ui-camadas');
       } catch {}
     }
+
+    // Cada bloco do kit (faixa, vegetação) vira UMA linha no painel; o que não tem definição registrada segue normal
+    el.tiposBloco = [...KIT_BLOCK_TYPES];
 
     // 1. Injeta dados do ConecteMapas no Web Component <ui-camadas>
     if (typeof el.definirCamadas === 'function') {
@@ -321,10 +325,21 @@ export class LayerTreeTab {
       }
     });
 
-    // Enquadrar Feição Individual no Mapa
+    // Enquadrar Feição Individual (ou o bloco inteiro) no Mapa
     el.addEventListener('ui-feicao-enquadrar', (e) => {
-      const feicaoId = e.detail?.feicaoId;
-      if (feicaoId) panel.onFitFeature(feicaoId);
+      const { feicaoId, feicoesIds } = e.detail || {};
+      if (Array.isArray(feicoesIds) && feicoesIds.length > 1) panel.onFitFeatures(feicoesIds);
+      else if (feicaoId) panel.onFitFeature(feicaoId);
+    });
+
+    // Olho e cadeado da linha de um bloco valem para o grupo todo (o painel já mudou o modelo dele)
+    el.addEventListener('ui-bloco-visibilidade', (e) => {
+      const { feicoesIds, visivel } = e.detail || {};
+      (feicoesIds || []).forEach(id => panel.onFeatureToggle(id, visivel));
+    });
+    el.addEventListener('ui-bloco-bloqueio', (e) => {
+      const { feicoesIds, bloqueado } = e.detail || {};
+      if (Array.isArray(feicoesIds) && feicoesIds.length > 0) panel.onFeaturesLockToggle(feicoesIds, bloqueado);
     });
 
     // Feição Movida de Camada (Arrastar individual ou em lote na v2.42.1 entre grupos/camadas)
