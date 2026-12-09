@@ -175,6 +175,10 @@ export class AppComponentsBuilder {
       onFeatureScaled: (feature, radiusMeters) => {
         UrbanToolController.applyScale(app, feature, radiusMeters);
       },
+      // O kit regerou um bloco (faixa, vegetação): o app grava o que mudou
+      onBlockChanged: (change) => {
+        UrbanToolController.persistBlock(app, change);
+      },
       onTextPromptRequested: (latlng) => {
         if (app.textPromptModal) {
           app.textPromptModal.openWithLocation(latlng);

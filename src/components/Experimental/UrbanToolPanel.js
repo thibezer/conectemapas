@@ -6,6 +6,7 @@
 
 import './UrbanToolPanel.css';
 import { TRAFFIC_SIGN_CATALOG, VEGETATION_CATALOG } from '../../services/UrbanGenerator.js';
+import { CROSSWALK_DEPTHS, nearestCrosswalkDepth } from '../../services/UrbanBlocks.js';
 
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;')
@@ -37,7 +38,7 @@ function propFields(info) {
         { key: 'includeCenterline', label: 'Eixo tracejado na Sinalização', type: 'check', full: true }
       ];
     case 'faixa':
-      return [{ key: 'crosswalkDepth', label: 'Profundidade da faixa (m)', type: 'number', min: 1.2, max: 10, step: 0.5, full: true }];
+      return [{ key: 'crosswalkDepth', label: 'Profundidade da faixa (m)', type: 'select', full: true, options: CROSSWALK_DEPTHS.map((d) => [String(d), `${d} m`]) }];
     case 'placa':
       return [
         { key: 'signType', label: 'Tipo de placa', type: 'select', full: true,
@@ -441,7 +442,7 @@ export class UrbanToolPanel {
         </div>
         <div class="cm-urb-field full">
           <span class="cm-urb-label">Profundidade da Faixa de Pedestres (m)</span>
-          <input class="cm-urb-input" type="number" min="1.2" max="10" step="0.5" data-param="crosswalkDepth" value="${Number(p.crosswalkDepth) || 3}" />
+          <select class="cm-urb-select" data-param="crosswalkDepth">${CROSSWALK_DEPTHS.map((d) => `<option value="${d}" ${String(d) === nearestCrosswalkDepth(p.crosswalkDepth) ? 'selected' : ''}>${d} m</option>`).join('')}</select>
         </div>
       </div>
       <div class="cm-urb-hint">

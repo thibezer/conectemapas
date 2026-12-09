@@ -9,10 +9,11 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { UrbanGenerator, VEGETATION_CATALOG, VEGETATION_DIAMETER_RANGE, GRUPO_PROPS, readGroup } from './UrbanGenerator.js';
+import { isKitBlockType } from './UrbanBlocks.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
 
-/** Tipos cuja seleção de um membro seleciona o grupo inteiro (rua e faixa). */
-const SELECT_WHOLE_GROUP = new Set(['rua', 'faixa', 'vegetacao']);
+/** Tipos (do app) cuja seleção de um membro seleciona o grupo inteiro. Faixa e vegetação são do kit. */
+const SELECT_WHOLE_GROUP = new Set(['rua']);
 
 const clamp = (v, min, max, fallback) => {
   const n = Number(v);
@@ -105,8 +106,6 @@ export class UrbanParametricSync {
         return UrbanGenerator.generateStreetFromAxis(master.coordinates, {
           ...params, groupId, streetsLayerId: L('streets'), signageLayerId: L('signage')
         });
-      case 'faixa':
-        return UrbanGenerator.createCrosswalk(master.coordinates, { ...params, groupId, layerId: master.layerId || L('signage') });
       case 'quadra': {
         const s = params.subdivisao;
         if (!s) return [];
@@ -131,12 +130,6 @@ export class UrbanParametricSync {
           layerId: master.layerId, groupId
         });
         return sign ? [sign] : [];
-      }
-      case 'vegetacao': {
-        const c = master.coordinates;
-        return UrbanGenerator.createVegetation(Array.isArray(c) ? c : [c?.lat, c?.lng], {
-          plantType: params.plantType, diameter: params.diameter, layerId: master.layerId, groupId
-        });
       }
       default:
         return [];
@@ -170,15 +163,10 @@ export class UrbanParametricSync {
         master.style = { ...master.style, markerRotation: genMaster.style.markerRotation };
       }
       master.properties = { ...keepProps, ...genMaster.properties, nome_auto: genMaster.name };
-    } else if (tipo === 'vegetacao' && genMaster) {
-      if (!renamed) master.name = genMaster.name;
-      master.properties = { ...keepProps, ...genMaster.properties, nome_auto: genMaster.name };
     } else if (tipo === 'quadra') {
       const oldCode = keepProps.quadra;
       if (params.quadra !== oldCode && /^Quadra\b/.test(master.name || '')) master.name = `Quadra ${params.quadra}`;
       master.properties = { ...keepProps, quadra: params.quadra };
-    } else if (tipo === 'faixa' && genMaster) {
-      master.properties = { ...keepProps, ...genMaster.properties };
     }
     master.properties[GRUPO_PROPS.params] = JSON.stringify(params);
     const metrics = FeatureGeometryUtils.computeMetricProperties(master);
@@ -191,7 +179,7 @@ export class UrbanParametricSync {
    * Casa os membros existentes com os gerados (mesmo papel, mesma ordem) para manter
    * id, estilo, camada e bloqueio; sobras geradas são criadas, sobras antigas removidas.
    */
-  static reconcile(existing, generated, { restyle = false } = {}) {
+  static reconcile(existing, generated) {
     const byPapel = (list) => {
       const m = new Map();
       for (const f of list) {
@@ -221,8 +209,8 @@ export class UrbanParametricSync {
           properties: { ...(ex.properties || {}), ...gen.properties },
           id: ex.id,
           layerId: ex.layerId || gen.layerId,
-          style: restyle ? gen.style : (ex.style || gen.style),
-          color: restyle ? gen.color : (ex.color || gen.color),
+          style: ex.style || gen.style,
+          color: ex.color || gen.color,
           locked: ex.locked,
           createdAt: ex.createdAt || gen.createdAt
         });
@@ -247,6 +235,8 @@ export class UrbanParametricSync {
     const master = (app.features || []).find(f => f.id === masterId);
     const info = readGroup(master);
     if (!master || !info || info.papel !== 'mestre') return null;
+    // Blocos do kit: quem regera é o kit (ver UrbanToolController.persistBlock)
+    if (isKitBlockType(info.tipo)) return null;
     if (master.locked === true && !force) {
       UIToast.notificar({
         tipo: 'alerta',
@@ -268,8 +258,7 @@ export class UrbanParametricSync {
       const existing = this.members(app.features, info.groupId).filter(f => f.id !== master.id);
 
       this._mergeMaster(master, info.tipo, genMaster, params, info.params || {});
-      const restyle = info.tipo === 'vegetacao' && info.params?.plantType !== params.plantType;
-      const diff = this.reconcile(existing, genMembers, { restyle });
+      const diff = this.reconcile(existing, genMembers);
       this.apply(app, { updated: [master, ...diff.updated], created: diff.created, removedIds: diff.removedIds });
       return {
         created: diff.created.length,
@@ -354,7 +343,7 @@ export class UrbanParametricSync {
       const info = readGroup(f);
       if (!info) continue;
       current.add(info.groupId);
-      if (!SELECT_WHOLE_GROUP.has(info.tipo) || prev.has(info.groupId)) continue;
+      if (isKitBlockType(info.tipo) || !SELECT_WHOLE_GROUP.has(info.tipo) || prev.has(info.groupId)) continue;
       for (const m of this.members(app.features, info.groupId)) {
         if (!have.has(m.id)) { have.add(m.id); extra.push(m.id); }
       }

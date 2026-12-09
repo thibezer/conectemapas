@@ -73,7 +73,7 @@ export function vegetationScaleHandle(feat) {
 }
 
 /** Contorno da copa (em metros, centrado na origem) de raio r. */
-function vegetationOutline(forma, r) {
+export function vegetationOutline(forma, r) {
   const pts = [];
   const push = (rad, th) => pts.push([rad * Math.cos(th), rad * Math.sin(th)]);
   const N = { nuvem: 56, circulo: 36, estrela: 28, palma: 36, moita: 40, roseta: 60, mancha: 40 }[forma] || 36;
@@ -93,7 +93,7 @@ function vegetationOutline(forma, r) {
 }
 
 /** Traços internos da copa (em metros). */
-function vegetationDetails(detalhe, r) {
+export function vegetationDetails(detalhe, r) {
   const out = [];
   if (detalhe === 'galhos' || detalhe === 'raios') {
     const n = detalhe === 'galhos' ? 6 : 8;
@@ -138,8 +138,11 @@ export function readGroup(feat) {
   const pr = feat?.properties;
   if (!pr || !pr[GRUPO_PROPS.id] || !pr[GRUPO_PROPS.tipo]) return null;
   let params = null;
-  if (pr[GRUPO_PROPS.params]) {
-    try { params = JSON.parse(pr[GRUPO_PROPS.params]); } catch { params = null; }
+  const raw = pr[GRUPO_PROPS.params];
+  if (raw && typeof raw === 'object') {
+    params = raw; // o kit grava os parâmetros como objeto; o formato antigo do app era texto JSON
+  } else if (raw) {
+    try { params = JSON.parse(raw); } catch { params = null; }
   }
   return { groupId: pr[GRUPO_PROPS.id], tipo: pr[GRUPO_PROPS.tipo], papel: pr[GRUPO_PROPS.papel] || 'membro', params };
 }
@@ -711,184 +714,6 @@ export class UrbanGenerator {
       papel: 'mestre',
       params: { signType: typeKey, detail, rotation }
     });
-  }
-
-  /**
-   * Cria uma planta em VISTA EM PLANTA: mestre (Point, centro/tronco) + copa (Polygon em metros)
-   * + traços internos (LineString). Tudo cresce/encolhe com o zoom, pois está em escala real.
-   * @param {[number, number]} coord [lat, lng]
-   * @param {Object} opts { plantType, diameter (m), layerId, groupId }
-   * @returns {Array<Object>} [mestre, copa, ...detalhes] ou [] se a coordenada for inválida
-   */
-  static createVegetation(coord, opts = {}) {
-    if (!Array.isArray(coord) || !Number.isFinite(coord[0]) || !Number.isFinite(coord[1])) return [];
-    const typeKey = VEGETATION_CATALOG[opts.plantType] ? opts.plantType : 'arvore_copa';
-    const spec = VEGETATION_CATALOG[typeKey];
-    const raw = Number(opts.diameter);
-    const { min, max } = VEGETATION_DIAMETER_RANGE;
-    const diameter = Number.isFinite(raw) && raw > 0 ? Math.min(max, Math.max(min, raw)) : spec.diameter;
-    const r = diameter / 2;
-    const layerId = opts.layerId || URBAN_LAYER_IDS.vegetation;
-    const groupId = opts.groupId || makeId('grp_veg');
-    const now = new Date().toISOString();
-    const frame = createLocalFrame([coord[0], coord[1]]);
-    const toLL = ([x, y]) => frame.toLatLng([x, y]);
-
-    const master = {
-      id: makeId('exp_veg'),
-      name: spec.label,
-      layerId,
-      type: 'Point',
-      coordinates: [coord[0], coord[1]],
-      category: 'Vegetação',
-      color: spec.color,
-      style: {
-        fillColor: '#7c4a1e', fillOpacity: 1, strokeColor: '#ffffff', strokeWidth: 1,
-        markerIcon: 'pin', markerSize: 7, showLabel: false
-      },
-      properties: { tipo_urbano: 'vegetacao', especie: typeKey, diametro_copa_m: `${diameter.toFixed(1)} m` },
-      createdAt: now
-    };
-    tagGroup(master, { groupId, tipo: 'vegetacao', papel: 'mestre', params: { plantType: typeKey, diameter } });
-    const created = [master];
-
-    const canopy = {
-      id: makeId('exp_copa'),
-      name: `${spec.label} (copa)`,
-      layerId,
-      type: 'Polygon',
-      coordinates: vegetationOutline(spec.forma, r).map(toLL),
-      category: 'Vegetação',
-      color: spec.color,
-      style: {
-        fillColor: spec.color,
-        fillOpacity: spec.forma === 'mancha' ? 0.25 : 0.4,
-        strokeColor: spec.color,
-        strokeWidth: 1.5,
-        ...(spec.forma === 'mancha' ? { strokeDashArray: '4, 3' } : {}),
-        showLabel: false
-      },
-      properties: { tipo_urbano: 'vegetacao_copa', especie: typeKey },
-      createdAt: now
-    };
-    canopy.properties = { ...canopy.properties, ...FeatureGeometryUtils.computeMetricProperties(canopy) };
-    tagGroup(canopy, { groupId, tipo: 'vegetacao', papel: 'copa' });
-    created.push(canopy);
-
-    vegetationDetails(spec.detalhe, r).forEach((seg, i) => {
-      const line = {
-        id: makeId('exp_ramo'),
-        name: `${spec.label} (detalhe ${i + 1})`,
-        layerId,
-        type: 'LineString',
-        coordinates: seg.map(toLL),
-        category: 'Vegetação',
-        color: spec.color,
-        style: { strokeColor: spec.color, strokeWidth: 1, showLabel: false },
-        properties: { tipo_urbano: 'vegetacao_detalhe', especie: typeKey },
-        createdAt: now
-      };
-      tagGroup(line, { groupId, tipo: 'vegetacao', papel: 'detalhe' });
-      created.push(line);
-    });
-    return created;
-  }
-
-  /**
-   * Gera faixa de pedestres (zebra) ao longo de uma linha transversal à via.
-   * @param {Array<[number, number]>} lineCoords Pelo menos 2 pontos definindo a travessia
-   * @param {Object} opts
-   * @param {number} [opts.crosswalkDepth=3.0] Comprimento de cada barra no sentido da via (m)
-   * @param {number} [opts.stripeWidth=0.45] Largura da barra branca (m)
-   * @param {number} [opts.gapWidth=0.45] Espaço entre barras (m)
-   */
-  static createCrosswalk(lineCoords, opts = {}) {
-    if (!Array.isArray(lineCoords) || lineCoords.length < 2) return [];
-    const pStart = lineCoords[0];
-    const pEnd = lineCoords[lineCoords.length - 1];
-    if (!Array.isArray(pStart) || !Array.isArray(pEnd)) return [];
-
-    const depth = Math.max(1.2, Number(opts.crosswalkDepth) || 3.0);
-    const stripeW = Math.max(0.25, Number(opts.stripeWidth) || 0.45);
-    const gapW = Math.max(0.25, Number(opts.gapWidth) || 0.45);
-    const layerId = opts.layerId || URBAN_LAYER_IDS.signage;
-
-    const frame = createLocalFrame(pStart);
-    const a = frame.toXY(pStart);
-    const b = frame.toXY(pEnd);
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const totalLen = Math.hypot(dx, dy);
-    if (totalLen < 1) return [];
-
-    const ux = dx / totalLen;
-    const uy = dy / totalLen;
-    const nx = -uy;
-    const ny = ux;
-    const halfD = depth / 2;
-
-    const step = stripeW + gapW;
-    const count = Math.max(2, Math.floor((totalLen + gapW) / step));
-    const stripes = [];
-    const now = new Date().toISOString();
-    const groupId = opts.groupId || makeId('grp_faixa');
-
-    // Linha-guia: MESTRE da faixa (mover/redimensionar a linha regera as barras)
-    const guide = {
-      id: makeId('exp_faixa_eixo'),
-      name: 'Linha da Faixa de Pedestres',
-      layerId,
-      type: 'LineString',
-      coordinates: [[pStart[0], pStart[1]], [pEnd[0], pEnd[1]]],
-      category: 'Sinalização Horizontal',
-      color: '#e2e8f0',
-      style: { strokeColor: '#e2e8f0', strokeWidth: 1, strokeDashArray: '3, 4', showLabel: false },
-      properties: { tipo_urbano: 'sinalizacao_horizontal', subtipo: 'linha_faixa_pedestres' },
-      createdAt: now
-    };
-    guide.properties = { ...guide.properties, ...FeatureGeometryUtils.computeMetricProperties(guide) };
-    tagGroup(guide, { groupId, tipo: 'faixa', papel: 'mestre', params: { crosswalkDepth: depth } });
-
-    for (let i = 0; i < count; i++) {
-      const s0 = i * step;
-      const s1 = Math.min(totalLen, s0 + stripeW);
-      if (s1 - s0 < 0.15) continue;
-
-      const c0 = [a[0] + ux * s0, a[1] + uy * s0];
-      const c1 = [a[0] + ux * s1, a[1] + uy * s1];
-      const poly2D = [
-        [c0[0] - nx * halfD, c0[1] - ny * halfD],
-        [c1[0] - nx * halfD, c1[1] - ny * halfD],
-        [c1[0] + nx * halfD, c1[1] + ny * halfD],
-        [c0[0] + nx * halfD, c0[1] + ny * halfD]
-      ];
-      const coords = poly2D.map(frame.toLatLng);
-      const feat = {
-        id: makeId('exp_faixa'),
-        name: `Faixa Pedestres #${i + 1}`,
-        layerId,
-        type: 'Polygon',
-        coordinates: coords,
-        category: 'Sinalização Horizontal',
-        color: '#ffffff',
-        style: {
-          fillColor: '#ffffff',
-          fillOpacity: 0.92,
-          strokeColor: '#cbd5e1',
-          strokeWidth: 1,
-          showLabel: false
-        },
-        properties: {
-          tipo_urbano: 'sinalizacao_horizontal',
-          subtipo: 'faixa_pedestres'
-        },
-        createdAt: now
-      };
-      tagGroup(feat, { groupId, tipo: 'faixa', papel: 'barra' });
-      stripes.push(feat);
-    }
-
-    return [guide, ...stripes];
   }
 
   /**

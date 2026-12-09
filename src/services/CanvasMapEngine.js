@@ -22,6 +22,7 @@ import { BasemapCatalog } from './BasemapCatalog.js';
 import { FeatureStyle } from './FeatureStyle.js';
 import { flattenLayersVisualOrder } from './LayerOrder.js';
 import { vegetationScaleHandle } from './UrbanGenerator.js';
+import { isKitBlockType, normalizeLegacyParams, registerUrbanBlocks } from './UrbanBlocks.js';
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
 const TOOL_TO_KIT = {
@@ -114,6 +115,7 @@ export class CanvasMapEngine {
     this.onFeatureUpdated = options.onFeatureUpdated || (() => {});
     this.onFeatureOffset = options.onFeatureOffset || (() => {});
     this.onFeatureScaled = options.onFeatureScaled || (() => {});
+    this.onBlockChanged = options.onBlockChanged || (() => {});
     this.onFeatureSelected = options.onFeatureSelected || (() => {});
     this.onFeaturesSelected = options.onFeaturesSelected || (() => {});
     this.onCursorMove = options.onCursorMove || (() => {});
@@ -156,6 +158,9 @@ export class CanvasMapEngine {
     this._disposers = [];
 
     this._initMap();
+    // Definições dos blocos urbanos: antes de qualquer dado entrar no componente
+    const blocks = registerUrbanBlocks(this.host);
+    if (!blocks.ok) console.warn('[CanvasMapEngine] blocos não registrados:', blocks.erros);
     this._bindKitEvents();
     this._bindMapEvents();
 
@@ -301,6 +306,10 @@ export class CanvasMapEngine {
     });
 
     this._on('cad-feicao-criada', (e) => this._handleKitCreated(e.detail));
+    for (const type of ['cad-bloco-inserido', 'cad-bloco-regerado', 'cad-bloco-explodido']) {
+      this._on(type, (e) => this._handleKitBlock(e.detail));
+    }
+    this._on('cad-bloco-erro', (e) => console.warn('[CanvasMapEngine] bloco recusado:', e.detail));
     this._on('cad-medicao', (e) => this._handleKitMeasure(e.detail));
     this._on('cad-feicao-dividida', (e) => this._handleKitSplit(e.detail));
     this._on('cad-feicao-offset', (e) => this._handleKitOffset(e.detail));
@@ -542,6 +551,17 @@ export class CanvasMapEngine {
       if (!HIDDEN_PROPERTIES.has(key) && !key.startsWith('_')) propriedades[key] = value;
     }
     if (feat.name !== undefined) propriedades.name = feat.name;
+    // Blocos do kit: o nome do membro é o campo `nome` (a regeração o preserva se o usuário editar)
+    const group = isKitBlockType(propriedades.grupo_tipo) ? propriedades.grupo_tipo : null;
+    if (group) {
+      if (feat.name !== undefined) propriedades.nome = feat.name;
+      if (propriedades.grupo_papel === 'mestre' && typeof propriedades.grupo_params === 'string') {
+        try {
+          const fixed = normalizeLegacyParams(group, JSON.parse(propriedades.grupo_params));
+          if (fixed) propriedades.grupo_params = JSON.stringify(fixed);
+        } catch { /* parâmetros ilegíveis: o kit usa os padrões */ }
+      }
+    }
     if (feat.category !== undefined) propriedades.category = feat.category;
     if (feat.description !== undefined) propriedades.description = feat.description;
     if (feat.createdBy !== undefined) propriedades.author = feat.createdBy;
@@ -1235,6 +1255,81 @@ export class CanvasMapEngine {
     this.onFeatureCreated(raw);
     // Ferramentas de forma continuam armadas para a próxima figura (texto abre modal: não rearma)
     if (REARM_TOOLS.has(previousTool) && this._tool === 'select') this.setTool(previousTool);
+  }
+
+  // ------------------------------------------------------------------------
+  // Blocos paramétricos (o kit gera e regera; o app só guarda)
+  // ------------------------------------------------------------------------
+
+  /** Insere um bloco registrado. O kit emite `cad-bloco-inserido` e `onBlockChanged` entrega o que persistir. */
+  insertBlock(type, { layerId, guide, params, properties, style, groupId } = {}) {
+    if (!this.host?.inserirBloco) return { ok: false, motivo: 'sem-suporte' };
+    return this.host.inserirBloco(type, {
+      camadaId: layerId, guia: guide, parametros: params, propriedades: properties, estilo: style, ...(groupId ? { grupoId: groupId } : {})
+    });
+  }
+
+  /** Muda parâmetros (ou a guia) de um bloco: o kit regera só o que mudou. */
+  editBlock(groupId, { params, guide } = {}) {
+    if (!this.host?.editarBloco) return { ok: false, motivo: 'sem-suporte' };
+    return this.host.editarBloco(groupId, { ...(params ? { parametros: params } : {}), ...(guide ? { guia: guide } : {}) });
+  }
+
+  /** Feição do componente -> feição do app (mantém o que só o app conhece: bloqueio, autoria, campos ocultos). */
+  _fromFeicao(feicao, original = null) {
+    const g = feicao.geometria;
+    const coordinates = this._coordinatesOf(feicao);
+    if (!coordinates) return null;
+    const p = feicao.propriedades || {};
+    const { nome, name, category, description, author, created_at: createdAt, ...rest } = p;
+    const e = feicao.estilo || {};
+    const pick = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+    const style = {
+      ...(original?.style || {}),
+      ...pick({
+        strokeColor: e.corTraco, strokeWidth: e.espessuraTraco, fillColor: e.corPreenchimento, fillOpacity: e.opacidadePreenchimento,
+        strokeDashArray: e.dashArray, showLabel: e.mostrarRotulo, labelField: e.campoRotulo,
+        markerIcon: e.icone, markerSize: e.tamanhoIcone, markerRotation: e.rotacaoIcone
+      })
+    };
+    const kept = {};
+    for (const [key, value] of Object.entries(original?.properties || {})) {
+      if (HIDDEN_PROPERTIES.has(key) || key.startsWith('_')) kept[key] = value;
+    }
+    const out = {
+      ...(original || {}),
+      id: feicao.id,
+      layerId: feicao.camadaId,
+      type: g.tipo,
+      coordinates,
+      name: nome ?? name ?? original?.name ?? '',
+      category: category ?? original?.category,
+      color: e.corPreenchimento || e.corTraco || original?.color,
+      style,
+      properties: { ...kept, ...rest },
+      createdAt: original?.createdAt || createdAt || new Date().toISOString()
+    };
+    if (description !== undefined) out.description = description;
+    if (out.type === 'Polygon' || out.type === 'LineString') {
+      out.properties = { ...out.properties, ...FeatureGeometryUtils.computeMetricProperties(out) };
+    }
+    return out;
+  }
+
+  /** O kit gravou/regerou/explodiu um bloco: devolve ao app as feições do grupo para ele persistir. */
+  _handleKitBlock(detail) {
+    try {
+      const bloco = this.host.obterBloco(detail.grupoId);
+      if (!bloco) return;
+      const features = [bloco.mestre, ...bloco.membros]
+        .filter(Boolean)
+        .map(f => this._fromFeicao(f, this._featureMap.get(f.id)))
+        .filter(Boolean);
+      const removedIds = (detail.removidasIds || []).map(String);
+      this.onBlockChanged({ type: detail.tipo, groupId: detail.grupoId, features, removedIds, event: detail });
+    } catch (err) {
+      console.warn('[CanvasMapEngine] falha ao sincronizar bloco:', err);
+    }
   }
 
   _handleKitMeasure(info) {

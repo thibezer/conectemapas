@@ -137,20 +137,6 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   assert.strictEqual(sign.style.markerIcon, TRAFFIC_SIGN_CATALOG.velocidade.icon);
   assert(sign.name.includes('40 km/h'));
 
-  const ref = [-23.766, -53.320];
-  const perDeg = Geodesy.metersPerDegree(ref[0]);
-  const crosswalkLine = [
-    ref,
-    [ref[0], ref[1] + 9 / perDeg.lng]
-  ];
-  const all = UrbanGenerator.createCrosswalk(crosswalkLine, { crosswalkDepth: 3 });
-  assert.strictEqual(all[0].type, 'LineString', 'primeiro item é a linha-guia (mestre)');
-  assert.strictEqual(readGroup(all[0]).papel, 'mestre');
-  const stripes = all.slice(1);
-  assert(stripes.length >= 8, `Gera múltiplas barras brancas na faixa (${stripes.length})`);
-  assert.strictEqual(stripes[0].type, 'Polygon');
-  assert.strictEqual(stripes[0].layerId, URBAN_LAYER_IDS.signage);
-  assert.strictEqual(readGroup(stripes[0]).groupId, readGroup(all[0]).groupId, 'barras no mesmo grupo');
   console.log('✔ Sinalização vertical e horizontal passou');
 }
 
@@ -442,58 +428,19 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   console.log('✔ Fluxo Detectar Quadras (controlador) passou');
 }
 
-// ---- Vegetação em planta (copa em metros) ------------------------------------
+// ---- Vegetação: alça de escala do kit (a geração em si é do bloco `vegetacao`: ver test_urban_blocks.js) ----
 {
-  const ref = [-23.766, -53.32];
-  const group = UrbanGenerator.createVegetation(ref, { plantType: 'arvore_copa', diameter: 8 });
-  const [master, canopy, ...details] = group;
-  assert.strictEqual(master.type, 'Point');
-  assert.strictEqual(master.layerId, URBAN_LAYER_IDS.vegetation);
-  assert.strictEqual(readGroup(master).tipo, 'vegetacao');
-  assert.strictEqual(canopy.type, 'Polygon');
-  assert.ok(details.length === 6 && details.every(d => d.type === 'LineString'), 'galhos da árvore');
-  // Escala real: a área da copa em nuvem (r=4 m, ~0,9–1,0) fica entre 40 e 51 m²
-  const area = FeatureGeometryUtils.computeMetricProperties(canopy);
-  const m2 = Number(String(area.area_m2 ?? area.area ?? '').toString().replace(/[^\d.,-]/g, '').replace(',', '.'));
-  if (Number.isFinite(m2) && m2 > 0) assert.ok(m2 > 35 && m2 < 52, `área da copa em m² (${m2})`);
-  assert.deepStrictEqual(UrbanGenerator.createVegetation([NaN, 1]), [], 'coordenada inválida');
-  assert.strictEqual(readGroup(UrbanGenerator.createVegetation([1, 2], { plantType: 'xx', diameter: 9999 })[0]).params.diameter, 40, 'tipo inválido → padrão e diâmetro limitado');
-  Object.keys(VEGETATION_CATALOG).forEach(k => {
-    const g = UrbanGenerator.createVegetation(ref, { plantType: k });
-    assert.ok(g.length >= 2 && g[1].coordinates.length >= 12, `${k} gera contorno`);
-  });
-
-  const app = {
-    layers: UrbanGenerator.ensureUrbanLayers([]).layers,
-    features: [...group], pushHistory: () => {}, saveFeaturesBulk: () => {}, removeFeaturesBulk: () => {},
-    saveMetadata: () => {}, refreshMapAndTable: () => {},
-    mapEngine: { updateFeature() {}, removeFeature() {}, selectFeatures() {} }, headerBar: { syncItems() {} }
+  const mestre = {
+    id: 'v1', type: 'Point', coordinates: [-23.766, -53.32],
+    properties: { grupo_id: 'g', grupo_tipo: 'vegetacao', grupo_papel: 'mestre', grupo_params: JSON.stringify({ plantType: 'conifera', diameter: 5 }) }
   };
-  const n = app.features.length;
-  const ids = app.features.map(f => f.id);
-  UrbanParametricSync.regenerate(app, master.id, { plantType: 'conifera', diameter: 5 }, { history: false });
-  const copa = app.features.find(f => readGroup(f)?.papel === 'copa');
-  assert.strictEqual(copa.id, canopy.id, 'mantém o id da copa');
-  assert.strictEqual(copa.style.fillColor, VEGETATION_CATALOG.conifera.color, 'recolore ao trocar o tipo');
-  assert.strictEqual(copa.coordinates.length, 28, 'contorno de conífera');
-  assert.strictEqual(app.features.filter(f => readGroup(f)?.papel === 'detalhe').length, 0, 'conífera sem galhos (removidos)');
-  assert.ok(app.features.length < n && ids.includes(master.id));
-  assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
-
-  // Alça de escala (kit): só o mestre, com o raio da copa; escalar pelo mapa regera no tamanho novo
-  const mestre = app.features.find(f => readGroup(f)?.papel === 'mestre');
   const handle = vegetationScaleHandle(mestre);
   assert.deepStrictEqual(handle.centro, mestre.coordinates);
   assert.strictEqual(handle.raioM, 2.5, 'raio = diâmetro/2');
-  assert.strictEqual(vegetationScaleHandle(app.features.find(f => readGroup(f)?.papel === 'copa')), null, 'membros não têm alça');
-  const selecionados = [];
-  app.mapEngine.selectFeatures = (ids) => selecionados.push(...ids);
-  UrbanToolController.applyScale(app, mestre, 7);
-  assert.strictEqual(readGroup(mestre).params.diameter, 14, 'raio 7 m → diâmetro 14 m');
-  assert.ok(selecionados.length >= 2, 'mantém a planta selecionada');
-  UrbanToolController.applyScale(app, mestre, 9999);
-  assert.strictEqual(readGroup(mestre).params.diameter, 40, 'limitado ao máximo');
-  console.log('✔ Vegetação em planta passou');
+  const copa = { id: 'c1', type: 'Polygon', coordinates: [], properties: { grupo_id: 'g', grupo_tipo: 'vegetacao', grupo_papel: 'copa_conifera' } };
+  assert.strictEqual(vegetationScaleHandle(copa), null, 'membros não têm alça');
+  assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
+  console.log('✔ Vegetação: alça de escala passou');
 }
 
 console.log('🎉 Todos os testes do módulo Experimental Urbano passaram!');

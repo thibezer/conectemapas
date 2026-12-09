@@ -6,7 +6,8 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { computeExperimentalState } from '../components/ExperimentalRibbon.js';
-import { UrbanGenerator, makeId, readGroup, tagGroup } from '../services/UrbanGenerator.js';
+import { UrbanGenerator, VEGETATION_CATALOG, VEGETATION_DIAMETER_RANGE, makeId, readGroup, tagGroup } from '../services/UrbanGenerator.js';
+import { isKitBlockType, nearestCrosswalkDepth } from '../services/UrbanBlocks.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 import { detectBlocks } from '../services/UrbanBlockDetector.js';
 import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
@@ -94,6 +95,10 @@ export class UrbanToolController {
     if (this.isReadOnly()) return;
     const master = UrbanParametricSync.findMaster(app.features, groupId);
     if (!master) return;
+    if (isKitBlockType(readGroup(master)?.tipo)) {
+      this._editKitBlock(app, master, { [path]: path === 'crosswalkDepth' ? nearestCrosswalkDepth(value) : value }, `Editar "${master.name}"`);
+      return;
+    }
     const res = UrbanParametricSync.regenerate(app, master.id, { [path]: value }, { label: `Editar "${master.name}"` });
     if (res) {
       app.layerPanel?.refreshSelectedFeature?.(master, { immediate: true });
@@ -108,13 +113,75 @@ export class UrbanToolController {
     if (!info || info.tipo !== 'vegetacao') return;
     const master = UrbanParametricSync.findMaster(app.features, info.groupId);
     if (!master) return;
-    const res = UrbanParametricSync.regenerate(app, master.id, { diameter: Number(radiusMeters) * 2 }, { label: `Escalar "${master.name}"` });
-    if (res) {
-      app.layerPanel?.refreshSelectedFeature?.(master, { immediate: true });
+    if (this._editKitBlock(app, master, { diameter: Number(radiusMeters) * 2 }, `Escalar "${master.name}"`)) {
       // mantém a planta selecionada: a alça continua ali para ajustar de novo
       app.mapEngine?.selectFeatures?.(UrbanParametricSync.members(app.features, info.groupId).map(f => f.id));
-      this.sync(app);
     }
+  }
+
+  /** Bloco do kit: o kit regera; o app só pede (um passo de histórico) e persiste o que voltar em `persistBlock`. */
+  static _editKitBlock(app, master, params, label) {
+    const info = readGroup(master);
+    ShortcutsController.pushHistory(app, label);
+    const r = app.mapEngine?.editBlock?.(info.groupId, { params });
+    if (!r?.ok) {
+      UIToast.notificar({ tipo: 'alerta', titulo: 'Bloco', mensagem: `Não foi possível alterar "${master.name}": ${r?.detalhe || r?.motivo || 'bloco não registrado'}.`, duracao: 4000 });
+      return false;
+    }
+    const fresh = UrbanParametricSync.findMaster(app.features, info.groupId) || master;
+    app.layerPanel?.refreshSelectedFeature?.(fresh, { immediate: true });
+    this.sync(app);
+    return true;
+  }
+
+  /**
+   * O kit criou, regerou ou explodiu um bloco: grava no app o que mudou (mestre e membros), em lote.
+   * @param {{type:string, groupId:string, features:Object[], removedIds:string[]}} change
+   */
+  static persistBlock(app, { features = [], removedIds = [] } = {}) {
+    const existing = new Map((app.features || []).map(f => [f.id, f]));
+    const created = [];
+    const updated = [];
+    for (const feat of features) {
+      const prev = existing.get(feat.id);
+      this._decorateBlockFeature(feat, prev);
+      if (!prev) created.push(feat);
+      else if (!this._sameFeature(prev, feat)) updated.push(feat);
+    }
+    const removed = removedIds.filter(id => existing.has(id));
+    if (created.length === 0 && updated.length === 0 && removed.length === 0) return;
+    UrbanParametricSync.apply(app, { updated, created, removedIds: removed });
+    this.sync(app);
+  }
+
+  static _sameFeature(a, b) {
+    const sig = (f) => JSON.stringify([f.coordinates, f.name, f.layerId, f.style, f.properties, f.color, f.category]);
+    return sig(a) === sig(b);
+  }
+
+  /** Campos do mestre que o kit não conhece (nome e cor da espécie) acompanham os parâmetros. */
+  static _decorateBlockFeature(feat, prev) {
+    const g = readGroup(feat);
+    if (!g || g.papel !== 'mestre' || g.tipo !== 'vegetacao') return;
+    const type = VEGETATION_CATALOG[g.params?.plantType] ? g.params.plantType : 'arvore_copa';
+    const spec = VEGETATION_CATALOG[type];
+    const prevLabel = VEGETATION_CATALOG[prev?.properties?.especie]?.label;
+    if (!prev || feat.name === prevLabel || !feat.name) feat.name = spec.label;
+    feat.color = spec.color;
+    const d = Number(g.params?.diameter);
+    feat.properties = {
+      ...feat.properties,
+      especie: type,
+      ...(Number.isFinite(d) ? { diametro_copa_m: `${d.toFixed(1)} m` } : {})
+    };
+  }
+
+  /** Insere um bloco do kit na camada e devolve o resultado do kit (o app persiste via `persistBlock`). */
+  static _insertKitBlock(app, type, historyLabel, opts) {
+    ShortcutsController.pushHistory(app, historyLabel);
+    const r = app.mapEngine?.insertBlock?.(type, opts);
+    if (r?.ok && app.collabHub) FeatureSyncController.recordAudit(app, `${historyLabel}: bloco ${type}`, 'Urbanismo');
+    return r;
   }
 
   static sync(app) {
@@ -566,13 +633,21 @@ export class UrbanToolController {
     }
 
     if (mode === 'plant' && rawFeature.type === 'Point') {
-      const plant = UrbanGenerator.createVegetation(rawFeature.coordinates, {
-        plantType: params.plantType || 'arvore_copa',
-        diameter: params.plantDiameter,
-        layerId: layerIds.vegetation
+      const type = VEGETATION_CATALOG[params.plantType] ? params.plantType : 'arvore_copa';
+      const spec = VEGETATION_CATALOG[type];
+      const raw = Number(params.plantDiameter);
+      const { min, max } = VEGETATION_DIAMETER_RANGE;
+      const diameter = Number.isFinite(raw) && raw > 0 ? Math.min(max, Math.max(min, raw)) : spec.diameter;
+      const r = this._insertKitBlock(app, 'vegetacao', 'Inserir Vegetação', {
+        layerId: layerIds.vegetation,
+        groupId: makeId('grp_veg'),
+        guide: { tipo: 'Point', coordenada: [rawFeature.coordinates[0], rawFeature.coordinates[1]] },
+        params: { plantType: type, diameter },
+        properties: { name: spec.label, category: 'Vegetação', tipo_urbano: 'vegetacao', especie: type, diametro_copa_m: `${diameter.toFixed(1)} m` },
+        style: { corPreenchimento: '#7c4a1e', opacidadePreenchimento: 1, corTraco: '#ffffff', espessuraTraco: 1, icone: 'pin', tamanhoIcone: 7, mostrarRotulo: false }
       });
-      if (plant.length > 0) {
-        this._commitCreatedFeatures(app, plant, 'Inserir Vegetação', `"${plant[0].name}" inserida.`, { selectCreated: false });
+      if (r?.ok) {
+        UIToast.notificar({ tipo: 'sucesso', titulo: 'Inserir Vegetação', mensagem: `"${spec.label}" inserida.`, duracao: 3500 });
       } else {
         this._warnNothingCreated('Inserir Vegetação', 'Posição inválida para a vegetação.');
       }
@@ -580,14 +655,28 @@ export class UrbanToolController {
     }
 
     if (mode === 'crosswalk' && rawFeature.type === 'LineString') {
-      const stripes = UrbanGenerator.createCrosswalk(rawFeature.coordinates, {
-        crosswalkDepth: params.crosswalkDepth ?? 3.0,
-        layerId: layerIds.signage
-      });
-      if (stripes.length > 1) {
-        this._commitCreatedFeatures(app, stripes, 'Criar Faixa de Pedestres', `Faixa com ${stripes.length - 1} barras gerada.`, { selectCreated: false });
-      } else {
+      const coords = rawFeature.coordinates;
+      const a = coords[0];
+      const b = coords[coords.length - 1];
+      const widthM = Array.isArray(a) && Array.isArray(b)
+        ? Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180))
+        : 0;
+      if (widthM < 1) {
         this._warnNothingCreated('Criar Faixa de Pedestres', 'A linha precisa ter pelo menos 1 m de largura, atravessando a rua.');
+        return true;
+      }
+      const r = this._insertKitBlock(app, 'faixa', 'Criar Faixa de Pedestres', {
+        layerId: layerIds.signage,
+        groupId: makeId('grp_faixa'),
+        guide: { tipo: 'LineString', coordenadas: [[a[0], a[1]], [b[0], b[1]]] },
+        params: { crosswalkDepth: nearestCrosswalkDepth(params.crosswalkDepth ?? 3) },
+        properties: { name: 'Linha da Faixa de Pedestres', category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'linha_faixa_pedestres' },
+        style: { corTraco: '#e2e8f0', espessuraTraco: 1, dashArray: '3, 4', mostrarRotulo: false }
+      });
+      if (r?.ok) {
+        UIToast.notificar({ tipo: 'sucesso', titulo: 'Criar Faixa de Pedestres', mensagem: `Faixa com ${r.criadas - 1} barras gerada.`, duracao: 3500 });
+      } else {
+        this._warnNothingCreated('Criar Faixa de Pedestres', 'Não foi possível gerar a faixa com este traçado.');
       }
       return true;
     }
