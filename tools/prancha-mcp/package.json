@@ -1,0 +1,13 @@
+{
+  "name": "prancha-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor MCP que deixa o Claude ver e editar a prancha (PrintComposer) do ConecteMapas",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "playwright-core": "^1.50.0",
+    "zod": "^3.24.0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "prancha": {
+      "command": "node",
+      "args": ["tools/prancha-mcp/server.mjs"]
+    }
+  }
+}
