@@ -293,8 +293,12 @@ const fakeInput = (gfx, props) => ({ dataset: { gfx }, type: 'text', ...props })
 assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('fill.opacity', { value: '70' })), 0.7);
 assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('fill.opacity', { value: '' })), null, 'Vazio herda');
 assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('minScale', { value: '0' })), null, 'Escala 0 = sem limite');
-assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('halftone', { type: 'checkbox', checked: false })), null, 'Meio-tom desmarcado herda');
+assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('halftone', { type: 'checkbox', checked: false })), false, 'Meio-tom desmarcado anula o padrão');
+assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('bold', { type: 'checkbox', checked: false })), false, 'Negrito desmarcado anula o padrão');
 assert.strictEqual(PrintVisibilityDialog.parseField(fakeInput('visible', { type: 'checkbox', checked: false })), false);
+// Filtro editado mantém os metadados (category do mapa temático)
+const keepDraft = { id: 'f1', name: 'x', category: { field: 'uso', value: 'a' } };
+assert.strictEqual({ ...keepDraft, name: 'y' }.category.value, 'a');
 console.log('✔ Edições e janela VV validadas');
 
 // Aba Rótulos

@@ -166,7 +166,9 @@ export class PrintVisibilityDialog {
     const dis = locked ? 'disabled' : '';
     const project = composer.library?.viewTemplates || [];
     const current = view.template;
-    const option = (t) => `<option value="${esc(t.id)}" ${current?.id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`;
+    // ui-select não pré-seleciona a 1ª opção: sem modelo vinculado, o primeiro da lista fica marcado
+    const pickId = current?.id || (project[0] || BUILTIN_TEMPLATES[0])?.id;
+    const option = (t, prefix = '') => `<option value="${esc(t.id)}" ${pickId === t.id ? 'selected' : ''}>${prefix}${esc(t.name)}</option>`;
     return `
       <div class="cm-vv-template-bar">
         <span class="cm-vv-muted">Modelo de vista:</span>
@@ -179,8 +181,8 @@ export class PrintVisibilityDialog {
         ` : '<span>Nenhum</span>'}
         <span class="cm-vv-grow"></span>
         <ui-select inline tamanho="sm" class="cm-native-select" data-vv-tpl-pick aria-label="Modelo" ${dis}>
-          ${project.length ? `<optgroup label="Do projeto">${project.map(option).join('')}</optgroup>` : ''}
-          <optgroup label="Prontos">${BUILTIN_TEMPLATES.map(option).join('')}</optgroup>
+          ${project.map(t => option(t, 'Projeto: ')).join('')}
+          ${BUILTIN_TEMPLATES.map(t => option(t, 'Pronto: ')).join('')}
         </ui-select>
         <button type="button" class="cm-vv-btn" data-vv-action="tpl-assign" ${dis} title="As seções do modelo passam a controlar este mapa">Vincular</button>
         <button type="button" class="cm-vv-btn" data-vv-action="tpl-apply-once" ${dis} title="Copia as configurações do modelo, sem vínculo">Aplicar uma vez</button>
@@ -340,8 +342,8 @@ export class PrintVisibilityDialog {
           <ui-select inline tamanho="sm" class="cm-native-select cm-vv-select" data-gfx="fill.pattern" ${dis} aria-label="Padrão do preenchimento">${fillOptions}</ui-select>
         </div>
       </td>
-      <td class="cm-vv-cell cm-vv-center ${mark(o.halftone)}">
-        <input type="checkbox" data-gfx="halftone" ${o.halftone ? 'checked' : ''} ${dis} aria-label="Meio-tom" title="Meio-tom: apaga a camada sem ocultá-la" />
+      <td class="cm-vv-cell cm-vv-center ${mark(o.halftone !== undefined)}">
+        <input type="checkbox" data-gfx="halftone" ${g.halftone ? 'checked' : ''} ${dis} aria-label="Meio-tom" title="Meio-tom: apaga a camada sem ocultá-la" />
       </td>
       ${this.effectsCell(g, o, disabled, opts)}
     `;
@@ -615,7 +617,7 @@ export class PrintVisibilityDialog {
       ` : '<div class="cm-vv-empty cm-vv-empty--small">Nenhum filtro nesta vista. Adicione um da biblioteca abaixo.</div>'}
       <div class="cm-vv-toolbar cm-vv-toolbar--spaced">
         <ui-select inline tamanho="sm" class="cm-native-select" data-vv-add-filter aria-label="Filtro da biblioteca" ${dis || (available.length ? '' : 'disabled')}>
-          ${available.length ? available.map(f => `<option value="${esc(f.id)}">${esc(f.name || 'Filtro')}</option>`).join('') : '<option value="">Todos os filtros já estão na vista</option>'}
+          ${available.length ? available.map((f, i) => `<option value="${esc(f.id)}" ${i === 0 ? 'selected' : ''}>${esc(f.name || 'Filtro')}</option>`).join('') : '<option value="">Todos os filtros já estão na vista</option>'}
         </ui-select>
         <button type="button" class="cm-vv-btn" data-vv-action="filter-add" ${dis || (available.length ? '' : 'disabled')}>Adicionar à vista</button>
       </div>
@@ -659,10 +661,10 @@ export class PrintVisibilityDialog {
           ${(composer.layers || []).map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}
         </ui-select>
         <ui-select inline tamanho="sm" class="cm-native-select" data-vv-cat="field" aria-label="Campo" ${dis}>
-          ${fields.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('')}
+          ${fields.map(([id, label], i) => `<option value="${esc(id)}" ${i === 0 ? 'selected' : ''}>${esc(label)}</option>`).join('')}
         </ui-select>
         <ui-select inline tamanho="sm" class="cm-native-select" data-vv-cat="palette" aria-label="Paleta" ${dis}>
-          ${Object.entries(CATEGORY_PALETTES).map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`).join('')}
+          ${Object.entries(CATEGORY_PALETTES).map(([id, p], i) => `<option value="${id}" ${i === 0 ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
         </ui-select>
         <button type="button" class="cm-vv-btn" data-vv-action="filter-categories" ${dis}>Gerar filtros</button>
       </div>
@@ -850,7 +852,9 @@ export class PrintVisibilityDialog {
     const path = input.dataset.gfx;
     if (input.type === 'checkbox') {
       if (path === 'visible' || path === 'show' || path === 'enabled' || path === 'halo') return input.checked;
-      return input.checked ? true : null; // meio-tom, halo: desmarcado volta a herdar
+      // Negrito, curvo e meio-tom: desmarcado grava false, para anular um padrão ligado em "Todas/Todos"
+      if (path === 'bold' || path === 'curved' || path === 'halftone') return input.checked;
+      return input.checked ? true : null;
     }
     const raw = input.value;
     if (raw === '' || raw === null) return null;
@@ -1098,7 +1102,7 @@ export class PrintVisibilityDialog {
         return;
       }
       const isNew = !draft.id;
-      const saved = { id: draft.id || `flt-${Date.now().toString(36)}`, name, layerIds: draft.layerIds || [], query: draft.query };
+      const saved = { ...draft, id: draft.id || `flt-${Date.now().toString(36)}`, name, layerIds: draft.layerIds || [], query: draft.query };
       const ok = composer.updateLibrary(lib => {
         const i = lib.filters.findIndex(f => f.id === saved.id);
         if (i >= 0) lib.filters[i] = saved;
