@@ -482,107 +482,133 @@ export class PrintItemsManager {
   /**
    * Modelo único da seta norte (viewBox 0–100): a tela monta o SVG e o exportador desenha os
    * mesmos polígonos/círculos/letra no canvas/PDF. Mexer aqui muda os dois.
+   *
+   * Geometria gerada por rotação de um único "espigão" (meia-ponta preta à direita de quem
+   * vai do centro à ponta, meia-ponta branca à esquerda), então N/E/S/W e as diagonais ficam
+   * rigorosamente iguais entre si. O centro da rosa é (50, 59); a faixa de cima é só da letra N.
+   * @param {string} style classic | compass | star8 | technical | modern
+   * @param {string} color cor principal
+   * @param {string} [paper='#ffffff'] cor das meias-pontas "claras" (use o fundo em mapas escuros)
    * @returns {{ circles: Array, polys: Array, text: object }}
    */
-  static northArrowModel(style = 'classic', color = '#000000') {
+  static northArrowModel(style = 'classic', color = '#000000', paper = '#ffffff') {
     const B = this.sanitizeColor(color, '#000000');
-    const raw = this.northArrowRawModel(style, B);
-    // O desenho encolhe e desce para sobrar uma faixa no topo: o "N" fica sempre fora da seta e do círculo
-    const S = 0.8, CY = 57;
-    const mx = (v) => 50 + (v - 50) * S;
-    const my = (v) => CY + (v - 50) * S;
-    return {
-      circles: raw.circles.map(c => ({ ...c, r: c.r * S, w: c.w * S, dash: c.dash ? c.dash.map(d => d * S) : null, cy: CY })),
-      polys: raw.polys.map(p => ({ ...p, pts: p.pts.map(([x, y]) => [mx(x), my(y)]), w: p.w * S })),
-      text: { x: 50, y: 14, size: 13, fill: B }
+    const P = this.sanitizeColor(paper, '#ffffff');
+    const CX = 50, CY = 59;
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const rad = (deg) => (deg * Math.PI) / 180;
+    // a: distância ao longo do eixo (do centro para a ponta); s: lado (positivo = direita)
+    const at = (ang, a, s) => {
+      const t = rad(ang);
+      return [r3(CX + a * Math.sin(t) + s * Math.cos(t)), r3(CY - a * Math.cos(t) + s * Math.sin(t))];
     };
-  }
-
-  /** Geometria de cada estilo no viewBox 0–100, sem a letra N (posicionada por `northArrowModel`) */
-  static northArrowRawModel(style, B) {
-    const Wt = '#ffffff';
     const poly = (pts, fill, stroke = null, w = 1) => ({ pts, fill, stroke, w });
+    // Espigão: ponta em `tip`, ombros a `base` com meia-largura `half`, entalhe em `notch`
+    const spike = (ang, tip, half, base, notch, w = 0.9) => [
+      poly([at(ang, tip, 0), at(ang, base, half), at(ang, notch, 0)], B, B, w),
+      poly([at(ang, tip, 0), at(ang, base, -half), at(ang, notch, 0)], P, B, w)
+    ];
+    const four = (fn) => [0, 90, 180, 270].flatMap(fn);
+    const diag = (fn) => [45, 135, 225, 315].flatMap(fn);
+    const text = { x: 50, y: 14, size: 14, fill: B };
+
     if (style === 'compass') {
       return {
-        circles: [
-          { r: 46, w: 2, dash: null },
-          { r: 40, w: 0.75, dash: [2, 2] }
-        ],
-        polys: [
-          poly([[50, 10], [58, 45], [50, 40]], B),
-          poly([[50, 10], [42, 45], [50, 40]], Wt, B, 0.75),
-          poly([[50, 90], [58, 55], [50, 60]], Wt, B, 0.75),
-          poly([[50, 90], [42, 55], [50, 60]], B),
-          poly([[90, 50], [55, 58], [60, 50]], Wt, B, 0.75),
-          poly([[90, 50], [55, 42], [60, 50]], B),
-          poly([[10, 50], [45, 58], [40, 50]], B),
-          poly([[10, 50], [45, 42], [40, 50]], Wt, B, 0.75)
-        ],
-        text: { x: 50, y: 8, size: 10, fill: B }
+        circles: [{ r: 38, w: 1.8, dash: null, cy: CY }, { r: 33.5, w: 0.6, dash: null, cy: CY }],
+        polys: four((a) => spike(a, a === 0 ? 33 : 30, 7, 7, 0, 0.8)),
+        text
       };
     }
     if (style === 'star8') {
       return {
-        circles: [
-          { r: 43, w: 1.4, dash: null },
-          { r: 12, w: 0.9, dash: null }
-        ],
+        circles: [{ r: 37, w: 1.4, dash: null, cy: CY }],
         polys: [
-          poly([[50, 14], [56, 44], [50, 40]], B),
-          poly([[50, 14], [44, 44], [50, 40]], Wt, B, 0.75),
-          poly([[50, 86], [56, 56], [50, 60]], Wt, B, 0.75),
-          poly([[50, 86], [44, 56], [50, 60]], B),
-          poly([[86, 50], [56, 56], [60, 50]], Wt, B, 0.75),
-          poly([[86, 50], [56, 44], [60, 50]], B),
-          poly([[14, 50], [44, 56], [40, 50]], B),
-          poly([[14, 50], [44, 44], [40, 50]], Wt, B, 0.75),
-          // Diagonais iguais entre si: metade preta (à direita de quem vai do centro à ponta) e metade branca
-          ...[[1, -1], [1, 1], [-1, 1], [-1, -1]].flatMap(([sx, sy]) => {
-            const k = Math.SQRT1_2;
-            const dx = sx * k, dy = sy * k;          // direção do centro à ponta
-            const px = -dy, py = dx;                 // perpendicular à direita
-            const at = (along, side) => [50 + dx * along + px * side, 50 + dy * along + py * side];
-            const tip = at(32, 0), mid = at(9, 0), right = at(14, 4), left = at(14, -4);
-            return [poly([tip, right, mid], B), poly([tip, left, mid], Wt, B, 0.75)];
-          })
+          ...diag((a) => spike(a, 25, 4.8, 8, 0, 0.7)),
+          ...four((a) => spike(a, a === 0 ? 35 : 32, 7.5, 9, 0, 0.8))
         ],
-        text: { x: 50, y: 11, size: 11, fill: B }
+        text
       };
     }
     if (style === 'technical') {
+      const bar = (a, len, hw) => poly([at(a, -len, -hw), at(a, len, -hw), at(a, len, hw), at(a, -len, hw)], B);
       return {
-        circles: [
-          { r: 42, w: 1.5, dash: null }
-        ],
-        polys: [
-          poly([[49, 10], [51, 10], [51, 90], [49, 90]], B),
-          poly([[22, 50], [78, 50], [78, 51.5], [22, 51.5]], B),
-          poly([[50, 10], [60, 34], [50, 29]], B),
-          poly([[50, 10], [40, 34], [50, 29]], Wt, B, 1)
-        ],
-        text: { x: 50, y: 8, size: 10, fill: B }
+        circles: [{ r: 30, w: 1.5, dash: null, cy: CY }, { r: 2.2, w: 1.2, dash: null, cy: CY }],
+        polys: [bar(0, 41, 0.7), bar(90, 41, 0.7), ...spike(0, 38, 9, 14, 19, 1)],
+        text
       };
     }
     if (style === 'modern') {
       return {
         circles: [],
         polys: [
-          poly([[50, 6], [64, 88], [50, 72]], B),
-          poly([[50, 6], [36, 88], [50, 72]], '#777777')
+          poly([at(0, 40, 0), at(0, -34, 14), at(0, -19, 0)], B, B, 0.6),
+          poly([at(0, 40, 0), at(0, -34, -14), at(0, -19, 0)], this.blendWithWhite(B, 0.55), this.blendWithWhite(B, 0.55), 0.6)
         ],
-        text: { x: 50, y: 24, size: 14, fill: Wt }
+        text
       };
     }
+    // classic: agulha cartográfica N/S com entalhe
     return {
       circles: [],
-      polys: [
-        poly([[50, 8], [60, 50], [50, 44]], B),
-        poly([[50, 8], [40, 50], [50, 44]], Wt, B, 1),
-        poly([[50, 92], [60, 50], [50, 56]], Wt, B, 1),
-        poly([[50, 92], [40, 50], [50, 56]], B)
-      ],
-      text: { x: 50, y: 22, size: 12, fill: B }
+      polys: [...spike(0, 38, 10, 0, 6, 1), ...spike(180, 38, 10, 0, 6, 1)],
+      text
     };
+  }
+
+  /** Mistura uma cor #rrggbb com branco (t = fração de branco), para a metade clara da seta moderna */
+  static blendWithWhite(hex, t) {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex) || /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex);
+    if (!m) return '#777777';
+    const full = m.length === 2 ? m[1] : m[1] + m[1] + m[2] + m[2] + m[3] + m[3];
+    const ch = [0, 2, 4].map(i => {
+      const v = parseInt(full.slice(i, i + 2), 16);
+      return Math.round(v + (255 - v) * t).toString(16).padStart(2, '0');
+    });
+    return `#${ch.join('')}`;
+  }
+
+  /** Desenha a seta norte no canvas/PDF (mesmo modelo do SVG), centrada na escala do menor lado de (x,y,w,h) */
+  static drawNorthArrow(ctx, item, x, y, w, h) {
+    const color = this.sanitizeColor(item.color, '#000000');
+    const model = this.northArrowModel(item.arrowStyle || 'classic', color, item.paperColor || '#ffffff');
+    const u = Math.min(w, h) / 100;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate(((item.rotation || 0) * Math.PI) / 180);
+    const px = (v) => (v - 50) * u;
+
+    model.circles.forEach(c => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = c.w * u;
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash(c.dash ? c.dash.map(d => d * u) : []);
+      ctx.beginPath();
+      ctx.arc(0, px(c.cy ?? 50), c.r * u, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+
+    model.polys.forEach(p => {
+      ctx.beginPath();
+      p.pts.forEach(([vx, vy], i) => (i === 0 ? ctx.moveTo(px(vx), px(vy)) : ctx.lineTo(px(vx), px(vy))));
+      ctx.closePath();
+      ctx.fillStyle = p.fill;
+      ctx.fill();
+      if (p.stroke) {
+        ctx.strokeStyle = p.stroke;
+        ctx.lineWidth = p.w * u;
+        ctx.stroke();
+      }
+    });
+
+    const t = model.text;
+    ctx.fillStyle = t.fill;
+    ctx.font = `bold ${t.size * u}px Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('N', px(t.x), px(t.y));
+    ctx.restore();
   }
 
   /**
@@ -593,10 +619,10 @@ export class PrintItemsManager {
     const m = this.northArrowModel(style, cSafe);
     const rot = Number(rotation) || 0;
     const circles = m.circles.map(c => `<circle cx="50" cy="${c.cy ?? 50}" r="${c.r}" fill="none" stroke="${cSafe}" stroke-width="${c.w}"${c.dash ? ` stroke-dasharray="${c.dash.join(' ')}"` : ''}/>`).join('');
-    const polys = m.polys.map(p => `<polygon points="${p.pts.map(q => q.join(',')).join(' ')}" fill="${p.fill === '#000000' ? '#000' : p.fill === '#ffffff' ? '#fff' : p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${p.w}"` : ''}/>`).join('');
+    const polys = m.polys.map(p => `<polygon points="${p.pts.map(q => q.join(',')).join(' ')}" fill="${p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${p.w}"` : ''}/>`).join('');
     const t = m.text;
     return `
-      <svg viewBox="0 0 100 100" width="100%" height="100%" style="transform: rotate(${rot}deg); transition: transform 0.1s ease;">
+      <svg viewBox="0 0 100 100" width="100%" height="100%" stroke-linejoin="round" shape-rendering="geometricPrecision" style="transform: rotate(${rot}deg); transition: transform 0.1s ease;">
         ${circles}${polys}
         <text x="${t.x}" y="${t.y}" font-family="Arial, sans-serif" font-size="${t.size}" font-weight="bold" text-anchor="middle" fill="${t.fill}">N</text>
       </svg>

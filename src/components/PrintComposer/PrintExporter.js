@@ -548,44 +548,7 @@ export class PrintExporter {
    * (PrintItemsManager.northArrowModel), centrado e na escala do menor lado do item.
    */
   static drawNorthArrowItem(ctx, item, x, y, w, h) {
-    const color = PrintItemsManager.sanitizeColor(item.color, '#000000');
-    const model = PrintItemsManager.northArrowModel(item.arrowStyle || 'classic', color);
-    const u = Math.min(w, h) / 100;
-    ctx.save();
-    ctx.translate(x + w / 2, y + h / 2);
-    ctx.rotate(((item.rotation || 0) * Math.PI) / 180);
-    const px = (v) => (v - 50) * u;
-
-    model.circles.forEach(c => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = c.w * u;
-      if (typeof ctx.setLineDash === 'function') ctx.setLineDash(c.dash ? c.dash.map(d => d * u) : []);
-      ctx.beginPath();
-      ctx.arc(0, px(c.cy ?? 50), c.r * u, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
-
-    model.polys.forEach(p => {
-      ctx.beginPath();
-      p.pts.forEach(([vx, vy], i) => (i === 0 ? ctx.moveTo(px(vx), px(vy)) : ctx.lineTo(px(vx), px(vy))));
-      ctx.closePath();
-      ctx.fillStyle = p.fill;
-      ctx.fill();
-      if (p.stroke) {
-        ctx.strokeStyle = p.stroke;
-        ctx.lineWidth = p.w * u;
-        ctx.stroke();
-      }
-    });
-
-    const t = model.text;
-    ctx.fillStyle = t.fill;
-    ctx.font = `bold ${t.size * u}px Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText('N', px(t.x), px(t.y));
-    ctx.restore();
+    PrintItemsManager.drawNorthArrow(ctx, item, x, y, w, h);
   }
 
   /**

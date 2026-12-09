@@ -8,6 +8,7 @@ import { UIToast } from '@thibezer/ui-components-kit';
 import { notifyProgress } from '../utils/toastHelpers.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
 import { dashScaleOf, scaleDash } from './FeatureStyle.js';
+import { PrintItemsManager } from '../components/PrintComposer/PrintItemsManager.js';
 
 export class MapImageExporter {
   /**
@@ -496,7 +497,7 @@ export class MapImageExporter {
    * Rosa dos Ventos / Indicador de Norte Magnético
    */
   static drawNorthArrow(ctx, w, h, scale) {
-    const size = 44 * scale;
+    const size = 52 * scale;
     const margin = 18 * scale;
     const cx = w - margin - size / 2;
     const cy = margin + size / 2;
@@ -504,41 +505,20 @@ export class MapImageExporter {
     ctx.save();
     // Fundo circular translúcido
     ctx.beginPath();
-    ctx.arc(cx, cy, size / 2 + 4 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy, size / 2 + 5 * scale, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(18, 18, 23, 0.82)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
     ctx.lineWidth = 1 * scale;
     ctx.stroke();
-
-    const r = size * 0.42;
-
-    // Asa Norte Direita (Escura)
-    ctx.fillStyle = '#00E08A';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r);
-    ctx.lineTo(cx + r * 0.28, cy + r * 0.2);
-    ctx.lineTo(cx, cy);
-    ctx.closePath();
-    ctx.fill();
-
-    // Asa Norte Esquerda (Branca)
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r);
-    ctx.lineTo(cx - r * 0.28, cy + r * 0.2);
-    ctx.lineTo(cx, cy);
-    ctx.closePath();
-    ctx.fill();
-
-    // Letra N
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.round(9 * scale)}px "Inter", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText('N', cx, cy - r - 2 * scale);
-
     ctx.restore();
+
+    // Mesmo desenho da seta do compositor de impressão (estilo clássico), claro sobre fundo escuro
+    PrintItemsManager.drawNorthArrow(
+      ctx,
+      { arrowStyle: 'classic', color: '#ffffff', paperColor: '#121217', rotation: 0 },
+      cx - size / 2, cy - size / 2, size, size
+    );
   }
 
   /**
