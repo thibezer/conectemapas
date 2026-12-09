@@ -121,8 +121,10 @@ export class VertexEditHUD {
   ajustar() {
     const r = this.raiz?.querySelector('.cm-edit-row');
     if (!r || !this.raiz.isConnected) return;
+    const no = this.refs.painelNo;
+    const estoura = (e) => e && !e.hidden && e.scrollWidth > e.clientWidth + 1;
     this.raiz.classList.remove('compact');
-    if (r.scrollWidth > r.clientWidth + 1 || this.raiz.scrollWidth > this.raiz.clientWidth + 1) this.raiz.classList.add('compact');
+    if (estoura(r) || estoura(no) || estoura(this.raiz)) this.raiz.classList.add('compact');
   }
 
   _temNos(editor) {

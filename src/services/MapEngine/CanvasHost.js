@@ -16,18 +16,18 @@
 import '@thibezer/ui-components-kit/canvas';
 
 // O mapa ocupa a área toda; a base dele é coberta pela barra de coordenadas e pela tabela de atributos.
-// Os HUDs do componente (desenho e edição de vértices) vão para o topo, centralizados na área livre
-// (margens em CanvasMapEngine._updatePopupMargins), em versão compacta: a dica longa some do HUD de edição.
+// O HUD de desenho do componente vai para o topo, centralizado na área livre
+// (margens em CanvasMapEngine._updatePopupMargins), em versão compacta.
+// A barra de edição de vértices é do app (components/VertexEditHUD.js) e se posiciona sozinha.
 const HIDE_KIT_UI_CSS = `
   .qgis-layer-panel, .cad-quick-toolbar { display: none !important; }
   .cad-root, .cad-map-container { width: 100%; height: 100%; }
-  #cm-draw-hud, #cm-vertex-edit-hud {
+  #cm-draw-hud {
     top: var(--cad-hud-topo, 44px) !important; bottom: auto !important;
     gap: 8px !important; padding: 4px 10px !important; font-size: 11px !important; border-radius: 6px !important;
   }
   #cm-offset-hud { top: var(--cad-hud-topo, 44px) !important; bottom: auto !important; }
-  #cm-draw-hud button, #cm-vertex-edit-hud button { padding: 2px 8px !important; font-size: 11px !important; }
-  #cm-vertex-edit-hud [data-campo="dica"] { display: none !important; }
+  #cm-draw-hud button { padding: 2px 8px !important; font-size: 11px !important; }
 `;
 
 export class CanvasHost {

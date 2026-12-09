@@ -45,7 +45,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 28px;
+  height: 26px; /* 28 px do HUD de seleção menos a borda */
 }
 
 /* Barrinha de acento (mesmo recurso da barra de seleção) */
@@ -125,11 +125,12 @@
 /* Painel do nó: segunda linha leve, alinhada ao texto da primeira (4 + 4 + 8 = 16 px) */
 .cm-edit-no {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 12px;
-  min-height: 28px;
-  padding: 2px 4px 2px 16px;
+  flex-wrap: nowrap;
+  gap: 0 12px;
+  height: 26px; /* segunda linha = mesma altura da primeira: a barra tem o dobro, na mesma proporção */
+  box-sizing: border-box;
+  padding: 0 4px 0 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 .cm-edit-grupo { display: inline-flex; align-items: center; gap: 6px; }
@@ -169,7 +170,9 @@
 /* Pouco espaço livre: só ícones (o title de cada botão continua explicando). Classe ligada por VertexEditHUD.ajustar() */
 .cm-edit-hud.compact .cm-edit-row > .cm-edit-actions .cm-edit-label { display: none; }
 .cm-edit-hud.compact .cm-edit-row > .cm-edit-actions .cm-edit-btn { width: 24px; padding: 0; justify-content: center; }
-.cm-edit-hud.compact .cm-edit-metric { display: none; }
+.cm-edit-hud.compact .cm-edit-metric,
+.cm-edit-hud.compact .cm-edit-rot,
+.cm-edit-hud.compact .cm-edit-un { display: none; }
 .cm-edit-hud.compact .cm-edit-sep { margin: 0 1px; }
 
 @media (prefers-reduced-motion: reduce) {
