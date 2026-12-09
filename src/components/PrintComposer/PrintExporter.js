@@ -1098,8 +1098,9 @@ export class PrintExporter {
     const weight = item.fontWeight === 'normal' ? 'normal' : 'bold';
     ctx.font = `${style}${weight} ${fontSize}px ${PrintItemsManager.fontStack(item)}`;
     ctx.fillStyle = PrintItemsManager.sanitizeColor(item.textColor, '#000000');
-    const align = ['left', 'right'].includes(item.textAlign) ? item.textAlign : 'center';
-    ctx.textAlign = align;
+    const align = ['left', 'right', 'justify'].includes(item.textAlign) ? item.textAlign : 'center';
+    const justify = align === 'justify';
+    ctx.textAlign = justify ? 'left' : align;
     ctx.textBaseline = 'middle';
     const pad = 3 * k;
     const textX = align === 'center' ? x + w / 2 : (align === 'right' ? x + w - pad : x + pad);
@@ -1108,7 +1109,14 @@ export class PrintExporter {
     const evaluatedText = item.textTransform === 'uppercase'
       ? rawEval.toUpperCase()
       : (item.textTransform === 'lowercase' ? rawEval.toLowerCase() : rawEval);
-    const lines = this.wrapTextLines(ctx, evaluatedText, Math.max(10, w - pad * 2));
+    const lineW = Math.max(10, w - pad * 2);
+    // Justificado: a última linha de cada parágrafo fica à esquerda, como no CSS da tela
+    const lastInPara = new Set();
+    const lines = [];
+    for (const para of String(evaluatedText ?? '').split('\n')) {
+      this.wrapTextLines(ctx, para, lineW).forEach(t => lines.push(t));
+      lastInPara.add(lines.length - 1);
+    }
     const lineStep = fontSize * 1.25;
     const vAlign = item.verticalAlign === 'top' ? 'top' : (item.verticalAlign === 'bottom' ? 'bottom' : 'middle');
     const startY = vAlign === 'top'
@@ -1118,6 +1126,23 @@ export class PrintExporter {
 
     lines.forEach((line, idx) => {
       const ly = startY + idx * lineStep;
+      if (justify && ls <= 0 && !lastInPara.has(idx)) {
+        const words = line.trim().split(/\s+/).filter(Boolean);
+        if (words.length > 1) {
+          const wordsW = words.reduce((s, word) => s + ctx.measureText(word).width, 0);
+          const spaceW = (lineW - wordsW) / (words.length - 1);
+          if (Number.isFinite(spaceW) && spaceW > 0) {
+            let wx = textX;
+            for (const word of words) {
+              ctx.fillText(word, wx, ly);
+              wx += ctx.measureText(word).width + spaceW;
+            }
+            return;
+          }
+        }
+        ctx.fillText(line, textX, ly);
+        return;
+      }
       if (ls > 0 && line.length > 1) {
         const chars = Array.from(line);
         const totalW = chars.reduce((s, ch) => s + ctx.measureText(ch).width, 0) + ls * (chars.length - 1);
@@ -1127,7 +1152,7 @@ export class PrintExporter {
           ctx.fillText(ch, cx, ly);
           cx += ctx.measureText(ch).width + ls;
         });
-        ctx.textAlign = align;
+        ctx.textAlign = justify ? 'left' : align;
       } else {
         ctx.fillText(line, textX, ly);
       }

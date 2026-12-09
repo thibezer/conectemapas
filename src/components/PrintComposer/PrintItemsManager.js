@@ -1105,7 +1105,7 @@ export class PrintItemsManager {
     const weight = item.fontWeight === 'normal' ? 'normal' : 'bold';
     const fontStyle = item.fontStyle === 'italic' ? 'italic' : 'normal';
     const color = this.sanitizeColor(item.textColor, '#000000');
-    const align = ['left', 'right'].includes(item.textAlign) ? item.textAlign : 'center';
+    const align = ['left', 'right', 'justify'].includes(item.textAlign) ? item.textAlign : 'center';
     const vAlign = item.verticalAlign === 'top' ? 'flex-start' : (item.verticalAlign === 'bottom' ? 'flex-end' : 'center');
     const family = this.escapeHtml(this.fontStack(item));
     const letterSpacing = Number(item.letterSpacing) ? ` letter-spacing: ${Number(item.letterSpacing)}px;` : '';

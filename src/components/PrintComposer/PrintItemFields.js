@@ -331,7 +331,7 @@ export class PrintItemFields {
     select(Y, YT, 'label_weight', 'Peso', item.fontWeight || 'bold', options([['bold', 'Negrito'], ['normal', 'Normal']]), (it, v) => { it.fontWeight = v; });
     select(Y, YT, 'label_style', 'Estilo', item.fontStyle === 'italic' ? 'italic' : 'normal', options([['normal', 'Regular'], ['italic', 'Itálico']]), (it, v) => { it.fontStyle = v; });
     select(Y, YT, 'label_transform', 'Caixa do texto', item.textTransform || 'none', options([['none', 'Como digitado'], ['uppercase', 'MAIÚSCULAS'], ['lowercase', 'minúsculas']]), (it, v) => { it.textTransform = v; });
-    select(Y, YT, 'label_align', 'Alinhamento horizontal', item.textAlign || 'center', options([['center', 'Centro'], ['left', 'Esquerda'], ['right', 'Direita']]), (it, v) => { it.textAlign = v; });
+    select(Y, YT, 'label_align', 'Alinhamento horizontal', item.textAlign || 'center', options([['center', 'Centro'], ['left', 'Esquerda'], ['justify', 'Justificado'], ['right', 'Direita']]), (it, v) => { it.textAlign = v; });
     select(Y, YT, 'label_valign', 'Alinhamento vertical', item.verticalAlign || 'middle', options([['middle', 'Meio'], ['top', 'Topo'], ['bottom', 'Base']]), (it, v) => { it.verticalAlign = v; });
     const K = 'rotulo_cores', KT = 'Cores, caixa e rotação';
     color(K, KT, 'label_color', 'Cor do texto', colorHex(item.textColor, '#000000'), (it, v) => { it.textColor = v; });
