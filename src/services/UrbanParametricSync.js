@@ -1,8 +1,9 @@
 /* ==========================================================================
    ConecteMapas - UrbanParametricSync (Experimental)
-   Elementos urbanos paramétricos (estilo Revit): cada rua, faixa de pedestres,
-   quadra (com lotes), placa e vegetação é um GRUPO com uma feição MESTRE e membros derivados.
-   Este serviço regera os membros quando os parâmetros ou a geometria do mestre
+   Elementos urbanos paramétricos (estilo Revit): cada rua, faixa de pedestres, vegetação,
+   quadra (com lotes) e placa é um GRUPO com uma feição MESTRE e membros derivados.
+   Rua, faixa e vegetação são blocos do kit (o kit regera); este serviço regera os membros
+   de quadra (lotes) quando os parâmetros ou a geometria do mestre
    mudam, preservando ids, estilo e bloqueio dos membros já existentes, e aplica o
    resultado (mapa, tabela, persistência, colaboração) em UM passo de histórico.
    ========================================================================== */
@@ -11,9 +12,6 @@ import { UIToast } from '@thibezer/ui-components-kit';
 import { UrbanGenerator, VEGETATION_CATALOG, VEGETATION_DIAMETER_RANGE, GRUPO_PROPS, readGroup } from './UrbanGenerator.js';
 import { isKitBlockType } from './UrbanBlocks.js';
 import { FeatureGeometryUtils } from './MapEngine/FeatureGeometryUtils.js';
-
-/** Tipos (do app) cuja seleção de um membro seleciona o grupo inteiro. Faixa e vegetação são do kit. */
-const SELECT_WHOLE_GROUP = new Set(['rua']);
 
 const clamp = (v, min, max, fallback) => {
   const n = Number(v);
@@ -102,10 +100,6 @@ export class UrbanParametricSync {
   static generate(app, master, tipo, groupId, params) {
     const L = (key) => UrbanGenerator.resolveLayerId(app.layers, key);
     switch (tipo) {
-      case 'rua':
-        return UrbanGenerator.generateStreetFromAxis(master.coordinates, {
-          ...params, groupId, streetsLayerId: L('streets'), signageLayerId: L('signage')
-        });
       case 'quadra': {
         const s = params.subdivisao;
         if (!s) return [];
@@ -345,29 +339,6 @@ export class UrbanParametricSync {
       if (master && !want.has(master.id)) refused.push(id);
     }
     return refused;
-  }
-
-  /**
-   * Seleção: clicar numa parte de rua/faixa seleciona o grupo todo (só ao ENTRAR no grupo,
-   * para ainda ser possível tirar uma parte com Shift).
-   * @returns {string[]|null} ids a selecionar, ou null se nada a expandir
-   */
-  static expandSelection(app, selected) {
-    const prev = app._urbanSelGroups || new Set();
-    const current = new Set();
-    const extra = [];
-    const have = new Set(selected.map(f => f.id));
-    for (const f of selected) {
-      const info = readGroup(f);
-      if (!info) continue;
-      current.add(info.groupId);
-      if (isKitBlockType(info.tipo) || !SELECT_WHOLE_GROUP.has(info.tipo) || prev.has(info.groupId)) continue;
-      for (const m of this.members(app.features, info.groupId)) {
-        if (!have.has(m.id)) { have.add(m.id); extra.push(m.id); }
-      }
-    }
-    app._urbanSelGroups = current;
-    return extra.length > 0 ? [...selected.map(f => f.id), ...extra] : null;
   }
 
   /** Informações do grupo da seleção atual para a aba Propriedades do painel. */

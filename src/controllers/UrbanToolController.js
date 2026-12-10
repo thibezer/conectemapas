@@ -7,7 +7,7 @@
 import { UIToast } from '@thibezer/ui-components-kit';
 import { computeExperimentalState } from '../components/ExperimentalRibbon.js';
 import { UrbanGenerator, VEGETATION_CATALOG, VEGETATION_DIAMETER_RANGE, makeId, readGroup, tagGroup } from '../services/UrbanGenerator.js';
-import { isKitBlockType, nearestCrosswalkDepth } from '../services/UrbanBlocks.js';
+import { isKitBlockType, nearestCrosswalkDepth, streetAxisLook } from '../services/UrbanBlocks.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 import { detectBlocks } from '../services/UrbanBlockDetector.js';
 import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
@@ -96,7 +96,7 @@ export class UrbanToolController {
     const master = UrbanParametricSync.findMaster(app.features, groupId);
     if (!master) return;
     if (isKitBlockType(readGroup(master)?.tipo)) {
-      this._editKitBlock(app, master, { [path]: path === 'crosswalkDepth' ? nearestCrosswalkDepth(value) : value }, `Editar "${master.name}"`);
+      this._editKitBlock(app, master, { [path]: this._kitParamValue(path, value) }, `Editar "${master.name}"`);
       return;
     }
     const res = UrbanParametricSync.regenerate(app, master.id, { [path]: value }, { label: `Editar "${master.name}"` });
@@ -104,6 +104,15 @@ export class UrbanToolController {
       app.layerPanel?.refreshSelectedFeature?.(master, { immediate: true });
       this.sync(app);
     }
+  }
+
+  /** Valor de parâmetro de bloco do kit no tipo que o kit espera (o painel entrega texto). */
+  static _kitParamValue(path, value) {
+    if (path === 'crosswalkDepth') return nearestCrosswalkDepth(value);
+    if (path === 'roadWidth' || path === 'sidewalkWidth') return Number(value);
+    if (path === 'includeCenterline') return value === true || value === 'true';
+    if (path === 'streetName') return String(value ?? '').trim() || 'Rua Projetada';
+    return value;
   }
 
   /** Alça de escala do mapa: o raio arrastado (m) vira o diâmetro da copa e o grupo é regerado. */
@@ -144,7 +153,7 @@ export class UrbanToolController {
     const updated = [];
     for (const feat of features) {
       const prev = existing.get(feat.id);
-      this._decorateBlockFeature(feat, prev);
+      this._decorateBlockFeature(app, feat, prev);
       if (!prev) created.push(feat);
       else if (!this._sameFeature(prev, feat)) updated.push(feat);
     }
@@ -160,9 +169,14 @@ export class UrbanToolController {
   }
 
   /** Campos do mestre que o kit não conhece (nome e cor da espécie) acompanham os parâmetros. */
-  static _decorateBlockFeature(feat, prev) {
+  static _decorateBlockFeature(app, feat, prev) {
     const g = readGroup(feat);
-    if (!g || g.papel !== 'mestre' || g.tipo !== 'vegetacao') return;
+    if (!g || g.papel !== 'mestre') return;
+    if (g.tipo === 'rua') {
+      this._decorateStreetAxis(app, feat, prev, g);
+      return;
+    }
+    if (g.tipo !== 'vegetacao') return;
     const type = VEGETATION_CATALOG[g.params?.plantType] ? g.params.plantType : 'arvore_copa';
     const spec = VEGETATION_CATALOG[type];
     const prevLabel = VEGETATION_CATALOG[prev?.properties?.especie]?.label;
@@ -174,6 +188,29 @@ export class UrbanToolController {
       especie: type,
       ...(Number.isFinite(d) ? { diametro_copa_m: `${d.toFixed(1)} m` } : {})
     };
+  }
+
+  /**
+   * Eixo da rua (mestre): o kit não conhece o nome do eixo nem a aparência que depende de "eixo tracejado".
+   * Nome automático acompanha o nome da via (nome editado à mão é mantido); o estilo troca só quando a opção muda.
+   * A camada do eixo NÃO muda depois de criada: mover o mestre de camada pelo motor faz o kit apagar os membros do bloco.
+   */
+  static _decorateStreetAxis(app, feat, prev, g) {
+    const p = g.params || {};
+    const name = String(p.streetName ?? '').trim() || 'Rua Projetada';
+    const include = p.includeCenterline !== false;
+    const prevParams = prev ? readGroup(prev)?.params : null;
+    const prevAuto = prev?.properties?.nome_via ? `Eixo · ${prev.properties.nome_via}` : null;
+    if (!prev || !feat.name || feat.name === prevAuto) feat.name = `Eixo · ${name}`;
+    feat.properties = { ...feat.properties, nome_via: name };
+    const changed = !prev || !prevParams || (prevParams.includeCenterline !== false) !== include;
+    if (changed) {
+      const look = streetAxisLook(include);
+      feat.category = look.category;
+      feat.color = look.color;
+      feat.style = { ...(feat.style || {}), ...look.app };
+      feat.properties.subtipo = look.subtipo;
+    }
   }
 
   /** Insere um bloco do kit na camada e devolve o resultado do kit (o app persiste via `persistBlock`). */
@@ -548,30 +585,48 @@ export class UrbanToolController {
 
     const layerIds = this.prepareLayers(app, 'convert');
     if (!layerIds) return;
-    const created = [];
+    ShortcutsController.pushHistory(app, 'Gerar Sistema Viário');
+    let made = 0;
     selected.forEach((line, idx) => {
       const name = selected.length > 1
         ? `${params.streetName || 'Rua Projetada'} ${idx + 1}`
         : (params.streetName || line.name || 'Rua Projetada');
-      const gen = UrbanGenerator.generateStreetFromAxis(line.coordinates, {
-        streetName: name,
-        roadWidth: params.roadWidth ?? 9,
-        sidewalkWidth: params.sidewalkWidth ?? 2.5,
-        includeCenterline: params.includeCenterline !== false,
-        streetsLayerId: layerIds.streets,
-        signageLayerId: layerIds.signage
-      });
-      // A linha original VIRA o eixo mestre da rua (sem duplicar o traçado)
-      const axis = gen.find(f => readGroup(f)?.papel === 'mestre');
-      if (axis) axis.id = line.id;
-      created.push(...gen);
+      // A linha original VIRA o eixo mestre da rua (sai do mapa e o kit cria o bloco no lugar)
+      UrbanParametricSync.apply(app, { removedIds: [line.id] });
+      const r = this._insertStreet(app, layerIds, line.coordinates, { ...params, streetName: name });
+      if (r?.ok) made++;
+      else UrbanParametricSync.apply(app, { created: [line] });
     });
 
-    if (created.length === 0) {
+    if (made === 0) {
       this._warnNothingCreated('Converter Eixo em Rua', 'As linhas selecionadas são curtas ou degeneradas demais para gerar uma rua.');
       return;
     }
-    this._commitCreatedFeatures(app, created, 'Gerar Sistema Viário', `${selected.length} rua(s) gerada(s) com pista e calçadas.`, { replaceIds: selected.map(l => l.id) });
+    this.sync(app);
+    UIToast.notificar({ tipo: 'sucesso', titulo: 'Gerar Sistema Viário', mensagem: `${made} rua(s) gerada(s) com pista e calçadas.`, duracao: 3500 });
+  }
+
+  /** Insere uma rua (bloco do kit) a partir do eixo. O app persiste o que voltar em `persistBlock`. */
+  static _insertStreet(app, layerIds, axis, params = {}) {
+    const include = params.includeCenterline !== false;
+    const look = streetAxisLook(include);
+    const name = String(params.streetName ?? '').trim() || 'Rua Projetada';
+    const coords = (axis || []).filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => [p[0], p[1]]);
+    const r = app.mapEngine?.insertBlock?.('rua', {
+      layerId: layerIds[look.layerKey],
+      groupId: makeId('grp_rua'),
+      guide: { tipo: 'LineString', coordenadas: coords },
+      params: {
+        streetName: name,
+        roadWidth: Number(params.roadWidth) || 9,
+        sidewalkWidth: Number.isFinite(Number(params.sidewalkWidth)) && params.sidewalkWidth !== '' && params.sidewalkWidth != null ? Number(params.sidewalkWidth) : 2.5,
+        includeCenterline: include
+      },
+      properties: { name: `Eixo · ${name}`, category: look.category, tipo_urbano: 'sinalizacao_horizontal', subtipo: look.subtipo, nome_via: name },
+      style: look.kit
+    });
+    if (r?.ok && app.collabHub) FeatureSyncController.recordAudit(app, `Rua "${name}"`, 'Urbanismo');
+    return r;
   }
 
   /**
@@ -599,17 +654,11 @@ export class UrbanToolController {
     }
 
     if (mode === 'street' && rawFeature.type === 'LineString') {
-      const created = UrbanGenerator.generateStreetFromAxis(rawFeature.coordinates, {
-        streetName: params.streetName || 'Rua Projetada',
-        roadWidth: params.roadWidth ?? 9,
-        sidewalkWidth: params.sidewalkWidth ?? 2.5,
-        includeCenterline: params.includeCenterline !== false,
-        streetsLayerId: layerIds.streets,
-        signageLayerId: layerIds.signage
-      });
-      if (created.length > 0) {
-        const name = params.streetName || 'Rua Projetada';
-        this._commitCreatedFeatures(app, created, 'Traçar Rua', `${name} criada com pista e calçadas.`, { selectCreated: false });
+      ShortcutsController.pushHistory(app, 'Traçar Rua');
+      const name = params.streetName || 'Rua Projetada';
+      const r = this._insertStreet(app, layerIds, rawFeature.coordinates, params);
+      if (r?.ok) {
+        UIToast.notificar({ tipo: 'sucesso', titulo: 'Traçar Rua', mensagem: `${name} criada com pista e calçadas.`, duracao: 3500 });
         app.urbanPanel?.setParam('streetName', UrbanGenerator.incrementCode(name));
       } else {
         this._warnNothingCreated('Traçar Rua', 'O eixo é curto demais. Trace uma linha com pelo menos dois pontos distintos.');
@@ -688,13 +737,9 @@ export class UrbanToolController {
     UIToast.notificar({ tipo: 'alerta', titulo, mensagem, duracao: 3500 });
   }
 
-  static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true, replaceIds = null, skipHistory = false, silent = false } = {}) {
+  static _commitCreatedFeatures(app, created, historyLabel, toastMsg, { selectCreated = true, skipHistory = false, silent = false } = {}) {
     if (!created || created.length === 0) return;
     if (!skipHistory) ShortcutsController.pushHistory(app, historyLabel);
-    if (replaceIds && replaceIds.length > 0) {
-      const gone = new Set(replaceIds);
-      app.features = app.features.filter(f => !gone.has(f.id));
-    }
     app.features.push(...created);
     if (typeof app.saveFeaturesBulk === 'function') {
       app.saveFeaturesBulk(created);

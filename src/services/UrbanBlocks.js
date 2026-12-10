@@ -1,16 +1,16 @@
 /* ==========================================================================
    ConecteMapas - UrbanBlocks (Experimental)
-   Definições (JSON) dos blocos urbanos que o kit (`@thibezer/ui-components-kit`, v2.45+)
-   regera sozinho: faixa de pedestres e vegetação em planta. O kit só traz as ferramentas
+   Definições (JSON) dos blocos urbanos que o kit (`@thibezer/ui-components-kit`, v2.46+)
+   regera sozinho: faixa de pedestres, vegetação em planta e rua (pista + calçadas). O kit só traz as ferramentas
    (parâmetros, ações, regeração); QUAL é o bloco e como ele se comporta é daqui.
    Coordenadas locais em metros (x leste, y norte), origem no ponto de inserção.
    ========================================================================== */
 
 import { semMarcasDeBloco } from '@thibezer/ui-components-kit/blocos';
-import { VEGETATION_CATALOG, vegetationDetails, vegetationOutline } from './UrbanGenerator.js';
+import { URBAN_LAYER_IDS, VEGETATION_CATALOG, vegetationDetails, vegetationOutline } from './UrbanGenerator.js';
 
 /** Tipos (`grupo_tipo`) que o kit gere. Os demais `grupo_*` continuam sendo feições comuns geridas pelo app. */
-export const KIT_BLOCK_TYPES = new Set(['faixa', 'vegetacao']);
+export const KIT_BLOCK_TYPES = new Set(['faixa', 'vegetacao', 'rua']);
 
 export const isKitBlockType = (tipo) => KIT_BLOCK_TYPES.has(tipo);
 
@@ -116,6 +116,70 @@ export function vegetationDefinition() {
   };
 }
 
+
+/** Aparência do eixo (mestre da rua): com eixo tracejado fica na Sinalização, sem ele na camada do Sistema Viário. */
+export function streetAxisLook(includeCenterline) {
+  return includeCenterline
+    ? {
+        layerKey: 'signage', category: 'Sinalização Horizontal', color: '#facc15', subtipo: 'linha_eixo_tracejada',
+        kit: { corTraco: '#facc15', espessuraTraco: 2, dashArray: '8, 6', mostrarRotulo: false },
+        app: { strokeColor: '#facc15', strokeWidth: 2, strokeDashArray: '8, 6', showLabel: false }
+      }
+    : {
+        layerKey: 'streets', category: 'Eixo Viário', color: '#94a3b8', subtipo: 'linha_eixo_tracejada',
+        kit: { corTraco: '#94a3b8', espessuraTraco: 1, dashArray: '2, 5', mostrarRotulo: false },
+        app: { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', showLabel: false }
+      };
+}
+
+/**
+ * Rua: guia = eixo (linha, é o mestre). Calçada (passeio) e pista são corredores paralelos ao eixo;
+ * sem calçada (largura 0) o kit ignora a ação e o membro não existe.
+ */
+export function streetDefinition() {
+  const sidewalkStyle = { corPreenchimento: '#cbd5e1', opacidadePreenchimento: 0.45, corTraco: '#64748b', espessuraTraco: 1.5, mostrarRotulo: false };
+  const roadStyle = { corPreenchimento: '#334155', opacidadePreenchimento: 0.78, corTraco: '#1e293b', espessuraTraco: 1.5, mostrarRotulo: true, campoRotulo: 'nome' };
+  return {
+    nome: 'rua',
+    versao: 1,
+    descricao: 'Rua com pista de rolamento e calçadas dos dois lados, a partir do eixo',
+    unidade: 'm',
+    pontoBase: [0, 0],
+    guia: 'linha',
+    comportamento: { escalaUniforme: false, permitirExplodir: true },
+    parametros: [
+      { tipo: 'texto', id: 'streetName', rotulo: 'Nome da via', padrao: 'Rua Projetada', maxCaracteres: 80 },
+      { tipo: 'linear', id: 'roadWidth', rotulo: 'Pista de rolamento (m)', padrao: 9, min: 2, max: 60, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: 'sidewalkWidth', rotulo: 'Calçada cada lado (m)', padrao: 2.5, min: 0, max: 15, passo: 0.5, unidade: 'm' },
+      { tipo: 'inverter', id: 'includeCenterline', rotulo: 'Eixo tracejado na sinalização', padrao: true },
+      { tipo: 'linear', id: 'larguraTotal', rotulo: 'Largura total (m)', padrao: 14, formula: 'roadWidth + sidewalkWidth * 2' }
+    ],
+    elementos: [
+      {
+        id: 'calcada', geometria: '@acao', camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName} (Passeio)', estilo: sidewalkStyle,
+        propriedades: {
+          category: 'Passeio / Calçada', tipo_urbano: 'calcada', nome_via: '{streetName}',
+          largura_total_m: '{larguraTotal:1} m',
+          largura_calcada_m: '{sidewalkWidth:1} m'
+        }
+      },
+      {
+        id: 'pista', geometria: '@acao', camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName}', estilo: roadStyle,
+        propriedades: {
+          category: 'Via Urbana', tipo_urbano: 'rua', nome_via: '{streetName}',
+          largura_pista_m: '{roadWidth:1} m', largura_calcada_m: '{sidewalkWidth:1} m', largura_total_m: '{larguraTotal:1} m'
+        }
+      }
+    ],
+    acoes: [
+      { tipo: 'corredor', de: '@guia', largura: 'se(sidewalkWidth > 0; larguraTotal; 0)', gera: 'calcada' },
+      { tipo: 'corredor', de: '@guia', largura: 'roadWidth', gera: 'pista' }
+    ],
+    tabela: [],
+    politicas: { selecao: 'grupo', exclusaoMembro: 'recusar' }
+  };
+}
+
 /** Profundidade permitida mais próxima (como texto, que é o valor do estado no kit). */
 export function nearestCrosswalkDepth(value) {
   const n = Number(value);
@@ -135,7 +199,23 @@ export function normalizeLegacyParams(tipo, params) {
   return String(params.crosswalkDepth) === next ? null : { ...params, crosswalkDepth: next };
 }
 
-export const URBAN_BLOCK_DEFINITIONS = () => [crosswalkDefinition(), vegetationDefinition()];
+/** Propriedades que o gerador antigo da rua gravava nos membros; o kit as trata como edição do usuário se não forem soltas. */
+const LEGACY_DERIVED_PROPS = { rua: ['nome_via', 'largura_pista_m', 'largura_calcada_m', 'largura_total_m'] };
+
+/**
+ * Membro gravado antes do bloco virar do kit (sem `grupo_gerado`): solta as propriedades derivadas,
+ * senão a 1ª regeração as manteria velhas (o kit as considera ajustes do usuário).
+ * @returns {Object} propriedades (as mesmas, se nada muda)
+ */
+export function dropLegacyDerived(tipo, props) {
+  const keys = LEGACY_DERIVED_PROPS[tipo];
+  if (!keys || !props || props.grupo_gerado || props.grupo_papel === 'mestre') return props;
+  const out = { ...props };
+  for (const k of keys) delete out[k];
+  return out;
+}
+
+export const URBAN_BLOCK_DEFINITIONS = () => [crosswalkDefinition(), vegetationDefinition(), streetDefinition()];
 
 /**
  * Registra as definições no componente (antes de carregar os dados).

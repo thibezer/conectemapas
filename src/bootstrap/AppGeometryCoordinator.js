@@ -5,7 +5,6 @@
    ========================================================================== */
 
 import { GeometryVersionManager } from '../services/GeometryVersionManager.js';
-import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 import { UrbanToolController } from '../controllers/UrbanToolController.js';
 
 export class AppGeometryCoordinator {
@@ -44,13 +43,6 @@ export class AppGeometryCoordinator {
 
   static updateSelectionState(app, features = []) {
     const list = Array.isArray(features) ? features : (features ? [features] : []);
-
-    // Clicar numa parte de rua/faixa seleciona o grupo inteiro (a nova seleção volta por aqui completa)
-    const expanded = UrbanParametricSync.expandSelection(app, list);
-    if (expanded && app.mapEngine?.selectFeatures) {
-      app.mapEngine.selectFeatures(expanded);
-      return;
-    }
 
     if (app.selectionHUD) {
       const isVertexEditing = Boolean(app.mapEngine?.vertexEditor?.isEditing?.());

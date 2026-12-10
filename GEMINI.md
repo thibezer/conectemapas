@@ -24,6 +24,7 @@ Este documento registra as decisões de engenharia, arquitetura e salvaguardas c
 - **Oculta ≠ excluída**: `visible:false` vira `oculta: true` no componente (não desenha nem seleciona, mas continua existindo, editável e nos pares oficial × prévia); `excluida` é só para `is_deleted`/`_deleted`/`deleted_at`.
 - **Sanitização de coordenadas** (`FeatureGeometryUtils.normalizeCoordinates` + normalização do componente): `NaN`/`Infinity` e geometrias degeneradas (polígono < 3 vértices, linha < 2) são descartados antes de chegar ao mapa. O componente também recusa (0, 0) exato.
 - **Atalhos**: o app trata a tecla <kbd>S</kbd> (o `CanvasMapEngine` chama `definirAtalhoSnap(false)`); <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Backspace</kbd>/<kbd>Ctrl+Z</kbd> durante o desenho são do componente, e o app ignora Delete/Backspace enquanto `mapEngine.isDrawing`.
+- **Blocos urbanos (Estúdio Urbano)**: `faixa`, `vegetacao` e `rua` são blocos do kit, com as definições (JSON) em `UrbanBlocks.js` (o kit só traz o motor, nenhum bloco pronto). O kit regera e o app persiste em `UrbanToolController.persistBlock`. Quadra/lotes e placa ainda são do app (`UrbanParametricSync`). **Nunca mover o mestre de um bloco para outra camada pelo motor** (`_pushFeature` remove e adiciona: o kit apaga os membros); por isso o eixo da rua só muda de estilo ao alternar "eixo tracejado". Membros antigos da rua (sem `grupo_gerado`) têm as propriedades derivadas soltas em `_toFeicao` (`dropLegacyDerived`), senão a 1ª regeração as manteria velhas.
 ---
 
 ## 3. Gestão de Teclas e Atalhos de Teclado

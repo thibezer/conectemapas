@@ -1,101 +1,18 @@
-// Blocos urbanos do kit (faixa e vegetação): definições, cola CanvasMapEngine <-> kit e persistência no app.
+// Blocos urbanos do kit (faixa, vegetação e rua): definições, cola CanvasMapEngine <-> kit e persistência no app.
 // O <ui-canvas-cad> é simulado por um "host" que usa a API pura real do kit (`@thibezer/ui-components-kit/blocos`).
-const noop = () => {};
-globalThis.window = {
-  addEventListener: noop, removeEventListener: noop, devicePixelRatio: 1,
-  screen: { deviceXDPI: 1, logicalXDPI: 1 }, location: { hostname: 'localhost', search: '' },
-  requestAnimationFrame: (cb) => setTimeout(cb, 0), cancelAnimationFrame: noop
-};
-globalThis.document = {
-  createElement: () => ({ style: { setProperty: noop }, classList: { add: noop, remove: noop, toggle: noop }, setAttribute: noop, appendChild: noop, addEventListener: noop }),
-  documentElement: { style: {} }, body: { appendChild: noop, classList: { contains: () => false } }, addEventListener: noop, removeEventListener: noop,
-  getElementById: () => null, querySelector: () => null, querySelectorAll: () => []
-};
-globalThis.HTMLElement = class {};
-globalThis.customElements = { define: noop, get: () => null };
-globalThis.CSSStyleSheet = class { replaceSync() {} };
-
+import { makeApp, noop } from './_urban_kit_host.js';
 import assert from 'assert';
-import { RegistroBlocos, inserirBloco, mestreComParametros, regerarBloco } from '@thibezer/ui-components-kit/blocos';
+import { RegistroBlocos } from '@thibezer/ui-components-kit/blocos';
 import {
-  URBAN_BLOCK_DEFINITIONS, registerUrbanBlocks, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType, stripGroupMarks
+  URBAN_BLOCK_DEFINITIONS, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType, stripGroupMarks
 } from '../src/services/UrbanBlocks.js';
-import { UrbanGenerator, VEGETATION_CATALOG, readGroup } from '../src/services/UrbanGenerator.js';
+import { UrbanGenerator, URBAN_LAYER_IDS, VEGETATION_CATALOG, readGroup } from '../src/services/UrbanGenerator.js';
+import { FeatureGeometryUtils } from '../src/services/MapEngine/FeatureGeometryUtils.js';
 import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
 import { UrbanToolController } from '../src/controllers/UrbanToolController.js';
-
-const { CanvasMapEngine } = await import('../src/services/CanvasMapEngine.js');
+import { CanvasMapEngine } from '../src/services/CanvasMapEngine.js';
 
 console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
-
-// ---- Componente simulado: mesma API do <ui-canvas-cad>, com o motor puro do kit ----
-function makeHost(engineRef) {
-  const registro = new RegistroBlocos();
-  const repo = new Map();
-  const emit = (detail) => engineRef.current._handleKitBlock(detail);
-  const bloco = (gid) => {
-    const all = [...repo.values()].filter(f => f.propriedades?.grupo_id === gid);
-    const mestre = all.find(f => f.propriedades.grupo_papel === 'mestre') || null;
-    return mestre ? { grupoId: gid, tipo: mestre.propriedades.grupo_tipo, mestre, membros: all.filter(f => f !== mestre) } : null;
-  };
-  return {
-    repo,
-    registrarBloco: (d) => registro.registrar(d),
-    obterBloco: bloco,
-    adicionarFeicao: (camadaId, f) => repo.set(f.id, { ...f, camadaId }),
-    removerFeicao: (camadaId, id) => repo.delete(id),
-    selecionarFeicoes: noop,
-    fecharPopupFeicao: noop,
-    inserirBloco(nome, o) {
-      const def = registro.obter(nome);
-      if (!def) return { ok: false, motivo: 'definicao-ausente' };
-      const r = inserirBloco(def, { grupoId: o.grupoId, camadaId: o.camadaId, guia: o.guia, parametros: o.parametros, propriedades: o.propriedades, estilo: o.estilo });
-      if (!r.ok) return r;
-      for (const f of [r.mestre, ...r.membros]) repo.set(f.id, f);
-      emit({ grupoId: o.grupoId, tipo: nome, criadasIds: r.membros.map(f => f.id), removidasIds: [] });
-      return { ok: true, grupoId: o.grupoId, criadas: r.membros.length + 1 };
-    },
-    editarBloco(gid, o) {
-      const b = bloco(gid);
-      if (!b) return { ok: false, motivo: 'bloco-desconhecido' };
-      const def = registro.obter(b.tipo);
-      const mestre = mestreComParametros(def, b.mestre, o.parametros);
-      const r = regerarBloco(def, mestre, b.membros);
-      if (!r.ok) return r;
-      repo.set(r.mestre.id, r.mestre);
-      for (const f of [...r.reconciliacao.criados, ...r.reconciliacao.atualizados]) repo.set(f.id, f);
-      for (const x of r.reconciliacao.removidos) repo.delete(x.id);
-      emit({ grupoId: gid, tipo: b.tipo, criadasIds: r.reconciliacao.criados.map(f => f.id), removidasIds: r.reconciliacao.removidos.map(x => x.id) });
-      return { ok: true, grupoId: gid };
-    }
-  };
-}
-
-function makeApp() {
-  const ref = {};
-  const host = makeHost(ref);
-  const engine = Object.create(CanvasMapEngine.prototype);
-  Object.assign(engine, {
-    host, _features: [], _featureMap: new Map(), _layers: [], _layerMap: new Map(), _applied: new Map(),
-    onBlockChanged: (change) => UrbanToolController.persistBlock(app, change)
-  });
-  ref.current = engine;
-  const saved = [];
-  const app = {
-    layers: UrbanGenerator.ensureUrbanLayers([]).layers,
-    features: [], _urbanMode: null,
-    urbanPanel: { getParams: () => app.params, setParam: noop, refresh: noop, setTab: noop },
-    params: { plantType: 'arvore_copa', plantDiameter: 8, crosswalkDepth: 3 },
-    headerBar: { syncItems: noop }, saveMetadata: noop, refreshMapAndTable: noop,
-    pushHistory: noop, saveFeaturesBulk: (l) => saved.push(...l), removeFeaturesBulk: noop,
-    mapEngine: engine, setDrawingTool: noop
-  };
-  engine._layers = app.layers;
-  engine._layerMap = new Map(app.layers.map(l => [l.id, l]));
-  // reaproveita o `updateFeature` real do motor, que empurra a feição ao componente (adicionarFeicao)
-  assert.ok(registerUrbanBlocks(host).ok, 'definições registradas no kit');
-  return { app, host, engine, saved };
-}
 
 // ---- 1. Definições ----
 {
@@ -104,8 +21,8 @@ function makeApp() {
     const r = reg.registrar(def);
     assert.ok(r.ok, `${def.nome} é válida: ${r.erros}`);
   }
-  assert.ok(isKitBlockType('faixa') && isKitBlockType('vegetacao'));
-  assert.ok(!isKitBlockType('rua') && !isKitBlockType('quadra') && !isKitBlockType('placa'), 'só o que tem definição');
+  assert.ok(isKitBlockType('faixa') && isKitBlockType('vegetacao') && isKitBlockType('rua'));
+  assert.ok(!isKitBlockType('quadra') && !isKitBlockType('placa'), 'só o que tem definição');
   assert.strictEqual(nearestCrosswalkDepth(3.7), '3.5');
   assert.strictEqual(nearestCrosswalkDepth('abc'), '3');
   assert.deepStrictEqual(normalizeLegacyParams('faixa', { crosswalkDepth: 4.2 }), { crosswalkDepth: '4' });
@@ -202,7 +119,6 @@ function makeApp() {
 
   // blocos do kit não passam mais pela regeração antiga do app
   assert.strictEqual(UrbanParametricSync.regenerate(app, m3.id, { diameter: 3 }, { history: false }), null);
-  assert.strictEqual(UrbanParametricSync.expandSelection(app, [app.features.find(f => readGroup(f)?.papel === 'copa_conifera')]), null, 'seleção do grupo é do kit');
   console.log('✔ Vegetação (kit) passou');
 }
 
@@ -222,7 +138,7 @@ function makeApp() {
   assert.strictEqual(membro.propriedades.nome, 'Barra', 'o nome do membro vai no campo `nome` que o kit preserva');
   const rua = engine._toFeicao({
     id: 'r', type: 'Polygon', layerId: 'l', coordinates: [[-23.5, -46.6], [-23.5, -46.59], [-23.51, -46.59]], name: 'Rua',
-    properties: { grupo_id: 'g2', grupo_tipo: 'rua', grupo_papel: 'pista' }
+    properties: { grupo_id: 'g2', grupo_tipo: 'quadra', grupo_papel: 'lote' }
   }, layer);
   assert.strictEqual(rua.propriedades.nome, undefined, 'tipos do app não são tocados');
   console.log('✔ Dados antigos passaram');
@@ -240,12 +156,124 @@ function makeApp() {
   const feats = [
     { id: 'm', properties: { grupo_id: 'g', grupo_tipo: 'faixa', grupo_papel: 'mestre' } },
     { id: 'b1', properties: { grupo_id: 'g', grupo_tipo: 'faixa', grupo_papel: 'barra_3' } },
-    { id: 'r1', properties: { grupo_id: 'h', grupo_tipo: 'rua', grupo_papel: 'pista' } },
+    { id: 'r1', properties: { grupo_id: 'h', grupo_tipo: 'quadra', grupo_papel: 'lote' } },
     { id: 'x', properties: {} }
   ];
   assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(feats, ['b1', 'r1', 'x']), ['b1'], 'só membro de bloco do kit é recusado');
   assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(feats, ['b1', 'm']), [], 'com o mestre junto, a cascata cuida');
   console.log('✔ Cópia e exclusão de membro passaram');
+}
+
+
+// ---- 6. Rua (kit): desenhar, parâmetros, camadas, exclusão, dados antigos ----
+{
+  const { app, host } = makeApp();
+  const ref = [-23.766, -53.32];
+  const pd = { lat: 111000, lng: 102000 };
+  const axis = [ref, [ref[0], ref[1] + 100 / pd.lng], [ref[0] + 50 / pd.lat, ref[1] + 100 / pd.lng]];
+  app.params = { streetName: 'Av. Brasil', roadWidth: 10, sidewalkWidth: 2.5, includeCenterline: true };
+  app._urbanMode = 'street';
+  assert.strictEqual(UrbanToolController.handleDrawing(app, { type: 'LineString', coordinates: axis }), true);
+  const eixo = app.features.find(f => readGroup(f)?.tipo === 'rua' && readGroup(f).papel === 'mestre');
+  const pista = app.features.find(f => readGroup(f)?.papel === 'pista');
+  const calcada = app.features.find(f => readGroup(f)?.papel === 'calcada');
+  assert.ok(eixo && pista && calcada, 'eixo, pista e calçada persistidos');
+  assert.strictEqual(app.features.length, 3);
+  assert.strictEqual(eixo.name, 'Eixo · Av. Brasil');
+  assert.strictEqual(eixo.layerId, URBAN_LAYER_IDS.signage, 'com eixo tracejado fica na Sinalização');
+  assert.strictEqual(eixo.style.strokeDashArray, '8, 6');
+  assert.strictEqual(pista.layerId, URBAN_LAYER_IDS.streets);
+  assert.strictEqual(pista.name, 'Av. Brasil');
+  assert.strictEqual(calcada.name, 'Av. Brasil (Passeio)');
+  assert.strictEqual(pista.properties.tipo_urbano, 'rua');
+  assert.strictEqual(pista.properties.nome_via, 'Av. Brasil');
+  assert.strictEqual(pista.properties.largura_pista_m, '10.0 m');
+  assert.strictEqual(pista.properties.largura_total_m, '15.0 m');
+  assert.strictEqual(pista.category, 'Via Urbana');
+  assert.strictEqual(pista.style.fillColor, '#334155');
+  const roadArea = FeatureGeometryUtils.calculatePolygonArea(pista.coordinates);
+  assert.ok(roadArea > 1350 && roadArea < 1650, `área da pista coerente (${roadArea.toFixed(1)} m²)`);
+  assert.ok(pista.coordinates.every(c => Number.isFinite(c[0]) && Number.isFinite(c[1])), 'sem NaN');
+  assert.strictEqual(host.repo.size, app.features.length, 'app e componente concordam');
+  const idsAntes = app.features.map(f => f.id).sort();
+  const gid = readGroup(eixo).groupId;
+
+  // largura regera mantendo ids
+  UrbanToolController.applyProperty(app, gid, 'roadWidth', '12');
+  assert.deepStrictEqual(app.features.map(f => f.id).sort(), idsAntes, 'ids preservados');
+  assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'pista').properties.largura_pista_m, '12.0 m');
+  assert.strictEqual(readGroup(app.features.find(f => readGroup(f)?.papel === 'mestre')).params.roadWidth, 12);
+
+  // calçada 0 remove o passeio; voltar recria
+  UrbanToolController.applyProperty(app, gid, 'sidewalkWidth', 0);
+  assert.ok(!app.features.some(f => readGroup(f)?.papel === 'calcada'), 'calçada 0 não gera passeio');
+  assert.strictEqual(host.repo.size, app.features.length);
+  UrbanToolController.applyProperty(app, gid, 'sidewalkWidth', 3);
+  assert.ok(app.features.some(f => readGroup(f)?.papel === 'calcada'));
+
+  // nome da via: eixo acompanha (nome automático) e membros recebem o novo nome
+  UrbanToolController.applyProperty(app, gid, 'streetName', 'Rua Nova');
+  const eixo2 = app.features.find(f => readGroup(f)?.papel === 'mestre');
+  assert.strictEqual(eixo2.name, 'Eixo · Rua Nova');
+  assert.strictEqual(eixo2.properties.nome_via, 'Rua Nova');
+  assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'pista').name, 'Rua Nova');
+
+  // sem eixo tracejado: muda o visual do eixo, mas ele não troca de camada (o kit apagaria os membros)
+  UrbanToolController.applyProperty(app, gid, 'includeCenterline', false);
+  const eixo3 = app.features.find(f => readGroup(f)?.papel === 'mestre');
+  assert.strictEqual(eixo3.layerId, URBAN_LAYER_IDS.signage, 'camada do eixo não muda');
+  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 3, 'membros continuam');
+  assert.strictEqual(host.obterBloco(gid).membros.length, 2, 'e o kit também os mantém');
+  assert.strictEqual(eixo3.category, 'Eixo Viário');
+  assert.strictEqual(eixo3.style.strokeDashArray, '2, 5');
+
+  // nome do eixo editado à mão é mantido
+  eixo3.name = 'Meu eixo';
+  app.mapEngine.updateFeature(eixo3, app.layers); // o app empurra a edição ao componente, como no uso real
+  UrbanToolController.applyProperty(app, gid, 'roadWidth', 8);
+  assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'mestre').name, 'Meu eixo', 'nome do mestre preservado');
+
+  // excluir o mestre leva os membros; membro sozinho é recusado
+  const pistaId = app.features.find(f => readGroup(f)?.papel === 'pista').id;
+  assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(app.features, [pistaId]), [pistaId]);
+  const todos = UrbanParametricSync.expandDeletion(app.features, [eixo.id]);
+  assert.strictEqual(todos.length, app.features.length, 'exclusão em cascata');
+  console.log('✔ Rua (kit) passou');
+}
+
+// ---- 7. Rua: converter linhas em ruas e dados antigos do app ----
+{
+  const { app } = makeApp();
+  const ref = [-23.766, -53.32];
+  const linha = { id: 'ln1', type: 'LineString', name: 'Traçado', layerId: 'x', coordinates: [ref, [ref[0], ref[1] + 80 / 102000]], properties: {}, style: {} };
+  app.features = [linha];
+  app.params = { streetName: 'Rua A', roadWidth: 9, sidewalkWidth: 2.5, includeCenterline: true };
+  app.mapEngine.selectFeatures = noop;
+  const { SelectionStyleController } = await import('../src/controllers/SelectionStyleController.js');
+  const orig = SelectionStyleController.getSelectedFeatures;
+  SelectionStyleController.getSelectedFeatures = () => [linha];
+  try {
+    UrbanToolController.convertSelectedLinesToStreets(app, app.params);
+  } finally {
+    SelectionStyleController.getSelectedFeatures = orig;
+  }
+  assert.ok(!app.features.some(f => f.id === 'ln1'), 'a linha original virou o eixo da rua');
+  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 3, 'rua gerada no lugar da linha');
+
+  // dado antigo (gerado pelo app, sem marcas do kit): vira bloco na 1ª edição e preserva os ids
+  const { app: app2 } = makeApp();
+  const legado = UrbanGenerator.ensureUrbanLayers([]);
+  const eixo = { id: 'old_eixo', type: 'LineString', name: 'Eixo · Rua Velha', layerId: URBAN_LAYER_IDS.signage, coordinates: [ref, [ref[0], ref[1] + 100 / 102000]], category: 'Sinalização Horizontal', properties: { grupo_id: 'grp_old', grupo_tipo: 'rua', grupo_papel: 'mestre', nome_via: 'Rua Velha', grupo_params: JSON.stringify({ streetName: 'Rua Velha', roadWidth: 9, sidewalkWidth: 2.5, includeCenterline: true }) }, style: {} };
+  const pistaOld = { id: 'old_pista', type: 'Polygon', name: 'Rua Velha', layerId: URBAN_LAYER_IDS.streets, coordinates: [[ref[0], ref[1]], [ref[0], ref[1] + 0.001], [ref[0] + 0.0001, ref[1] + 0.001]], properties: { grupo_id: 'grp_old', grupo_tipo: 'rua', grupo_papel: 'pista', proprietario: 'Prefeitura', nome_via: 'Rua Velha', largura_pista_m: '9.0 m', largura_total_m: '14.0 m' }, style: {} };
+  app2.features = [eixo, pistaOld];
+  app2.features.forEach(f => app2.mapEngine.updateFeature(f, app2.layers)); // carga do projeto: feições chegam ao componente
+  assert.ok(legado.layers.length > 0);
+  UrbanToolController.applyProperty(app2, 'grp_old', 'roadWidth', 11);
+  const pistaNova = app2.features.find(f => readGroup(f)?.papel === 'pista');
+  assert.strictEqual(pistaNova.id, 'old_pista', 'id da pista antiga preservado');
+  assert.strictEqual(pistaNova.properties.proprietario, 'Prefeitura', 'dado do usuário preservado');
+  assert.strictEqual(pistaNova.properties.largura_pista_m, '11.0 m');
+  console.log('✔ Rua: conversão e dados antigos passaram');
 }
 
 console.log('🎉 Todos os testes dos blocos urbanos passaram!');

@@ -23,7 +23,7 @@ import { BasemapCatalog } from './BasemapCatalog.js';
 import { FeatureStyle } from './FeatureStyle.js';
 import { flattenLayersVisualOrder } from './LayerOrder.js';
 import { vegetationScaleHandle } from './UrbanGenerator.js';
-import { isKitBlockType, normalizeLegacyParams, registerUrbanBlocks } from './UrbanBlocks.js';
+import { dropLegacyDerived, isKitBlockType, normalizeLegacyParams, registerUrbanBlocks } from './UrbanBlocks.js';
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
 const TOOL_TO_KIT = {
@@ -561,6 +561,8 @@ export class CanvasMapEngine {
     // Blocos do kit: o nome do membro é o campo `nome` (a regeração o preserva se o usuário editar)
     const group = isKitBlockType(propriedades.grupo_tipo) ? propriedades.grupo_tipo : null;
     if (group) {
+      const limpas = dropLegacyDerived(group, propriedades);
+      if (limpas !== propriedades) { for (const k of Object.keys(propriedades)) if (!(k in limpas)) delete propriedades[k]; }
       if (feat.name !== undefined) propriedades.nome = feat.name;
       if (propriedades.grupo_papel === 'mestre' && typeof propriedades.grupo_params === 'string') {
         try {
