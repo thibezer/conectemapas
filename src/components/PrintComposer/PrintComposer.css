@@ -21,6 +21,13 @@
   overflow: hidden;
 }
 
+/* confirmarAcao/solicitarTexto do kit anexam um <ui-modal> solto no body (z 1000), que ficaria
+   atrás do compositor (2000): o diálogo abria invisível e "Excluir" parecia não fazer nada.
+   Classes próprias (ex.: .cm-psc-modal) têm especificidade maior e mantêm o z-index delas. */
+body > ui-modal {
+  --ui-z-modal: 3200;
+}
+
 .cm-print-modal-overlay.hidden {
   display: none;
 }
