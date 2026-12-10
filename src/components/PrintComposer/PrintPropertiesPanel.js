@@ -756,21 +756,25 @@ export class PrintPropertiesPanel {
     if (item.type === 'legend') {
       const hidden = new Set((item.hiddenLayerIds || []).map(String));
       const mapItem = PrintItemsManager.legendMapItem(item, composer.items || []);
-      const candidates = mapItem
+      const raw = mapItem
         ? PrintViewResolver.legendEntries(PrintViewResolver.effectiveView(mapItem, composer.library), {
           features: composer.features || [], layers: composer.layers || [], library: composer.library, scale: mapItem.scale
         })
         : [];
+      const candidates = PrintItemsManager.applyLegendCustom(raw, item);
+      const originals = new Map(raw.map(e => [String(e.id), e.name]));
       return `
         <div class="cm-pp-stack cm-pp-section">
-          <span class="cm-param-label">Itens exibidos (do que aparece no mapa):</span>
+          <span class="cm-param-label">Itens exibidos (marque, renomeie e reordene):</span>
           <div class="cm-pp-layer-list">
-            ${candidates.map(e => `
-              <label class="cm-param-row cm-pp-layer-row" for="prop-legend-layer-${esc(e.id)}">
+            ${candidates.map((e, i) => `
+              <div class="cm-param-row cm-pp-layer-row cm-pp-legend-item">
                 <ui-checkbox id="prop-legend-layer-${esc(e.id)}" data-legend-layer="${esc(e.id)}" ${hidden.has(String(e.id)) ? '' : 'checked'}></ui-checkbox>
                 <span class="cm-pp-swatch" style="background: ${PrintItemsManager.sanitizeColor(e.graphics.fill.color !== 'none' ? e.graphics.fill.color : e.graphics.stroke.color, '#00E08A')};"></span>
-                <span class="cm-pp-layer-name">${e.isFilter ? 'Filtro: ' : ''}${esc(e.name)}</span>
-              </label>
+                <input type="text" class="cm-vertex-input cm-pp-legend-name" data-legend-name="${esc(e.id)}" value="${esc(e.name)}" placeholder="${esc(originals.get(String(e.id)) || '')}" aria-label="Nome do item na legenda" title="${e.isFilter ? 'Filtro' : 'Camada'}: edite para renomear só na legenda" />
+                <button type="button" class="cm-pp-legend-move" data-legend-move="-1" data-legend-id="${esc(e.id)}" ${i === 0 ? 'disabled' : ''} aria-label="Subir item" title="Subir">▲</button>
+                <button type="button" class="cm-pp-legend-move" data-legend-move="1" data-legend-id="${esc(e.id)}" ${i === candidates.length - 1 ? 'disabled' : ''} aria-label="Descer item" title="Descer">▼</button>
+              </div>
             `).join('') || '<span class="cm-pp-hint">Nada aparece no mapa vinculado.</span>'}
           </div>
         </div>
@@ -1096,6 +1100,33 @@ export class PrintPropertiesPanel {
           else hidden.add(id);
           it.hiddenLayerIds = [...hidden];
         });
+      });
+    });
+    // Renomear (só na legenda) e reordenar os itens
+    document.querySelectorAll('[data-legend-name]').forEach(inp => {
+      inp.addEventListener('keydown', (e) => e.stopPropagation());
+      inp.addEventListener('change', () => {
+        const id = inp.getAttribute('data-legend-name');
+        const original = inp.getAttribute('placeholder') || '';
+        updateCurrent(it => {
+          const labels = { ...(it.legendLabels || {}) };
+          const v = inp.value.trim();
+          if (!v || v === original) delete labels[id]; else labels[id] = v;
+          it.legendLabels = labels;
+        });
+      });
+    });
+    document.querySelectorAll('[data-legend-move]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-legend-id');
+        const dir = Number(btn.getAttribute('data-legend-move'));
+        const ids = [...document.querySelectorAll('[data-legend-name]')].map(el => el.getAttribute('data-legend-name'));
+        const i = ids.indexOf(id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        updateCurrent(it => { it.legendOrder = ids; });
+        composer.updatePropertiesPanel();
       });
     });
   }

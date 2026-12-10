@@ -1552,13 +1552,13 @@ export class PrintComposerModal {
     const mapItem = PrintItemsManager.legendMapItem(item, this.items);
     if (!mapItem) return [];
     const view = PrintViewResolver.effectiveView(mapItem, this.library);
-    return PrintViewResolver.legendEntries(view, {
+    return PrintItemsManager.applyLegendCustom(PrintViewResolver.legendEntries(view, {
       features: this.features,
       layers: this.layers,
       library: this.library,
       scale: mapItem.scale,
       hiddenLayerIds: item.hiddenLayerIds
-    });
+    }), item);
   }
 
   /**
@@ -1594,7 +1594,15 @@ export class PrintComposerModal {
         showHeaderBg: item.showHeaderBg !== false,
         headerColor: item.headerColor || '#000000',
         showBorder: item.showBorder !== false,
-        bgOpacity: item.bgOpacity ?? 0.95
+        bgOpacity: item.bgOpacity ?? 0.95,
+        fontPt: item.legendFontPt || 0,
+        textColor: item.legendTextColor || '#000000',
+        swatchScale: item.legendSwatchScale || 100,
+        rowGapMm: item.legendRowGapMm || 0,
+        padMm: item.legendPadMm ?? 2,
+        borderColor: item.legendBorderColor || '#000000',
+        borderMm: item.legendBorderMm ?? 0.35,
+        autoFit: item.legendAutoFit !== false
       });
     } else if (item.type === 'drawing') {
       PrintDrawing.paint(ctx, item, pxPerMm);

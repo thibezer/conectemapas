@@ -192,8 +192,9 @@ export class PrintItemFields {
   static legendFields(item, composer, { text, check, color, select, number, font }) {
     const C = 'legenda', T = 'Legenda';
     text(C, T, 'legend_title', 'Título (vazio = sem título)', item.title ?? PrintItemsManager.DEFAULT_LEGEND_TITLE, (it, v) => { it.title = String(v); });
-    select(C, T, 'legend_columns', 'Colunas', Math.min(3, Math.max(1, num(item.legendColumns, 1))), [{ id: 1, rotulo: '1' }, { id: 2, rotulo: '2' }, { id: 3, rotulo: '3' }],
-      (it, v) => { it.legendColumns = Math.min(3, Math.max(1, parseInt(v, 10) || 1)); });
+    select(C, T, 'legend_columns', 'Colunas', Math.min(3, Math.max(0, num(item.legendColumns, 1))), [{ id: 0, rotulo: 'Automático' }, { id: 1, rotulo: '1' }, { id: 2, rotulo: '2' }, { id: 3, rotulo: '3' }],
+      (it, v) => { it.legendColumns = Math.min(3, Math.max(0, parseInt(v, 10) || 0)); });
+    check(C, T, 'legend_autofit', 'Ajustar ao tamanho da caixa', item.legendAutoFit !== false, (it, v) => { it.legendAutoFit = Boolean(v); });
     font(C, T, 'legend_font');
     const maps = (composer.items || []).filter(i => i.type === 'map');
     if (maps.length > 1) {
@@ -201,6 +202,12 @@ export class PrintItemFields {
       select(C, T, 'legend_map', 'Mapa vinculado', mapItem?.id || '', maps.map(m => ({ id: m.id, rotulo: m.name || 'Mapa' })),
         (it, v) => { it.mapItemId = v; }, { rebuild: true });
     }
+    const S = 'estilo', ST = 'Texto e símbolos';
+    number(S, ST, 'legend_font_pt', 'Tamanho da fonte (0 = auto)', num(item.legendFontPt, 0), { min: 0, max: 24, passo: 0.5, unidade: 'pt' }, (it, v) => { it.legendFontPt = Math.max(0, Math.min(24, num(v, 0))); });
+    color(S, ST, 'legend_text_color', 'Cor do texto', colorHex(item.legendTextColor, '#000000'), (it, v) => { it.legendTextColor = v; });
+    number(S, ST, 'legend_swatch', 'Tamanho dos símbolos', num(item.legendSwatchScale, 100), { min: 50, max: 200, passo: 10, unidade: '%' }, (it, v) => { it.legendSwatchScale = Math.max(50, Math.min(200, num(v, 100))); });
+    number(S, ST, 'legend_row_gap', 'Espaço extra entre linhas', num(item.legendRowGapMm, 0), { min: 0, max: 10, passo: 0.5, unidade: 'mm' }, (it, v) => { it.legendRowGapMm = Math.max(0, Math.min(10, num(v, 0))); });
+    number(S, ST, 'legend_pad', 'Margem interna', num(item.legendPadMm, 2), { min: 0, max: 15, passo: 0.5, unidade: 'mm' }, (it, v) => { it.legendPadMm = Math.max(0, Math.min(15, num(v, 2))); });
     const K = 'conteudo', KT = 'Conteúdo e métricas';
     check(K, KT, 'legend_count', 'Contagem de feições', item.showFeatureCount, (it, v) => { it.showFeatureCount = Boolean(v); });
     check(K, KT, 'legend_area', 'Soma de área (ha)', item.showAreaHa, (it, v) => { it.showAreaHa = Boolean(v); });
@@ -208,6 +215,8 @@ export class PrintItemFields {
     check(B, BT, 'legend_hdr_bg', 'Faixa de fundo no título', item.showHeaderBg !== false, (it, v) => { it.showHeaderBg = Boolean(v); });
     color(B, BT, 'legend_hdr_color', 'Cor do cabeçalho', colorHex(item.headerColor, '#000000'), (it, v) => { it.headerColor = v; });
     check(B, BT, 'legend_border', 'Moldura ao redor', item.showBorder !== false, (it, v) => { it.showBorder = Boolean(v); });
+    color(B, BT, 'legend_border_color', 'Cor da moldura', colorHex(item.legendBorderColor, '#000000'), (it, v) => { it.legendBorderColor = v; });
+    number(B, BT, 'legend_border_mm', 'Espessura da moldura', num(item.legendBorderMm, 0.35), { min: 0.1, max: 3, passo: 0.05, unidade: 'mm' }, (it, v) => { it.legendBorderMm = Math.max(0.1, Math.min(3, num(v, 0.35))); });
     number(B, BT, 'legend_alpha', 'Opacidade do fundo', Math.round((item.bgOpacity == null ? 0.95 : num(item.bgOpacity, 0.95)) * 100),
       { min: 0, max: 100, passo: 5, unidade: '%' }, (it, v) => { it.bgOpacity = Math.max(0, Math.min(100, num(v, 0))) / 100; });
   }

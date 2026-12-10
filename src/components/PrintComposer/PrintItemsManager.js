@@ -339,6 +339,24 @@ export class PrintItemsManager {
     return item?.title ?? this.DEFAULT_LEGEND_TITLE;
   }
 
+  /**
+   * Aplica à lista de entradas da legenda a ordem (`legendOrder`: ids) e os nomes
+   * personalizados (`legendLabels`: id → texto) escolhidos no item. Entradas fora da ordem
+   * vão para o fim, na ordem original.
+   */
+  static applyLegendCustom(entries = [], item = {}) {
+    const order = (item.legendOrder || []).map(String);
+    const labels = item.legendLabels || {};
+    const rank = (e) => { const i = order.indexOf(String(e.id)); return i < 0 ? order.length : i; };
+    return entries
+      .map((e, i) => ({ e, i }))
+      .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
+      .map(({ e }) => {
+        const custom = labels[String(e.id)];
+        return custom && String(custom).trim() ? { ...e, name: String(custom).trim() } : e;
+      });
+  }
+
   /** Mapa ao qual a legenda está ligada (o escolhido ou o primeiro mapa da prancha) */
   static legendMapItem(item, items = []) {
     const maps = items.filter(i => i.type === 'map');

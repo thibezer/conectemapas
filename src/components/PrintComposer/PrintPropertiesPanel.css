@@ -677,6 +677,16 @@
   white-space: nowrap;
 }
 
+.cm-pp-legend-item { cursor: default; }
+.cm-pp-legend-name { flex: 1; min-width: 0; height: 22px; font-size: 11px; padding: 0 6px; }
+.cm-pp-legend-move {
+  width: 22px; height: 22px; padding: 0; flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px;
+  background: transparent; color: #e1e1e6; font-size: 9px; cursor: pointer;
+}
+.cm-pp-legend-move:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.cm-pp-legend-move:disabled { opacity: 0.3; cursor: default; }
+
 .cm-pp-layer-list {
   display: flex;
   flex-direction: column;
