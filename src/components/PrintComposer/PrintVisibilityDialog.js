@@ -60,6 +60,20 @@ export class PrintVisibilityDialog {
     return true;
   }
 
+  /** A prancha ativa mudou: reaponta a janela (se aberta) para um mapa da nova prancha */
+  syncToSheet({ keepItem = false } = {}) {
+    if (!this.isOpen()) return;
+    const maps = PrintVisibilityDialog.mapItems(this.composer.items);
+    if (!maps.length) { this.close(); return; }
+    const selected = this.composer.items.find(i => i.id === this.composer.selectedItemId && i.type === 'map');
+    if (keepItem && maps.some(m => m.id === this.state.itemId)) { this.refresh(); return; }
+    this.state.itemId = (selected || maps[0]).id;
+    this.state.editTemplateId = null;
+    this.state.filterDraft = null;
+    this.state.pickedId = null;
+    this.refresh();
+  }
+
   close() {
     if (this._liveRaf) { cancelAnimationFrame(this._liveRaf); this._liveRaf = null; this.flushLive(); }
     if (this.root) this.root.aberto = false;

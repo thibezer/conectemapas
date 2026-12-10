@@ -452,7 +452,7 @@ export class PrintComposerModal {
     this.canvasEngine?.renderManualGuides?.();
     this.renderAllItems();
     this.updatePropertiesPanel();
-    this.visibilityDialog.refresh();
+    this.visibilityDialog.syncToSheet({ keepItem: keepSelection });
     this.sheetsManager.renderSheetsSelectorDOM();
   }
 

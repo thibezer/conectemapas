@@ -150,6 +150,7 @@ export class PrintSheetsManager {
     this.composer.updatePaperSheetDOM();
     this.composer.renderAllItems();
     this.composer.updatePropertiesPanel();
+    this.composer.visibilityDialog?.syncToSheet();
     this.renderSheetsSelectorDOM();
     // Nuvem: solta a trava da prancha anterior e tenta pegar a desta
     this.composer.cloud?.onActiveSheetChanged(previousId);
@@ -421,6 +422,7 @@ export class PrintSheetsManager {
       this.composer.canvasEngine?.renderManualGuides?.();
       this.composer.renderAllItems();
       this.composer.updatePropertiesPanel();
+      this.composer.visibilityDialog?.syncToSheet();
       setTimeout(() => this.composer.canvasEngine.zoomFit(), 50);
       this.composer.cloud?.onActiveSheetChanged(null);
     };
