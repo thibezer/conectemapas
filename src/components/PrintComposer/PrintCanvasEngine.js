@@ -967,7 +967,7 @@ export class PrintCanvasEngine {
 
       // Atalhos configuráveis (PrintShortcuts): ferramentas, inserir, espessura, edição, ordem, alinhar, zoom, pranchas.
       // Com a janela Visibilidade/Gráficos aberta só desfazer/refazer passam; só visualizando não há edição.
-      const dialogOpen = Boolean(this.composer.visibilityDialog?.isOpen());
+      const dialogOpen = Boolean(this.composer.visibilityDialog?.hasFocus());
       if (PrintShortcutActions.handleKeyEvent(this.composer, e, { readOnly: this.composer.readOnly, dialogOpen })) return;
 
       // Outras combinações com Ctrl/Alt ficam para o sistema

@@ -26,10 +26,16 @@
 }
 
 .cm-vv-modal::part(painel) {
-  width: min(1180px, calc(100vw - 32px));
+  /* Janela flutuante (nao-modal): a prancha segue utilizável; arraste pelo título */
+  width: min(980px, calc(100vw - 32px));
   max-width: none;
-  height: min(760px, calc(100vh - 48px));
+  height: min(520px, 55vh);
   max-height: none;
+  top: auto;
+  left: auto;
+  right: 16px;
+  bottom: 16px;
+  transform: none;
 }
 
 .cm-vv-modal::part(cabecalho) {

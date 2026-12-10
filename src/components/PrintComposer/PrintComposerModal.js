@@ -1016,6 +1016,7 @@ export class PrintComposerModal {
     this._syncSelectionDOM();
     if (this.interactionMode === 'content_pan') this._syncMapPanState();
     this.updatePropertiesPanel();
+    this.visibilityDialog?.followSelection();
   }
 
   _syncSelectionDOM() {
@@ -1051,6 +1052,7 @@ export class PrintComposerModal {
     this._syncSelectionDOM();
     if (this.interactionMode === 'content_pan') this._syncMapPanState();
     this.updatePropertiesPanel();
+    this.visibilityDialog?.followSelection();
   }
 
   deleteItems(itemIds = []) {

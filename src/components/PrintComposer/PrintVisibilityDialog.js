@@ -60,6 +60,20 @@ export class PrintVisibilityDialog {
     return true;
   }
 
+  /** Foco dentro da janela (ela não bloqueia a prancha: só então as teclas são dela) */
+  hasFocus() {
+    return this.isOpen() && this.root.contains(document.activeElement);
+  }
+
+  /** Seleção na prancha mudou: a janela segue o mapa selecionado (sem sair da edição de modelo) */
+  followSelection() {
+    if (!this.isOpen() || this.state.editTemplateId) return;
+    const sel = this.composer.items.find(i => i.id === this.composer.selectedItemId);
+    if (!sel || sel.type !== 'map' || sel.id === this.state.itemId) return;
+    this.state.itemId = sel.id;
+    this.refresh();
+  }
+
   /** A prancha ativa mudou: reaponta a janela (se aberta) para um mapa da nova prancha */
   syncToSheet({ keepItem = false } = {}) {
     if (!this.isOpen()) return;
@@ -85,6 +99,8 @@ export class PrintVisibilityDialog {
     this.root = document.createElement('ui-modal');
     this.root.className = 'cm-vv-modal';
     this.root.setAttribute('titulo', 'Visibilidade/Gráficos');
+    // Janela que convive com a prancha (kit ≥ nao-modal): sem fundo, sem trava de foco, arrastável
+    this.root.setAttribute('nao-modal', '');
     host.appendChild(this.root);
     this.bind();
   }
@@ -909,7 +925,7 @@ export class PrintVisibilityDialog {
 
     root.addEventListener('click', (e) => {
       const t = e.target;
-      if (t === root || t.closest('[data-vv-close]')) { this.close(); return; }
+      if (t.closest('[data-vv-close]')) { this.close(); return; }
       if (this.state.filterDraft && t.closest('[data-vv-editor]') && this.builder.handleClick(e)) return;
       const move = t.closest('[data-vv-move]');
       if (move && !move.disabled) {
