@@ -48,6 +48,14 @@ export class PrintItemsManager {
   /** Menor lado de um item, em mm (o mesmo para as alças e para o painel) */
   static MIN_ITEM_MM = 10;
 
+  /** Menor lado de caixas de texto (rótulo e notas), em mm: cabem numa linha de texto pequena */
+  static MIN_TEXT_MM = 3;
+
+  /** Menor lado do item: textos podem ficar bem menores que os demais elementos */
+  static minSizeFor(item) {
+    return (item && (item.type === 'label' || item.type === 'text_block')) ? this.MIN_TEXT_MM : this.MIN_ITEM_MM;
+  }
+
   /** Título padrão da legenda */
   static DEFAULT_LEGEND_TITLE = 'LEGENDA CONVENCIONAL';
 
@@ -66,7 +74,7 @@ export class PrintItemsManager {
    * Mantém o item dentro da folha e com o tamanho mínimo (altera e retorna o próprio item)
    */
   static clampItemToPaper(item, paper) {
-    const min = this.MIN_ITEM_MM;
+    const min = this.minSizeFor(item);
     const num = (v, fallback) => (Number.isFinite(v) ? v : fallback);
     item.width = Math.min(paper.width, Math.max(min, num(item.width, min)));
     item.height = Math.min(paper.height, Math.max(min, num(item.height, min)));

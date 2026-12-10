@@ -451,11 +451,12 @@ export class PrintPropertiesPanel {
         unidade: 'mm', min, max, passo: 1, casasDecimais: 1, somenteLeitura: locked
       };
     };
+    const minSide = Math.max(...items.map(it => PrintItemsManager.minSizeFor(it)));
     return [
       measure('item_x', 'Posição X', 'x', paper.width),
       measure('item_y', 'Posição Y', 'y', paper.height),
-      measure('item_w', 'Largura', 'width', paper.width, PrintItemsManager.MIN_ITEM_MM),
-      measure('item_h', 'Altura', 'height', paper.height, PrintItemsManager.MIN_ITEM_MM)
+      measure('item_w', 'Largura', 'width', paper.width, minSide),
+      measure('item_h', 'Altura', 'height', paper.height, minSide)
     ];
   }
 

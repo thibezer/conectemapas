@@ -879,7 +879,7 @@ export class PrintCanvasEngine {
     const dy = rot ? (rawDx * Math.sin(rad) + rawDy * Math.cos(rad)) : rawDy;
 
     const sp = this.itemStartProps;
-    const min = PrintItemsManager.MIN_ITEM_MM;
+    const min = PrintItemsManager.minSizeFor(it);
     const keepAspect = e.shiftKey || !!it.lockAspect;
     const fromCenter = e.altKey;
     const h = this.resizeHandle;

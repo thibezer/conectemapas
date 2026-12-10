@@ -145,6 +145,7 @@ export class PrintSmartGuides {
     }
 
     const guides = [];
+    const minMm = PrintItemsManager.minSizeFor(activeItem);
     const refXList = this.collectHorizontalReferences(allItems, activeItem.id, paperSize, showAbntMargins);
     const refYList = this.collectVerticalReferences(allItems, activeItem.id, paperSize, showAbntMargins);
 
@@ -166,7 +167,7 @@ export class PrintSmartGuides {
         }
       }
       if (bestRef) {
-        resW = Math.max(PrintItemsManager.MIN_ITEM_MM, bestRef.val - newX);
+        resW = Math.max(minMm, bestRef.val - newX);
         guides.push({ type: 'vertical', x: bestRef.val, source: bestRef.source, label: bestRef.label });
       }
     }
@@ -183,7 +184,7 @@ export class PrintSmartGuides {
           bestRef = ref;
         }
       }
-      if (bestRef && fixedRight - bestRef.val >= PrintItemsManager.MIN_ITEM_MM) {
+      if (bestRef && fixedRight - bestRef.val >= minMm) {
         resX = bestRef.val;
         resW = fixedRight - resX;
         guides.push({ type: 'vertical', x: bestRef.val, source: bestRef.source, label: bestRef.label });
@@ -203,7 +204,7 @@ export class PrintSmartGuides {
         }
       }
       if (bestRef) {
-        resH = Math.max(PrintItemsManager.MIN_ITEM_MM, bestRef.val - newY);
+        resH = Math.max(minMm, bestRef.val - newY);
         guides.push({ type: 'horizontal', y: bestRef.val, source: bestRef.source, label: bestRef.label });
       }
     }
@@ -220,7 +221,7 @@ export class PrintSmartGuides {
           bestRef = ref;
         }
       }
-      if (bestRef && fixedBottom - bestRef.val >= PrintItemsManager.MIN_ITEM_MM) {
+      if (bestRef && fixedBottom - bestRef.val >= minMm) {
         resY = bestRef.val;
         resH = fixedBottom - resY;
         guides.push({ type: 'horizontal', y: bestRef.val, source: bestRef.source, label: bestRef.label });
