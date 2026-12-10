@@ -15,7 +15,7 @@
   position: absolute;
   box-sizing: border-box;
   z-index: 10000;
-  top: 8px; /* mesma altura do HUD de seleção (14 px do espaço de trabalho = 8 px do topo do mapa) */
+  top: 14px; /* igual ao HUD de seleção (.cm-selection-hud: top 14px; o mapa começa no mesmo topo do espaço de trabalho) */
   left: calc(var(--cad-hud-esquerda, 0px) + (100% - var(--cad-hud-esquerda, 0px) - var(--cad-hud-direita, 0px)) / 2);
   transform: translateX(-50%);
   width: max-content;
