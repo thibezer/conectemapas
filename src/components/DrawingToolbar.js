@@ -223,6 +223,13 @@ export class DrawingToolbar {
         tipo: 'ferramenta'
       },
       {
+        id: 'move',
+        rotulo: 'Mover Elementos Selecionados',
+        icone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/></svg>',
+        atalho: 'O',
+        tipo: 'ferramenta'
+      },
+      {
         id: 'unir',
         rotulo: 'Unir Formas',
         icone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.8A6 6 0 1 0 12 17.2 6 6 0 1 0 12 6.8z"/></svg>',

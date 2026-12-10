@@ -466,6 +466,7 @@ export class ShortcutsController {
           t: 'text',
           i: 'eyedropper',
           k: 'split',
+          o: 'move',
           n: 'pen'
         };
 

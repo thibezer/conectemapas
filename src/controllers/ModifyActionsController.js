@@ -34,6 +34,7 @@ const TOOLS = {
   'mod-eyedropper': 'eyedropper',
   'mod-split': 'split',
   'mod-offset': 'offset',
+  'mod-move': 'move',
   'mod-measure': 'measure'
 };
 

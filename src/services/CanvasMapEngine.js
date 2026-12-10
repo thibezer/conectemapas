@@ -42,7 +42,8 @@ const TOOL_TO_KIT = {
   offset: 'offset',
   measure: 'medir-distancia',
   'measure-area': 'medir-area',
-  eyedropper: 'conta-gotas'
+  eyedropper: 'conta-gotas',
+  move: 'mover'
 };
 /** Ferramentas de desenho que ficam ativas após concluir uma figura. */
 const REARM_TOOLS = new Set(['point', 'line', 'polygon', 'rectangle', 'ellipse', 'regular-polygon', 'star', 'circle', 'pen']);
