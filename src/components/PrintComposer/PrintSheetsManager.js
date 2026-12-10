@@ -7,7 +7,7 @@
 import { PrintItemsManager } from './PrintItemsManager.js';
 import { PrintDrawing } from './PrintDrawing.js';
 import { PrintToolbar } from './PrintToolbar.js';
-import { UIToast } from '@thibezer/ui-components-kit';
+import { UIToast, solicitarTexto, confirmarAcao } from '@thibezer/ui-components-kit';
 
 export class PrintSheetsManager {
   static STORAGE_PREFIX = 'cm_print_sheets_';
@@ -521,8 +521,9 @@ export class PrintSheetsManager {
     const curSheet = this.getCurrentSheet();
     if (action === 'new') {
       const nextNum = String(this.sheets.length + 1).padStart(2, '0');
-      const name = prompt('Nome da nova prancha:', `Prancha ${nextNum} - Planta`);
-      if (name !== null) this.createSheet(name, this.composer.paperSize.id, 'abnt');
+      solicitarTexto({ titulo: 'Nova prancha', rotuloCampo: 'Nome da prancha', valorInicial: `Prancha ${nextNum} - Planta`, rotuloConfirmar: 'Criar prancha' }).then((name) => {
+        if (name) this.createSheet(name, this.composer.paperSize.id, 'abnt');
+      });
     } else if (action === 'duplicate') {
       this.duplicateCurrentSheet();
     } else if (action === 'import') {
@@ -530,12 +531,17 @@ export class PrintSheetsManager {
     } else if (action === 'export') {
       this.downloadCurrentSheet();
     } else if (action === 'rename' && curSheet) {
-      const name = prompt('Novo nome da prancha:', curSheet.name);
-      if (name && name.trim()) this.renameSheet(curSheet.id, name);
+      solicitarTexto({ titulo: 'Renomear prancha', rotuloCampo: 'Nome da prancha', valorInicial: curSheet.name, rotuloConfirmar: 'Renomear prancha' }).then((name) => {
+        if (name) this.renameSheet(curSheet.id, name);
+      });
     } else if (action === 'delete' && curSheet) {
       // Com uma prancha só, deleteSheet avisa que não é possível (sem pedir confirmação à toa)
-      if (this.sheets.length <= 1 || confirm(`Tem certeza que deseja excluir a "${curSheet.name}"?`)) {
+      if (this.sheets.length <= 1) {
         this.deleteSheet(curSheet.id);
+      } else {
+        confirmarAcao({ titulo: 'Excluir prancha', mensagem: `Tem certeza que deseja excluir a "${curSheet.name}"?`, rotuloConfirmar: 'Excluir prancha', destrutivo: true }).then((ok) => {
+          if (ok) this.deleteSheet(curSheet.id);
+        });
       }
     }
   }

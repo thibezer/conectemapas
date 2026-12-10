@@ -17,7 +17,7 @@ import { PrintSheetsManager } from './PrintSheetsManager.js';
 import { PrintAlignmentHelper } from './PrintAlignmentHelper.js';
 import { PrintToolbar } from './PrintToolbar.js';
 import { PrintHistory } from './PrintHistory.js';
-import { UIToast } from '@thibezer/ui-components-kit';
+import { UIToast, solicitarTexto, confirmarAcao } from '@thibezer/ui-components-kit';
 import { BasemapCatalog } from '../../services/BasemapCatalog.js';
 import { PrintViewResolver } from './PrintViewResolver.js';
 import { PrintMapRenderer } from './PrintMapRenderer.js';
@@ -854,20 +854,24 @@ export class PrintComposerModal {
     const suggestion = this.paperSize.margins
       ? `${this.paperSize.name} ${m.top}/${m.right}/${m.bottom}/${m.left}`
       : `${this.paperSize.name} ABNT`;
-    const name = typeof prompt === 'function' ? prompt('Nome da pré-definição:', suggestion) : null;
-    if (name === null || !name.trim()) return;
-    const preset = this.sheetsManager.addPreset(name, this.paperSize, this.showAbntMargins);
-    this.updatePropertiesPanel();
-    UIToast.notificar(preset
-      ? { tipo: 'sucesso', titulo: 'Pré-definição salva', mensagem: preset.name, duracao: 2000 }
-      : { tipo: 'erro', titulo: 'Pré-definição não salva', mensagem: 'Sem espaço no armazenamento do navegador.', duracao: 4000 });
+    solicitarTexto({ titulo: 'Salvar pré-definição de página', rotuloCampo: 'Nome da pré-definição', valorInicial: suggestion, rotuloConfirmar: 'Salvar pré-definição' }).then((name) => {
+      if (!name) return;
+      const preset = this.sheetsManager.addPreset(name, this.paperSize, this.showAbntMargins);
+      this.updatePropertiesPanel();
+      UIToast.notificar(preset
+        ? { tipo: 'sucesso', titulo: 'Pré-definição salva', mensagem: preset.name, duracao: 2000 }
+        : { tipo: 'erro', titulo: 'Pré-definição não salva', mensagem: 'Sem espaço no armazenamento do navegador.', duracao: 4000 });
+    });
   }
 
   deletePagePreset(presetId) {
     const preset = this.sheetsManager.loadPresets().find(p => p.id === presetId);
-    if (!preset || !confirm(`Excluir a pré-definição "${preset.name}"?`)) return;
-    this.sheetsManager.deletePreset(presetId);
-    this.updatePropertiesPanel();
+    if (!preset) return;
+    confirmarAcao({ titulo: 'Excluir pré-definição', mensagem: `Excluir a pré-definição "${preset.name}"?`, rotuloConfirmar: 'Excluir pré-definição', destrutivo: true }).then((ok) => {
+      if (!ok) return;
+      this.sheetsManager.deletePreset(presetId);
+      this.updatePropertiesPanel();
+    });
   }
 
   updatePaperSheetDOM() {
