@@ -16,6 +16,7 @@ import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils
 import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
 import { nextFeatureName } from '../utils/featureNaming.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
+import { RoadNetworkController } from './RoadNetworkController.js';
 
 const METRIC_KEYS_BY_TYPE = {
   Polygon: ['Área (ha)', 'Área (m²)', 'Perímetro'],
@@ -613,7 +614,9 @@ export class FeatureSyncController {
     // Excluir o mestre de um elemento urbano leva junto os membros derivados (pista, calçadas, barras, lotes)
     const cascade = UrbanParametricSync.expandDeletion(app.features, [featureId]).filter(id => id !== featureId);
     const gone = new Set([featureId, ...cascade]);
+    const streetGone = RoadNetworkController.touchesStreets(app.features.filter(f => gone.has(f.id)));
     app.features = app.features.filter(f => !gone.has(f.id));
+    if (streetGone) RoadNetworkController.schedule(app);
     app.mapEngine.removeFeature(featureId);
     if (cascade.length > 0) {
       cascade.forEach(id => app.mapEngine.removeFeature(id));

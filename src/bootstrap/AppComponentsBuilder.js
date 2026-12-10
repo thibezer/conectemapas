@@ -30,6 +30,7 @@ import { SelectionStyleController } from '../controllers/SelectionStyleControlle
 import { ModifyActionsController } from '../controllers/ModifyActionsController.js';
 import { RibbonViewController } from '../controllers/RibbonViewController.js';
 import { UrbanToolController } from '../controllers/UrbanToolController.js';
+import { RoadNetworkController } from '../controllers/RoadNetworkController.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
 import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
@@ -845,7 +846,9 @@ export class AppComponentsBuilder {
         featureIds.splice(0, featureIds.length, ...UrbanParametricSync.expandDeletion(app.features, featureIds));
         const idSet = new Set(featureIds);
         app.pushHistory(`Exclusão coletiva (${featureIds.length} itens)`);
+        const streetGone = RoadNetworkController.touchesStreets(app.features.filter(f => idSet.has(f.id)));
         app.features = app.features.filter(f => !idSet.has(f.id));
+        if (streetGone) RoadNetworkController.schedule(app);
         app.refreshMapAndTable();
         if (typeof app.removeFeaturesBulk === 'function') {
           app.removeFeaturesBulk(featureIds);

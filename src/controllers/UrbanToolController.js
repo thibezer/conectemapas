@@ -14,13 +14,16 @@ import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils
 import { SelectionStyleController } from './SelectionStyleController.js';
 import { ShortcutsController } from './ShortcutsController.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
+import { RoadNetworkController } from './RoadNetworkController.js';
+import { streetMasters } from '../services/UrbanRoadNetwork.js';
 
 const MODE_TO_MAP_TOOL = {
   block: 'polygon',
   street: 'line',
   sign: 'point',
   crosswalk: 'line',
-  plant: 'point'
+  plant: 'point',
+  corner: 'point'
 };
 
 /** Camadas urbanas que cada ação grava (para checar bloqueio/visibilidade). */
@@ -30,12 +33,13 @@ const MODE_LAYER_KEYS = {
   sign: ['signage'],
   crosswalk: ['signage'],
   plant: ['vegetation'],
+  corner: ['streets'],
   subdivide: ['lots'],
   convert: ['streets', 'signage']
 };
 
 /** Camada ativa de desenho de cada modo. */
-const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage', plant: 'vegetation' };
+const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage', plant: 'vegetation', corner: 'streets' };
 
 /** Membro derivado de um grupo (pista, calçada, barra, lote): só o mestre se edita por parâmetros. */
 const isDerived = (f) => {
@@ -86,7 +90,11 @@ export class UrbanToolController {
       hasPolygonSelected,
       hasLineSelected,
       readOnly,
-      selection: UrbanParametricSync.selectionInfo(app, selected)
+      selection: UrbanParametricSync.selectionInfo(app, selected),
+      network: {
+        hasStreets: streetMasters(app.features).length > 0,
+        config: RoadNetworkController.config(app)
+      }
     };
   }
 
@@ -148,6 +156,8 @@ export class UrbanToolController {
    * @param {{type:string, groupId:string, features:Object[], removedIds:string[]}} change
    */
   static persistBlock(app, { features = [], removedIds = [] } = {}) {
+    // Rua mudou (eixo, largura, nova, migrada): a rede viária é refeita logo depois de gravar
+    if (RoadNetworkController.touchesStreets(features)) RoadNetworkController.schedule(app);
     const existing = new Map((app.features || []).map(f => [f.id, f]));
     const created = [];
     const updated = [];
@@ -386,6 +396,33 @@ export class UrbanToolController {
         break;
       case 'convert-street':
         this.convertSelectedLinesToStreets(app, params);
+        break;
+      case 'adjust-corner':
+        app.urbanPanel?.setTab('ruas');
+        this.setMode(app, 'corner');
+        break;
+      case 'set-network':
+        if (['curbRadius', 'lotCorner', 'lotRadius'].includes(params.netKey)) {
+          RoadNetworkController.setConfig(app, { [params.netKey]: params.netValue });
+          this.sync(app);
+        }
+        break;
+      case 'clear-corners':
+        RoadNetworkController.clearAdjustments(app);
+        this.sync(app);
+        break;
+      case 'rebuild-network': {
+        const r = RoadNetworkController.rebuild(app, { force: true });
+        UIToast.notificar(r.ok
+          ? { tipo: 'sucesso', titulo: 'Rede viária', mensagem: 'Rede refeita a partir de todas as ruas.', duracao: 2500 }
+          : { tipo: 'alerta', titulo: 'Rede viária', mensagem: `Não foi possível refazer a rede: ${r.reason || 'erro'}.`, duracao: 4000 });
+        this.sync(app);
+        break;
+      }
+      case 'freeze-network':
+        this.clearMode(app);
+        RoadNetworkController.freeze(app);
+        this.sync(app);
         break;
       default:
         break;
@@ -663,6 +700,18 @@ export class UrbanToolController {
       } else {
         this._warnNothingCreated('Traçar Rua', 'O eixo é curto demais. Trace uma linha com pelo menos dois pontos distintos.');
       }
+      return true;
+    }
+
+    if (mode === 'corner' && rawFeature.type === 'Point') {
+      const shape = params.cornerShape;
+      const raio = shape === 'padrao' ? null : Number(params.cornerRadius);
+      RoadNetworkController.adjustCornerAt(app, rawFeature.coordinates, {
+        raio: raio == null || Number.isFinite(raio) ? raio : 6,
+        canto: shape === 'padrao' ? undefined : shape,
+        papel: params.cornerTarget === 'calcada' ? 'calcada' : 'pista'
+      });
+      this.sync(app);
       return true;
     }
 

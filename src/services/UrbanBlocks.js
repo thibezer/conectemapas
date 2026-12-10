@@ -133,15 +133,17 @@ export function streetAxisLook(includeCenterline) {
 }
 
 /**
- * Rua: guia = eixo (linha, é o mestre). Calçada (passeio) e pista são corredores paralelos ao eixo;
- * sem calçada (largura 0) o kit ignora a ação e o membro não existe.
+ * Rua: guia = eixo (linha, é o mestre). Calçada (passeio) e pista são corredores paralelos ao eixo, mas
+ * AUXILIARES (v2): não viram feição. A superfície visível é a rede viária (UrbanRoadNetwork), que une todas
+ * as ruas, resolve os cruzamentos e concorda as esquinas. Os corredores ficam na definição para a prévia
+ * do kit e para quem explodir o bloco no futuro.
  */
 export function streetDefinition() {
   const sidewalkStyle = { corPreenchimento: '#cbd5e1', opacidadePreenchimento: 0.45, corTraco: '#64748b', espessuraTraco: 1.5, mostrarRotulo: false };
   const roadStyle = { corPreenchimento: '#334155', opacidadePreenchimento: 0.78, corTraco: '#1e293b', espessuraTraco: 1.5, mostrarRotulo: true, campoRotulo: 'nome' };
   return {
     nome: 'rua',
-    versao: 1,
+    versao: 2,
     descricao: 'Rua com pista de rolamento e calçadas dos dois lados, a partir do eixo',
     unidade: 'm',
     pontoBase: [0, 0],
@@ -156,7 +158,7 @@ export function streetDefinition() {
     ],
     elementos: [
       {
-        id: 'calcada', geometria: '@acao', camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName} (Passeio)', estilo: sidewalkStyle,
+        id: 'calcada', geometria: '@acao', auxiliar: true, camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName} (Passeio)', estilo: sidewalkStyle,
         propriedades: {
           category: 'Passeio / Calçada', tipo_urbano: 'calcada', nome_via: '{streetName}',
           largura_total_m: '{larguraTotal:1} m',
@@ -164,7 +166,7 @@ export function streetDefinition() {
         }
       },
       {
-        id: 'pista', geometria: '@acao', camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName}', estilo: roadStyle,
+        id: 'pista', geometria: '@acao', auxiliar: true, camadaId: URBAN_LAYER_IDS.streets, nome: '{streetName}', estilo: roadStyle,
         propriedades: {
           category: 'Via Urbana', tipo_urbano: 'rua', nome_via: '{streetName}',
           largura_pista_m: '{roadWidth:1} m', largura_calcada_m: '{sidewalkWidth:1} m', largura_total_m: '{larguraTotal:1} m'

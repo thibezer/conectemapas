@@ -19,8 +19,11 @@ const MODE_STATUS = {
   street: 'Traçando rua: clique para marcar o eixo e dê duplo clique para concluir. Esc sai.',
   sign: 'Inserindo placa: clique no mapa onde ela deve ficar. Esc sai.',
   crosswalk: 'Faixa de pedestres: marque dois pontos atravessando a rua. Esc sai.',
-  plant: 'Inserindo vegetação: clique no mapa onde ela deve ficar (um clique por planta). Esc sai.'
+  plant: 'Inserindo vegetação: clique no mapa onde ela deve ficar (um clique por planta). Esc sai.',
+  corner: 'Ajustando esquina: clique perto do canto (meio-fio ou alinhamento) para aplicar o raio. Esc sai.'
 };
+
+const CORNER_SHAPE_OPTIONS = [['arco', 'Arco'], ['chanfro', 'Chanfro'], ['vivo', 'Canto vivo']];
 
 const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
@@ -108,6 +111,10 @@ export class UrbanToolPanel {
       roadWidth: 9,
       sidewalkWidth: 2.5,
       includeCenterline: true,
+      // Esquina ajustada à mão (modo "Ajustar esquina")
+      cornerRadius: 6,
+      cornerShape: 'arco',
+      cornerTarget: 'pista',
       // Sinalização
       signType: 'pare',
       signDetail: '',
@@ -237,6 +244,27 @@ export class UrbanToolPanel {
       text: ctx.activeMode === 'street' ? 'Traçando Rua…' : 'Traçar Nova Rua'
     });
     setBtn('convert-street', { disabled: !ctx.hasLineSelected });
+    if (this.root.querySelector('[data-act="adjust-corner"]')) {
+      const noStreets = !ctx.network?.hasStreets;
+      setBtn('adjust-corner', {
+        active: ctx.activeMode === 'corner',
+        disabled: noStreets,
+        text: ctx.activeMode === 'corner' ? 'Clicando Esquina…' : 'Ajustar Esquina'
+      });
+      setBtn('rebuild-network', { disabled: noStreets });
+      setBtn('freeze-network', { disabled: noStreets });
+      const cfg = ctx.network?.config;
+      const nAdj = Array.isArray(cfg?.ajustes) ? cfg.ajustes.length : 0;
+      setBtn('clear-corners', { disabled: nAdj === 0, text: `Limpar Ajustes${nAdj ? ` (${nAdj})` : ''}` });
+      // valores da rede (desfazer, outro operador): sem mexer no campo em edição
+      this.root.querySelectorAll('[data-net]').forEach((el) => {
+        if (el === document.activeElement || !cfg) return;
+        const v = cfg[el.dataset.net];
+        if (v !== undefined) el.value = String(v);
+        if (noStreets) el.setAttribute('disabled', '');
+        else el.removeAttribute('disabled');
+      });
+    }
     setBtn('place-sign', {
       active: ctx.activeMode === 'sign',
       text: ctx.activeMode === 'sign' ? 'Clicando Placa…' : 'Inserir Placa'
@@ -406,7 +434,7 @@ export class UrbanToolPanel {
         </div>
       </div>
       <div class="cm-urb-hint">
-        Trace um eixo no mapa (duplo clique para concluir) para gerar pista, calçadas e eixo viário automaticamente.
+        Trace um eixo no mapa (duplo clique para concluir). A pista e o passeio de todas as ruas formam uma rede única, com os cruzamentos e as esquinas resolvidos sozinhos.
       </div>
       <div class="cm-urb-actions">
         <ui-botao-primario inline data-act="draw-street">
@@ -415,6 +443,60 @@ export class UrbanToolPanel {
         <button type="button" class="cm-urb-btn-sec" data-act="convert-street" ${!ctx.hasLineSelected ? 'disabled' : ''}>
           Converter Linha
         </button>
+      </div>
+      ${this._renderNetworkSection(p, ctx)}
+    `;
+  }
+
+  /** Cruzamentos e esquinas da rede viária (padrões da rede e ajuste por esquina). */
+  _renderNetworkSection(p, ctx) {
+    const net = ctx.network || {};
+    const cfg = net.config || { curbRadius: 6, lotCorner: 'arco', lotRadius: 3.5, ajustes: [] };
+    const off = !net.hasStreets ? 'disabled' : '';
+    const opts = (cur, list) => list.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const nAdj = Array.isArray(cfg.ajustes) ? cfg.ajustes.length : 0;
+    return `
+      <div class="cm-urb-section-title">Cruzamentos e esquinas</div>
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Raio do meio-fio (m)</span>
+          <input class="cm-urb-input" type="number" min="0" max="100" step="0.5" data-net="curbRadius" value="${Number(cfg.curbRadius)}" ${off} />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Esquina do alinhamento</span>
+          <select class="cm-urb-select" data-net="lotCorner" ${off}>${opts(cfg.lotCorner, CORNER_SHAPE_OPTIONS)}</select>
+        </div>
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Raio / chanfro do alinhamento (m)</span>
+          <input class="cm-urb-input" type="number" min="0" max="100" step="0.5" data-net="lotRadius" value="${Number(cfg.lotRadius)}" ${off} />
+        </div>
+      </div>
+      <div class="cm-urb-hint">Uma esquina diferente das outras: escolha o raio e a forma, clique em "Ajustar Esquina" e depois no canto, no mapa.</div>
+      <div class="cm-urb-grid">
+        <div class="cm-urb-field full">
+          <span class="cm-urb-label">Onde</span>
+          <select class="cm-urb-select" data-param="cornerTarget">${opts(p.cornerTarget, [['pista', 'Meio-fio (pista)'], ['calcada', 'Alinhamento (fundo do passeio)']])}</select>
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Raio da esquina (m)</span>
+          <input class="cm-urb-input" type="number" min="0" max="100" step="0.5" data-param="cornerRadius" value="${Number.isFinite(Number(p.cornerRadius)) ? Number(p.cornerRadius) : 6}" />
+        </div>
+        <div class="cm-urb-field">
+          <span class="cm-urb-label">Forma</span>
+          <select class="cm-urb-select" data-param="cornerShape">${opts(p.cornerShape, [...CORNER_SHAPE_OPTIONS, ['padrao', 'Voltar ao padrão']])}</select>
+        </div>
+      </div>
+      <div class="cm-urb-actions">
+        <button type="button" class="cm-urb-btn-sec ${ctx.activeMode === 'corner' ? 'active' : ''}" data-act="adjust-corner" aria-pressed="${ctx.activeMode === 'corner'}" ${off}>
+          ${ctx.activeMode === 'corner' ? 'Clicando Esquina…' : 'Ajustar Esquina'}
+        </button>
+        <button type="button" class="cm-urb-btn-sec" data-act="clear-corners" ${!nAdj ? 'disabled' : ''} title="Todas as esquinas voltam aos raios padrão">
+          Limpar Ajustes${nAdj ? ` (${nAdj})` : ''}
+        </button>
+      </div>
+      <div class="cm-urb-actions">
+        <button type="button" class="cm-urb-btn-sec" data-act="rebuild-network" ${off} title="Refaz a rede a partir de todas as ruas">Atualizar Rede</button>
+        <button type="button" class="cm-urb-btn-sec" data-act="freeze-network" ${off} title="Ruas, pista e passeio viram desenho livre (não são mais refeitos sozinhos)">Congelar Rede</button>
       </div>
     `;
   }
@@ -561,6 +643,19 @@ export class UrbanToolPanel {
 
     const handleChange = (e) => {
       if (e.target.closest('[data-prop]')) { if (e.type === 'change') handleProp(e); return; }
+      const netEl = e.target.closest('[data-net]');
+      if (netEl) {
+        if (e.type !== 'change') return;
+        let value = netEl.value;
+        if (netEl.type === 'number') {
+          const v = Number(netEl.value);
+          if (netEl.value.trim() === '' || !Number.isFinite(v)) return;
+          value = Math.min(100, Math.max(0, v));
+          netEl.value = String(value);
+        }
+        this.onAction('set-network', { ...this.getParams(), netKey: netEl.dataset.net, netValue: value });
+        return;
+      }
       const el = e.target.closest('[data-param]');
       if (!el) return;
       const key = el.dataset.param;

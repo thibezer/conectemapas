@@ -165,7 +165,10 @@ console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
 }
 
 
-// ---- 6. Rua (kit): desenhar, parâmetros, camadas, exclusão, dados antigos ----
+// ---- 6. Rua (kit): desenhar, parâmetros, camadas, exclusão ----
+// Desde a v2 do bloco, pista e calçada são auxiliares: a superfície visível é a rede viária (RoadNetworkController).
+const tick = () => new Promise(r => setTimeout(r, 5));
+const network = (app, papel) => app.features.filter(f => f.properties?.rede_viaria === papel);
 {
   const { app, host } = makeApp();
   const ref = [-23.766, -53.32];
@@ -175,55 +178,55 @@ console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
   app._urbanMode = 'street';
   assert.strictEqual(UrbanToolController.handleDrawing(app, { type: 'LineString', coordinates: axis }), true);
   const eixo = app.features.find(f => readGroup(f)?.tipo === 'rua' && readGroup(f).papel === 'mestre');
-  const pista = app.features.find(f => readGroup(f)?.papel === 'pista');
-  const calcada = app.features.find(f => readGroup(f)?.papel === 'calcada');
-  assert.ok(eixo && pista && calcada, 'eixo, pista e calçada persistidos');
-  assert.strictEqual(app.features.length, 3);
+  assert.ok(eixo, 'eixo persistido');
+  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 1, 'rua v2: só o eixo, sem membros');
+  await tick();
+  const pista = network(app, 'pista');
+  const calcada = network(app, 'calcada');
+  assert.strictEqual(pista.length, 1, 'rede: uma pista');
+  assert.strictEqual(calcada.length, 2, 'rede: passeio dos dois lados');
   assert.strictEqual(eixo.name, 'Eixo · Av. Brasil');
   assert.strictEqual(eixo.layerId, URBAN_LAYER_IDS.signage, 'com eixo tracejado fica na Sinalização');
   assert.strictEqual(eixo.style.strokeDashArray, '8, 6');
-  assert.strictEqual(pista.layerId, URBAN_LAYER_IDS.streets);
-  assert.strictEqual(pista.name, 'Av. Brasil');
-  assert.strictEqual(calcada.name, 'Av. Brasil (Passeio)');
-  assert.strictEqual(pista.properties.tipo_urbano, 'rua');
-  assert.strictEqual(pista.properties.nome_via, 'Av. Brasil');
-  assert.strictEqual(pista.properties.largura_pista_m, '10.0 m');
-  assert.strictEqual(pista.properties.largura_total_m, '15.0 m');
-  assert.strictEqual(pista.category, 'Via Urbana');
-  assert.strictEqual(pista.style.fillColor, '#334155');
-  const roadArea = FeatureGeometryUtils.calculatePolygonArea(pista.coordinates);
+  assert.strictEqual(pista[0].layerId, URBAN_LAYER_IDS.streets);
+  assert.strictEqual(pista[0].properties.tipo_urbano, 'rua');
+  assert.strictEqual(pista[0].category, 'Via Urbana');
+  assert.strictEqual(pista[0].style.fillColor, '#334155');
+  const roadArea = FeatureGeometryUtils.calculatePolygonArea(pista[0].coordinates);
   assert.ok(roadArea > 1350 && roadArea < 1650, `área da pista coerente (${roadArea.toFixed(1)} m²)`);
-  assert.ok(pista.coordinates.every(c => Number.isFinite(c[0]) && Number.isFinite(c[1])), 'sem NaN');
+  assert.ok(pista[0].coordinates.every(c => Number.isFinite(c[0]) && Number.isFinite(c[1])), 'sem NaN');
   assert.strictEqual(host.repo.size, app.features.length, 'app e componente concordam');
   const idsAntes = app.features.map(f => f.id).sort();
   const gid = readGroup(eixo).groupId;
 
-  // largura regera mantendo ids
+  // largura refaz a rede mantendo ids
   UrbanToolController.applyProperty(app, gid, 'roadWidth', '12');
+  await tick();
   assert.deepStrictEqual(app.features.map(f => f.id).sort(), idsAntes, 'ids preservados');
-  assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'pista').properties.largura_pista_m, '12.0 m');
   assert.strictEqual(readGroup(app.features.find(f => readGroup(f)?.papel === 'mestre')).params.roadWidth, 12);
+  const roadArea12 = FeatureGeometryUtils.calculatePolygonArea(network(app, 'pista')[0].coordinates);
+  assert.ok(roadArea12 > roadArea * 1.1, 'pista mais larga');
 
   // calçada 0 remove o passeio; voltar recria
   UrbanToolController.applyProperty(app, gid, 'sidewalkWidth', 0);
-  assert.ok(!app.features.some(f => readGroup(f)?.papel === 'calcada'), 'calçada 0 não gera passeio');
+  await tick();
+  assert.strictEqual(network(app, 'calcada').length, 0, 'calçada 0 não gera passeio');
   assert.strictEqual(host.repo.size, app.features.length);
   UrbanToolController.applyProperty(app, gid, 'sidewalkWidth', 3);
-  assert.ok(app.features.some(f => readGroup(f)?.papel === 'calcada'));
+  await tick();
+  assert.strictEqual(network(app, 'calcada').length, 2);
 
-  // nome da via: eixo acompanha (nome automático) e membros recebem o novo nome
+  // nome da via: eixo acompanha (nome automático)
   UrbanToolController.applyProperty(app, gid, 'streetName', 'Rua Nova');
   const eixo2 = app.features.find(f => readGroup(f)?.papel === 'mestre');
   assert.strictEqual(eixo2.name, 'Eixo · Rua Nova');
   assert.strictEqual(eixo2.properties.nome_via, 'Rua Nova');
-  assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'pista').name, 'Rua Nova');
 
-  // sem eixo tracejado: muda o visual do eixo, mas ele não troca de camada (o kit apagaria os membros)
+  // sem eixo tracejado: muda o visual do eixo, mas ele não troca de camada
   UrbanToolController.applyProperty(app, gid, 'includeCenterline', false);
   const eixo3 = app.features.find(f => readGroup(f)?.papel === 'mestre');
   assert.strictEqual(eixo3.layerId, URBAN_LAYER_IDS.signage, 'camada do eixo não muda');
-  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 3, 'membros continuam');
-  assert.strictEqual(host.obterBloco(gid).membros.length, 2, 'e o kit também os mantém');
+  assert.strictEqual(host.obterBloco(gid).membros.length, 0, 'o kit não gera membros visíveis');
   assert.strictEqual(eixo3.category, 'Eixo Viário');
   assert.strictEqual(eixo3.style.strokeDashArray, '2, 5');
 
@@ -233,11 +236,8 @@ console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
   UrbanToolController.applyProperty(app, gid, 'roadWidth', 8);
   assert.strictEqual(app.features.find(f => readGroup(f)?.papel === 'mestre').name, 'Meu eixo', 'nome do mestre preservado');
 
-  // excluir o mestre leva os membros; membro sozinho é recusado
-  const pistaId = app.features.find(f => readGroup(f)?.papel === 'pista').id;
-  assert.deepStrictEqual(UrbanParametricSync.refusedMemberDeletions(app.features, [pistaId]), [pistaId]);
-  const todos = UrbanParametricSync.expandDeletion(app.features, [eixo.id]);
-  assert.strictEqual(todos.length, app.features.length, 'exclusão em cascata');
+  // excluir o mestre: sem membros, só ele
+  assert.deepStrictEqual(UrbanParametricSync.expandDeletion(app.features, [eixo.id]), [eixo.id]);
   console.log('✔ Rua (kit) passou');
 }
 
@@ -258,21 +258,21 @@ console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
     SelectionStyleController.getSelectedFeatures = orig;
   }
   assert.ok(!app.features.some(f => f.id === 'ln1'), 'a linha original virou o eixo da rua');
-  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 3, 'rua gerada no lugar da linha');
+  assert.strictEqual(app.features.filter(f => readGroup(f)?.tipo === 'rua').length, 1, 'rua gerada no lugar da linha');
+  await tick();
+  assert.strictEqual(network(app, 'pista').length, 1, 'e a rede aparece');
 
-  // dado antigo (gerado pelo app, sem marcas do kit): vira bloco na 1ª edição e preserva os ids
+  // dado antigo (bloco v1 com pista própria): a 1ª mudança tira a pista antiga e a rede assume
   const { app: app2 } = makeApp();
-  const legado = UrbanGenerator.ensureUrbanLayers([]);
   const eixo = { id: 'old_eixo', type: 'LineString', name: 'Eixo · Rua Velha', layerId: URBAN_LAYER_IDS.signage, coordinates: [ref, [ref[0], ref[1] + 100 / 102000]], category: 'Sinalização Horizontal', properties: { grupo_id: 'grp_old', grupo_tipo: 'rua', grupo_papel: 'mestre', nome_via: 'Rua Velha', grupo_params: JSON.stringify({ streetName: 'Rua Velha', roadWidth: 9, sidewalkWidth: 2.5, includeCenterline: true }) }, style: {} };
-  const pistaOld = { id: 'old_pista', type: 'Polygon', name: 'Rua Velha', layerId: URBAN_LAYER_IDS.streets, coordinates: [[ref[0], ref[1]], [ref[0], ref[1] + 0.001], [ref[0] + 0.0001, ref[1] + 0.001]], properties: { grupo_id: 'grp_old', grupo_tipo: 'rua', grupo_papel: 'pista', proprietario: 'Prefeitura', nome_via: 'Rua Velha', largura_pista_m: '9.0 m', largura_total_m: '14.0 m' }, style: {} };
+  const pistaOld = { id: 'old_pista', type: 'Polygon', name: 'Rua Velha', layerId: URBAN_LAYER_IDS.streets, coordinates: [[ref[0], ref[1]], [ref[0], ref[1] + 0.001], [ref[0] + 0.0001, ref[1] + 0.001]], properties: { grupo_id: 'grp_old', grupo_tipo: 'rua', grupo_papel: 'pista', nome_via: 'Rua Velha' }, style: {} };
   app2.features = [eixo, pistaOld];
   app2.features.forEach(f => app2.mapEngine.updateFeature(f, app2.layers)); // carga do projeto: feições chegam ao componente
-  assert.ok(legado.layers.length > 0);
   UrbanToolController.applyProperty(app2, 'grp_old', 'roadWidth', 11);
-  const pistaNova = app2.features.find(f => readGroup(f)?.papel === 'pista');
-  assert.strictEqual(pistaNova.id, 'old_pista', 'id da pista antiga preservado');
-  assert.strictEqual(pistaNova.properties.proprietario, 'Prefeitura', 'dado do usuário preservado');
-  assert.strictEqual(pistaNova.properties.largura_pista_m, '11.0 m');
+  await tick();
+  await tick();
+  assert.ok(!app2.features.some(f => f.id === 'old_pista'), 'pista antiga (membro v1) saiu');
+  assert.strictEqual(network(app2, 'pista').length, 1, 'rede no lugar');
   console.log('✔ Rua: conversão e dados antigos passaram');
 }
 
