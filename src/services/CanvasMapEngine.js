@@ -1028,25 +1028,38 @@ export class CanvasMapEngine {
     return this.activeDrawingLayer?.id || this._layers[0]?.id || null;
   }
 
+  /**
+   * Estilo de desenho resolvido (barra de cores + camada ativa), fonte única de `_pushDrawingContext`
+   * (o que o kit mostra ao desenhar) e de `_shapeStyle` (o que a feição criada guarda).
+   * Campo sem valor fica `undefined`; 'none' em traço/preenchimento = não desenhar.
+   */
+  _drawingStyle() {
+    const s = this.activeDrawingStyles || {};
+    const layer = this.activeDrawingLayer;
+    const isNone = (c) => c === 'none' || c === 'transparent';
+    const fillNone = isNone(s.fillColor);
+    const strokeNone = isNone(s.strokeColor);
+    const has = (v) => v !== undefined && v !== null;
+    const width = has(s.strokeWidth) ? Number(s.strokeWidth) : (has(layer?.strokeWidth) ? Number(layer.strokeWidth) : undefined);
+    return {
+      fillColor: s.fillColor !== undefined ? s.fillColor : layer?.color,
+      strokeColor: s.strokeColor,
+      fillOpacity: fillNone ? 0 : (s.fillOpacity !== undefined ? Number(s.fillOpacity) : undefined),
+      strokeWidth: strokeNone ? 0 : width,
+      dash: has(s.strokeDashArray) ? String(s.strokeDashArray) : (layer?.dashArray ? String(layer.dashArray) : '')
+    };
+  }
+
   _pushDrawingContext() {
     const layerId = this._drawingLayerId();
     this.host.definirCamadaDesenho(layerId);
-    const s = this.activeDrawingStyles || {};
+    const d = this._drawingStyle();
     const estilo = {};
-    if (s.strokeColor !== undefined) estilo.corTraco = s.strokeColor;
-    if (s.fillColor !== undefined) estilo.corPreenchimento = s.fillColor;
-    else if (this.activeDrawingLayer?.color) estilo.corPreenchimento = this.activeDrawingLayer.color;
-    if (s.fillColor === 'none' || s.fillColor === 'transparent') estilo.opacidadePreenchimento = 0;
-    else if (s.fillOpacity !== undefined) estilo.opacidadePreenchimento = Number(s.fillOpacity);
-    if (s.strokeColor === 'none' || s.strokeColor === 'transparent') estilo.espessuraTraco = 0;
-    else if (s.strokeWidth !== undefined && s.strokeWidth !== null) estilo.espessuraTraco = Number(s.strokeWidth);
-    else if (this.activeDrawingLayer?.strokeWidth !== undefined && this.activeDrawingLayer?.strokeWidth !== null) {
-      estilo.espessuraTraco = Number(this.activeDrawingLayer.strokeWidth);
-    }
-    const dash = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
-      ? String(s.strokeDashArray)
-      : (this.activeDrawingLayer?.dashArray || '');
-    if (dash) estilo.dashArray = dash;
+    if (d.strokeColor !== undefined) estilo.corTraco = d.strokeColor;
+    if (d.fillColor !== undefined) estilo.corPreenchimento = d.fillColor;
+    if (d.fillOpacity !== undefined) estilo.opacidadePreenchimento = d.fillOpacity;
+    if (d.strokeWidth !== undefined) estilo.espessuraTraco = d.strokeWidth;
+    if (d.dash) estilo.dashArray = d.dash;
     this.host.definirEstiloDesenho(estilo);
   }
 
@@ -1192,22 +1205,14 @@ export class CanvasMapEngine {
   // ------------------------------------------------------------------------
 
   _shapeStyle() {
-    const s = this.activeDrawingStyles || {};
-    const layer = this.activeDrawingLayer;
-    const isFillNone = s.fillColor === 'none' || s.fillColor === 'transparent';
-    const isStrokeNone = s.strokeColor === 'none' || s.strokeColor === 'transparent';
-    const strokeWidth = (s.strokeWidth !== undefined && s.strokeWidth !== null)
-      ? Number(s.strokeWidth)
-      : (layer?.strokeWidth !== undefined && layer?.strokeWidth !== null ? Number(layer.strokeWidth) : 2.5);
-    const strokeDashArray = (s.strokeDashArray !== undefined && s.strokeDashArray !== null)
-      ? String(s.strokeDashArray)
-      : (layer?.dashArray ? String(layer.dashArray) : '');
+    const d = this._drawingStyle();
+    const isNone = (c) => c === 'none' || c === 'transparent';
     return {
-      fillColor: isFillNone ? 'none' : (s.fillColor || layer?.color || '#00E08A'),
-      strokeColor: isStrokeNone ? 'none' : (s.strokeColor || '#ffffff'),
-      fillOpacity: isFillNone ? 0 : (s.fillOpacity !== undefined ? s.fillOpacity : 0.35),
-      strokeWidth: isStrokeNone ? 0 : strokeWidth,
-      ...(strokeDashArray ? { strokeDashArray } : {})
+      fillColor: isNone(d.fillColor) ? 'none' : (d.fillColor || '#00E08A'),
+      strokeColor: isNone(d.strokeColor) ? 'none' : (d.strokeColor || '#ffffff'),
+      fillOpacity: d.fillOpacity !== undefined ? d.fillOpacity : 0.35,
+      strokeWidth: d.strokeWidth !== undefined ? d.strokeWidth : 2.5,
+      ...(d.dash ? { strokeDashArray: d.dash } : {})
     };
   }
 
