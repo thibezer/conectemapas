@@ -284,11 +284,34 @@ export class PrintVisibilityDialog {
   }
 
   static renderTab(tab, composer, item, view, locked, state = {}) {
-    if (tab === 'layers') return this.renderLayersTab(composer, item, view, locked);
+    if (tab === 'layers') return this.renderLayersTab(composer, item, view, locked, state);
     if (tab === 'labels') return this.renderLabelsTab(composer, item, view, locked);
     if (tab === 'filters') return this.renderFiltersTab(composer, item, view, locked, state);
     if (tab === 'elements') return this.renderElementsTab(composer, item, view, locked, state);
     return '<div class="cm-vv-empty">Em breve.</div>';
+  }
+
+  /** Linha "Todas as camadas": padrão gráfico da vista. Só aparece ao editar um modelo ou quando já há padrão (vindo de um modelo), para poder ver e limpar */
+  static defaultsRow(view, locked) {
+    const ov = view.layerDefaults || {};
+    const g = PrintViewResolver.graphicsOf({ id: '__todas', type: 'Polygon', coordinates: [] }, { color: '#9ca3af' }, [ov]);
+    const has = Object.keys(ov).length > 0;
+    return `
+      <tr class="cm-vv-row cm-vv-row--defaults" data-row-kind="defaults" data-row-id="*">
+        <td class="cm-vv-cell"></td>
+        <td class="cm-vv-cell cm-vv-name">
+          <div class="cm-vv-name-wrap">
+            ${this.swatch(g)}
+            <span class="cm-vv-name-text"><strong>Todas as camadas</strong> <span class="cm-vv-muted">(padrão)</span></span>
+          </div>
+        </td>
+        ${this.graphicsCells(g, ov, locked)}
+        <td class="cm-vv-cell"></td>
+        <td class="cm-vv-cell cm-vv-center">
+          <button type="button" class="cm-vv-reset" data-vv-reset ${has && !locked ? '' : 'disabled'} title="Tirar o padrão" aria-label="Tirar o padrão de todas as camadas">↺</button>
+        </td>
+      </tr>
+    `;
   }
 
   /** Linha "Todos os rótulos": padrão de rótulo desta vista */
@@ -449,12 +472,13 @@ export class PrintVisibilityDialog {
       </td>`;
   }
 
-  static renderLayersTab(composer, item, view, locked) {
+  static renderLayersTab(composer, item, view, locked, state = {}) {
     const layers = composer.layers || [];
     if (!layers.length) return '<div class="cm-vv-empty">O projeto ainda não tem camadas.</div>';
     const counts = new Map();
     (composer.features || []).forEach(f => { if (!isDeleted(f)) counts.set(f.layerId, (counts.get(f.layerId) || 0) + 1); });
-    const rows = layers.map(l => this.layerRow(composer, l, view, locked, counts.get(l.id) || 0)).join('');
+    const showDefaults = !!state.editTemplateId || Object.keys(view.layerDefaults || {}).length > 0;
+    const rows = (showDefaults ? this.defaultsRow(view, locked) : '') + layers.map(l => this.layerRow(composer, l, view, locked, counts.get(l.id) || 0)).join('');
     const dis = locked ? 'disabled' : '';
     return `
       <div class="cm-vv-toolbar">
