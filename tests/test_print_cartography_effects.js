@@ -197,6 +197,10 @@ assert.strictEqual(PrintViewResolver.resolve(point, resolveWith({ labels: { pont
 // Texto de várias linhas não acompanha a curva
 assert.ok(PrintFonts.normalize('nada') === 'sans' && Object.keys(FONT_FAMILIES).length >= 5);
 assert.ok(PrintFonts.css('mono').includes('Courier'));
+assert.ok(Object.keys(FONT_FAMILIES).length >= 20, 'Lista com fontes de sistema e do Google');
+assert.strictEqual(PrintFonts.css('roboto'), '"Roboto", sans-serif', 'Fonte do Google com alternativa genérica');
+assert.strictEqual(PrintFonts.byCssName('"Open Sans"')?.id, 'opensans', 'Acha a fonte do Google pelo nome CSS');
+assert.strictEqual(PrintFonts.byCssName('arial'), null, 'Fonte de sistema não é do Google');
 assert.strictEqual(PrintItemsManager.fontStack({}), 'Arial, sans-serif', 'Item sem fonte mantém Arial');
 assert.ok(PrintItemsManager.fontStack({ fontFamily: 'serif' }).includes('Georgia'));
 const html = PrintItemsManager.renderLabel({ text: 'Teste', fontFamily: 'condensed' });

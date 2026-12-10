@@ -14,6 +14,7 @@ import { PrintMapRenderer } from './PrintMapRenderer.js';
 import { PrintCanvasEngine } from './PrintCanvasEngine.js';
 import { PrintTitleBlockRenderer } from './PrintTitleBlockRenderer.js';
 import { PdfVectorContext } from './PdfVectorContext.js';
+import { PrintFonts } from './PrintFonts.js';
 import { BasemapCatalog } from '../../services/BasemapCatalog.js';
 
 export class PrintExporter {
@@ -211,6 +212,7 @@ export class PrintExporter {
     const scaleFactor = dpi / 25.4;
     const wPx = Math.round(composer.paperSize.width * scaleFactor);
     const hPx = Math.round(composer.paperSize.height * scaleFactor);
+    await PrintFonts.preloadForPdf();
     const ctx = new PdfVectorContext(pdf, { pxPerMm: scaleFactor });
     try {
       await this.paintSheet(ctx, composer, scaleFactor, wPx, hPx, true);

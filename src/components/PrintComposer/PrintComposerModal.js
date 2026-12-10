@@ -9,6 +9,7 @@ import './PrintComposer.css';
 import './PrintPropertiesPanel.css';
 import L from 'leaflet';
 import { PrintItemsManager } from './PrintItemsManager.js';
+import { PrintFonts } from './PrintFonts.js';
 import { PrintDrawing } from './PrintDrawing.js';
 import { PrintDrawingEditor } from './PrintDrawingEditor.js';
 import { PrintCanvasEngine } from './PrintCanvasEngine.js';
@@ -367,6 +368,8 @@ export class PrintComposerModal {
     this.isOpen = true;
     this.onOpenChange?.(true);
     this.canvasEngine.bindKeyboardShortcuts();
+    // Fontes do Google: ao chegarem, redesenha a prancha (o canvas só as usa depois de carregadas)
+    PrintFonts.ensureLoaded().then(() => { if (this.isOpen) { this.renderAllItems(); this.redrawMapVectors(); } });
 
     // Inicializa ou carrega as pranchas do projeto
     this.library = this.sheetsManager.loadLibrary(this.projectId);

@@ -8,6 +8,8 @@
    Espaço do usuário = px de exportação (y para baixo); a matriz base converte para pt.
    ========================================================================== */
 
+import { PrintFonts } from './PrintFonts.js';
+
 const NAMED_COLORS = {
   black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 128, 0], blue: [0, 0, 255],
   yellow: [255, 255, 0], orange: [255, 165, 0], gray: [128, 128, 128], grey: [128, 128, 128],
@@ -399,8 +401,11 @@ export class PdfVectorContext {
     const bold = /\bbold\b|\b[6-9]00\b/.test(prefix);
     const italic = /\bitalic\b|\boblique\b/.test(prefix);
     let name = 'helvetica';
-    if (/mono|courier|consolas/.test(family)) name = 'courier';
-    else if (/times|georgia|^serif$/.test(family)) name = 'times';
+    const google = PrintFonts.byCssName(family);
+    const embedded = google ? PrintFonts.registerInPdf(this.pdf, google.id) : null;
+    if (embedded) name = embedded;
+    else if (/mono|courier|consolas/.test(family)) name = 'courier';
+    else if (/times|georgia|palatino|^serif$/.test(family)) name = 'times';
     return { name, style: bold ? (italic ? 'bolditalic' : 'bold') : (italic ? 'italic' : 'normal'), sizePx };
   }
 
