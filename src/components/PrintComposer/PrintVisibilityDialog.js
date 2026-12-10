@@ -6,7 +6,7 @@
    A marcação é gerada por funções estáticas, testáveis no Node.
    ========================================================================== */
 
-import { UIToast, confirmarAcao } from '@thibezer/ui-components-kit';
+import { UIToast, confirmarAcao, solicitarTexto } from '@thibezer/ui-components-kit';
 import { PrintItemsManager } from './PrintItemsManager.js';
 import { PrintViewResolver, PEN_WIDTHS_MM, LINE_PATTERNS, FILL_PATTERNS, TEMPLATE_SECTIONS, DEFAULT_LABEL, BLEND_MODES, LINE_DECORS, POINT_ICONS, HATCH_SPACING_MM, HATCH_WIDTH_MM } from './PrintViewResolver.js';
 import { PrintFonts } from './PrintFonts.js';
@@ -216,8 +216,8 @@ export class PrintVisibilityDialog {
         ` : '<span>Nenhum</span>'}
         <span class="cm-vv-grow"></span>
         <ui-select inline tamanho="sm" class="cm-native-select" data-vv-tpl-pick aria-label="Modelo" ${dis}>
-          ${project.map(t => option(t, 'Projeto: ')).join('')}
-          ${BUILTIN_TEMPLATES.map(t => option(t, 'Pronto: ')).join('')}
+          ${project.length ? `<optgroup label="Do projeto">${project.map(t => option(t)).join('')}</optgroup>` : ''}
+          <optgroup label="Prontos">${BUILTIN_TEMPLATES.map(t => option(t)).join('')}</optgroup>
         </ui-select>
         <button type="button" class="cm-vv-btn" data-vv-action="tpl-assign" ${dis} title="As seções do modelo passam a controlar este mapa">Vincular</button>
         <button type="button" class="cm-vv-btn" data-vv-action="tpl-apply-once" ${dis} title="Copia as configurações do modelo, sem vínculo">Aplicar uma vez</button>
@@ -259,29 +259,6 @@ export class PrintVisibilityDialog {
     if (tab === 'filters') return this.renderFiltersTab(composer, item, view, locked, state);
     if (tab === 'elements') return this.renderElementsTab(composer, item, view, locked, state);
     return '<div class="cm-vv-empty">Em breve.</div>';
-  }
-
-  /** Linha "Todas as camadas": gráficos gerais desta vista (abaixo do ajuste de cada camada) */
-  static defaultsRow(view, locked) {
-    const ov = view.layerDefaults || {};
-    const g = PrintViewResolver.graphicsOf({ id: '__todas', type: 'Polygon', coordinates: [] }, { color: '#9ca3af' }, [ov]);
-    const has = Object.keys(ov).length > 0;
-    return `
-      <tr class="cm-vv-row cm-vv-row--defaults" data-row-kind="defaults" data-row-id="*">
-        <td class="cm-vv-cell"></td>
-        <td class="cm-vv-cell cm-vv-name">
-          <div class="cm-vv-name-wrap">
-            ${this.swatch(g)}
-            <span class="cm-vv-name-text"><strong>Todas as camadas</strong> <span class="cm-vv-muted">(padrão)</span></span>
-          </div>
-        </td>
-        ${this.graphicsCells(g, ov, locked)}
-        <td class="cm-vv-cell"></td>
-        <td class="cm-vv-cell cm-vv-center">
-          <button type="button" class="cm-vv-reset" data-vv-reset ${has && !locked ? '' : 'disabled'} title="Tirar o padrão" aria-label="Tirar o padrão de todas as camadas">↺</button>
-        </td>
-      </tr>
-    `;
   }
 
   /** Linha "Todos os rótulos": padrão de rótulo desta vista */
@@ -407,9 +384,9 @@ export class PrintVisibilityDialog {
       || o.label?.dxMm !== undefined || o.label?.dyMm !== undefined;
     return `
       <td class="cm-vv-cell ${touched ? 'is-overridden' : ''}">
-        <details class="cm-vv-adv" data-vv-adv>
-          <summary title="Mesclagem, opacidade, hachura, linha composta e ícone">Efeitos${touched ? ' •' : ''}</summary>
-          <div class="cm-vv-adv-body">
+        <ui-popover class="cm-vv-adv" data-vv-adv gatilho="clique" posicao="baixo">
+          <button type="button" class="cm-vv-adv-btn" aria-haspopup="dialog" title="Mesclagem, opacidade, hachura, linha composta e ícone">Efeitos${touched ? ' •' : ' ▾'}</button>
+          <div slot="conteudo" class="cm-vv-adv-body">
             <label class="cm-vv-adv-row"><span>Mesclagem</span>
               <ui-select inline tamanho="sm" class="cm-native-select cm-vv-select" data-gfx="blend" ${dis} aria-label="Modo de mesclagem">${opt(BLEND_MODES, o.blend)}</ui-select></label>
             <label class="cm-vv-adv-row"><span>Opacidade geral (%)</span>
@@ -423,7 +400,7 @@ export class PrintVisibilityDialog {
             <label class="cm-vv-adv-row"><span>Símbolos ao longo</span>
               <ui-select inline tamanho="sm" class="cm-native-select cm-vv-select" data-gfx="stroke.decor" ${dis} aria-label="Símbolos ao longo da linha">${opt(LINE_DECORS, strokeOv.decor)}</ui-select></label>
             <div class="cm-vv-adv-title">Hachura</div>
-            <div class="cm-vv-adv-row"><span>Ângulo° / espaço mm / pena mm</span><span class="cm-vv-inline">
+            <div class="cm-vv-adv-row"><span>Ângulo° / espaço / pena (mm)</span><span class="cm-vv-inline">
               ${num('fill.hatchAngle', fillOv.hatchAngle, 'pad.', 'min="0" max="180" step="5"', 'Ângulo da hachura (graus)')}
               ${num('fill.hatchSpacingMm', fillOv.hatchSpacingMm, g.fill.hatch?.spacingMm ?? HATCH_SPACING_MM.default, `min="${HATCH_SPACING_MM.min}" max="${HATCH_SPACING_MM.max}" step="0.1"`, 'Espaçamento da hachura (mm)')}
               ${num('fill.hatchWidthMm', fillOv.hatchWidthMm, g.fill.hatch?.widthMm ?? HATCH_WIDTH_MM.default, `min="${HATCH_WIDTH_MM.min}" max="${HATCH_WIDTH_MM.max}" step="0.05"`, 'Pena da hachura (mm)')}</span></div>
@@ -438,7 +415,7 @@ export class PrintVisibilityDialog {
             <label class="cm-vv-adv-row"><span>Tamanho (mm)</span>
               ${num('point.sizeMm', pointOv.sizeMm, g.point?.sizeMm ?? 2.2, 'min="0.5" max="20" step="0.2"', 'Tamanho do ponto (mm)')}</label>
           </div>
-        </details>
+        </ui-popover>
       </td>`;
   }
 
@@ -447,7 +424,7 @@ export class PrintVisibilityDialog {
     if (!layers.length) return '<div class="cm-vv-empty">O projeto ainda não tem camadas.</div>';
     const counts = new Map();
     (composer.features || []).forEach(f => { if (!isDeleted(f)) counts.set(f.layerId, (counts.get(f.layerId) || 0) + 1); });
-    const rows = this.defaultsRow(view, locked) + layers.map(l => this.layerRow(composer, l, view, locked, counts.get(l.id) || 0)).join('');
+    const rows = layers.map(l => this.layerRow(composer, l, view, locked, counts.get(l.id) || 0)).join('');
     const dis = locked ? 'disabled' : '';
     return `
       <div class="cm-vv-toolbar">
@@ -1119,9 +1096,9 @@ export class PrintVisibilityDialog {
     tpl.innerHTML = html.trim();
     const fresh = tpl.firstElementChild;
     // "Efeitos" aberto continua aberto depois de reconstruir a linha
-    const advOpen = row.querySelector('[data-vv-adv]')?.open === true;
+    const advOpen = row.querySelector('[data-vv-adv]')?.aberto === true;
     row.replaceWith(fresh);
-    if (advOpen) { const adv = fresh.querySelector('[data-vv-adv]'); if (adv) adv.open = true; }
+    if (advOpen) { const adv = fresh.querySelector('[data-vv-adv]'); if (adv) adv.aberto = true; }
     if (input?.dataset.gfx) fresh.querySelector(`[data-gfx="${input.dataset.gfx}"]`)?.focus({ preventScroll: true });
     // A faixa "espelha o mapa principal" some na 1ª edição
     this.root.querySelector('.cm-vv-note--info')?.remove();
@@ -1285,26 +1262,20 @@ export class PrintVisibilityDialog {
       composer.updateMapView(item.id, (v) => PrintViewTemplates.assign(v, copy.id), `Vincular modelo ${copy.name}`);
       this.state.editTemplateId = copy.id;
     } else if (action === 'tpl-save-as') {
-      const name = typeof prompt === 'function' ? prompt('Nome do modelo de vista:', `${item.name || 'Mapa'} — modelo`) : null;
-      if (!name || !name.trim()) return;
-      const effective = PrintViewResolver.effectiveView(item, library);
-      const tpl = PrintViewTemplates.fromView(effective, name);
-      // Mapa que espelha o projeto: as camadas desligadas no projeto entram no modelo, senão reapareceriam ao vincular
-      if (effective.followProject) {
-        (composer.layers || []).forEach(l => {
-          if (l.visible === false) tpl.view.layers[l.id] = { ...(tpl.view.layers[l.id] || {}), visible: false };
-        });
-      }
-      if (!composer.updateLibrary(lib => { lib.viewTemplates.push(tpl); })) return;
-      composer.updateMapView(item.id, (v) => PrintViewTemplates.assign(v, tpl.id), `Vincular modelo ${tpl.name}`);
+      solicitarTexto({ titulo: 'Salvar como modelo de vista', rotuloCampo: 'Nome do modelo', valorInicial: `${item.name || 'Mapa'} — modelo`, rotuloConfirmar: 'Salvar modelo' })
+        .then((name) => { if (name) this.saveViewAsTemplate(item, name); });
+      return;
     } else if (action === 'tpl-dup' && editing) {
       const copy = PrintViewTemplates.duplicate(editing);
       if (!composer.updateLibrary(lib => { lib.viewTemplates.push(copy); })) return;
       this.state.editTemplateId = copy.id;
     } else if (action === 'tpl-rename' && editing && !editing.builtin) {
-      const name = typeof prompt === 'function' ? prompt('Novo nome do modelo:', editing.name) : null;
-      if (!name || !name.trim()) return;
-      composer.updateTemplateView(editing.id, (v, t) => { t.name = name.trim(); });
+      solicitarTexto({ titulo: 'Renomear modelo', rotuloCampo: 'Nome do modelo', valorInicial: editing.name, rotuloConfirmar: 'Renomear modelo' }).then((name) => {
+        if (!name) return;
+        composer.updateTemplateView(editing.id, (v, t) => { t.name = name; });
+        this.refresh();
+      });
+      return;
     } else if (action === 'tpl-delete' && editing && !editing.builtin) {
       const sm = composer.sheetsManager;
       const uses = PrintViewTemplates.usage(editing.id, sm?.sheets || [], sm?.activeSheetId, composer.items);
@@ -1323,6 +1294,22 @@ export class PrintVisibilityDialog {
     } else if (action === 'tpl-exit') {
       this.state.editTemplateId = null;
     }
+    this.refresh();
+  }
+
+  /** Salva a vista efetiva do mapa como modelo do projeto e vincula o mapa a ele */
+  saveViewAsTemplate(item, name) {
+    const composer = this.composer;
+    const effective = PrintViewResolver.effectiveView(item, composer.library);
+    const tpl = PrintViewTemplates.fromView(effective, name);
+    // Mapa que espelha o projeto: as camadas desligadas no projeto entram no modelo, senão reapareceriam ao vincular
+    if (effective.followProject) {
+      (composer.layers || []).forEach(l => {
+        if (l.visible === false) tpl.view.layers[l.id] = { ...(tpl.view.layers[l.id] || {}), visible: false };
+      });
+    }
+    if (!composer.updateLibrary(lib => { lib.viewTemplates.push(tpl); })) return;
+    composer.updateMapView(item.id, (v) => PrintViewTemplates.assign(v, tpl.id), `Vincular modelo ${tpl.name}`);
     this.refresh();
   }
 

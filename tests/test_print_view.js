@@ -391,7 +391,7 @@ assert.strictEqual(once.basemap, 'esri_light');
 const tvComposer = { items: [{ id: 'm', type: 'map', viewConfig: { ...PrintViewResolver.emptyView(), templateId: saved.id } }], layers, features, library: tLib, sheetsManager: { sheets: [], activeSheetId: null } };
 let tvHtml = PrintVisibilityDialog.render(tvComposer, tvComposer.items[0], { tab: 'layers' });
 assert.ok(tvHtml.includes('controlada pelo modelo') && /data-row-kind="layer"[\s\S]*?data-gfx="fill.color"[^>]*disabled/.test(tvHtml), 'Aba controlada pelo modelo fica travada');
-assert.ok(tvHtml.includes('Todas as camadas'), 'Linha de padrão de todas as camadas');
+assert.ok(!tvHtml.includes('Todas as camadas') && tvHtml.includes('<ui-popover'), 'Sem linha de padrão; Efeitos em popover');
 tvHtml = PrintVisibilityDialog.render(tvComposer, tvComposer.items[0], { tab: 'elements', editTemplateId: saved.id });
 assert.ok(tvHtml.includes('Editando o modelo') && !tvHtml.includes('data-vv-tab="elements"'), 'Modo de edição do modelo, sem a aba Feições');
 assert.ok(!/data-row-kind="layer"[\s\S]*?data-gfx="fill.color"[^>]*disabled/.test(tvHtml), 'No modo de edição do modelo os campos ficam liberados');
