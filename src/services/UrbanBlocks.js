@@ -1,7 +1,7 @@
 /* ==========================================================================
    ConecteMapas - UrbanBlocks (Experimental)
-   Definições (JSON) dos blocos urbanos que o kit (`@thibezer/ui-components-kit`, v2.46+)
-   regera sozinho: faixa de pedestres, vegetação em planta e rua (pista + calçadas). O kit só traz as ferramentas
+   Definições (JSON) dos blocos urbanos do app (faixa de pedestres, vegetação em planta e rua),
+   executadas pelo motor de blocos do kit (`@thibezer/ui-components-kit`, v2.46+), que regera sozinho. O kit só traz as ferramentas
    (parâmetros, ações, regeração); QUAL é o bloco e como ele se comporta é daqui.
    Coordenadas locais em metros (x leste, y norte), origem no ponto de inserção.
    ========================================================================== */
