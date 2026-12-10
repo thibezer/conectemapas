@@ -459,7 +459,7 @@ export class PrintVisibilityDialog {
       <table class="cm-vv-table">
         <thead>
           <tr>
-            <th class="cm-vv-center">Visível</th>
+            <th class="cm-vv-center" title="Visível" aria-label="Visível">Vis.</th>
             <th>Camada</th>
             <th>Traço</th>
             <th>Preenchimento</th>
@@ -644,7 +644,7 @@ export class PrintVisibilityDialog {
             <tr>
               <th>Prioridade</th>
               <th class="cm-vv-center">Ativo</th>
-              <th class="cm-vv-center">Visível</th>
+              <th class="cm-vv-center" title="Visível" aria-label="Visível">Vis.</th>
               <th>Filtro</th>
               <th>Traço</th>
               <th>Preenchimento</th>
@@ -830,7 +830,7 @@ export class PrintVisibilityDialog {
       ${entries.length ? `
         <table class="cm-vv-table">
           <thead>
-            <tr><th class="cm-vv-center">Visível</th><th>Feição</th><th>Traço</th><th>Preenchimento</th><th class="cm-vv-center">Meio-tom</th><th>Efeitos</th><th></th></tr>
+            <tr><th class="cm-vv-center" title="Visível" aria-label="Visível">Vis.</th><th>Feição</th><th>Traço</th><th>Preenchimento</th><th class="cm-vv-center">Meio-tom</th><th>Efeitos</th><th></th></tr>
           </thead>
           <tbody>${entries.map(id => this.elementRow(composer, view, id, byId.get(String(id)), locked)).join('')}</tbody>
         </table>

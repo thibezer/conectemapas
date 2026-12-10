@@ -610,3 +610,104 @@ label.cm-vv-chip {
 .cm-vv-tab {
   min-height: 24px;
 }
+
+/* ==========================================================================
+   Tabela compacta e campos padronizados (revisão da linha)
+   Todo campo (cor, número, texto, busca, lista) tem a mesma altura, borda,
+   raio, fonte e foco; a linha fica só um pouco mais alta que o campo.
+   ========================================================================== */
+.cm-vv-dialog {
+  --cm-vv-ctl-h: 24px;
+  --ui-campo-altura: var(--cm-vv-ctl-h);
+}
+
+.cm-vv-dialog .cm-vertex-input,
+.cm-vv-dialog .cm-vv-color,
+.cm-vv-dialog .cm-native-select:not(ui-select) {
+  box-sizing: border-box;
+  height: var(--cm-vv-ctl-h);
+  min-height: var(--cm-vv-ctl-h);
+  background: var(--cm-surface-elevated, #1a1a1e);
+  color: var(--cm-text, #e1e1e6);
+  border: 1px solid var(--cm-border, color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 12%, transparent));
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.cm-vv-dialog .cm-vertex-input {
+  padding: 0 6px;
+}
+
+.cm-vv-dialog .cm-vertex-input:focus,
+.cm-vv-dialog .cm-vv-color:focus-visible {
+  border-color: var(--cm-primary, #00E08A);
+}
+
+.cm-vv-dialog .cm-vertex-input:disabled,
+.cm-vv-dialog .cm-vv-color:disabled {
+  opacity: 0.5;
+}
+
+/* Seletor de cor: o miolo preenche a caixa, sem moldura dupla */
+.cm-vv-dialog .cm-vv-color {
+  width: 28px;
+  padding: 2px;
+}
+
+.cm-vv-dialog .cm-vv-color::-webkit-color-swatch-wrapper { padding: 0; }
+.cm-vv-dialog .cm-vv-color::-webkit-color-swatch { border: none; border-radius: 2px; }
+.cm-vv-dialog .cm-vv-color::-moz-color-swatch { border: none; border-radius: 2px; }
+
+/* Listas do kit: mesma altura dos demais campos */
+.cm-vv-dialog ui-select.cm-native-select {
+  --ui-campo-altura: var(--cm-vv-ctl-h);
+  --ui-lista-flutuante-font-size: 11px;
+  --ui-raio-borda: 4px;
+}
+
+.cm-vv-dialog ui-select.cm-vv-select {
+  width: 84px;
+  max-width: none;
+}
+
+.cm-vv-dialog .cm-vv-num { width: 52px; height: var(--cm-vv-ctl-h); }
+.cm-vv-dialog .cm-vv-num--wide { width: 64px; }
+.cm-vv-dialog .cm-vv-text { height: var(--cm-vv-ctl-h); }
+
+.cm-vv-dialog .cm-vv-reset,
+.cm-vv-dialog .cm-vv-icon-btn,
+.cm-vv-dialog .cm-vv-clear {
+  box-sizing: border-box;
+  height: var(--cm-vv-ctl-h);
+  border-radius: 4px;
+}
+
+.cm-vv-dialog .cm-vv-clear { width: 20px; min-width: 20px; }
+
+.cm-vv-dialog .cm-vv-btn { height: var(--cm-vv-ctl-h); }
+
+/* Linha mais baixa */
+.cm-vv-table .cm-vv-cell { padding: 2px 6px; }
+.cm-vv-table th { padding: 4px 6px; }
+.cm-vv-inline { gap: 3px; }
+
+/* Coluna "Visível" (e a 1ª coluna de caixas) estreita */
+.cm-vv-table th.cm-vv-center:first-child,
+.cm-vv-table td.cm-vv-center:first-child {
+  width: 1%;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.cm-vv-dialog input[type='checkbox'] {
+  margin: 0;
+  vertical-align: middle;
+}
+
+/* Alvo de 24 px sem aumentar a linha */
+.cm-vv-table td > input[type='checkbox'] {
+  display: block;
+  margin: 0 auto;
+}
