@@ -6,7 +6,7 @@
    A marcação é gerada por funções estáticas, testáveis no Node.
    ========================================================================== */
 
-import { UIToast } from '@thibezer/ui-components-kit';
+import { UIToast, confirmarAcao } from '@thibezer/ui-components-kit';
 import { PrintItemsManager } from './PrintItemsManager.js';
 import { PrintViewResolver, PEN_WIDTHS_MM, LINE_PATTERNS, FILL_PATTERNS, TEMPLATE_SECTIONS, DEFAULT_LABEL, BLEND_MODES, LINE_DECORS, POINT_ICONS, HATCH_SPACING_MM, HATCH_WIDTH_MM } from './PrintViewResolver.js';
 import { PrintFonts } from './PrintFonts.js';
@@ -139,6 +139,7 @@ export class PrintVisibilityDialog {
     const section = { layers: 'layers', labels: 'labels', filters: 'filters' }[tab];
     const tplLock = !tplMode && section && PrintViewResolver.isLockedByTemplate(item, library, section);
     const locked = baseLocked || tplLock;
+    const notIncluded = tplMode && section && !(tpl.include || {})[section];
     const body = this.renderTab(tab, composer, item, view, locked, state);
     return `
       <div class="cm-vv-dialog">
@@ -152,12 +153,13 @@ export class PrintVisibilityDialog {
           </div>
         </div>
         ${tplMode ? this.templateEditBar(composer, tpl, readOnly) : this.templateBar(composer, item, view, item.locked === true || readOnly)}
-        <div class="cm-vv-tabs" role="tablist">
-          ${tabs.map(t => `<button type="button" role="tab" class="cm-vv-tab ${t.id === tab ? 'is-active' : ''}" aria-selected="${t.id === tab}" data-vv-tab="${t.id}">${t.label}</button>`).join('')}
+        <div class="cm-vv-tabs" role="tablist" aria-label="Seções da vista">
+          ${tabs.map(t => `<button type="button" role="tab" id="cm-vv-tab-${t.id}" class="cm-vv-tab ${t.id === tab ? 'is-active' : ''}" aria-selected="${t.id === tab}" aria-controls="cm-vv-panel" tabindex="${t.id === tab ? 0 : -1}" data-vv-tab="${t.id}">${t.label}</button>`).join('')}
         </div>
         ${readOnly ? '<div class="cm-vv-note">🔒 Prancha só para visualização: outro operador está editando.</div>'
           : (!tplMode && item.locked) ? '<div class="cm-vv-note">🔒 Mapa bloqueado: desbloqueie na lista de elementos para mudar a vista.</div>'
             : (tplMode && tpl.builtin) ? '<div class="cm-vv-note cm-vv-note--info">Modelo pronto: não pode ser alterado. Use "Duplicar para editar".</div>' : ''}
+        ${notIncluded ? `<div class="cm-vv-note cm-vv-note--info">O modelo não controla esta seção: marque "${esc((TEMPLATE_SECTIONS[section] || section).split(' (')[0])}" em "Controla" para as mudanças valerem nos mapas.</div>` : ''}
         ${tplLock && !baseLocked ? `
           <div class="cm-vv-note cm-vv-note--info">
             Esta aba é controlada pelo modelo "${esc(view.template.name)}".
@@ -169,9 +171,9 @@ export class PrintVisibilityDialog {
             </span>
           </div>` : ''}
         ${!tplMode && view.followProject ? '<div class="cm-vv-note cm-vv-note--info">Este mapa ainda espelha o mapa principal. A primeira alteração aqui o torna independente.</div>' : ''}
-        <div class="cm-vv-body">${body}</div>
+        <div class="cm-vv-body" id="cm-vv-panel" role="tabpanel" aria-labelledby="cm-vv-tab-${tab}">${body}</div>
         <div class="cm-vv-footer">
-          <span class="cm-vv-hint">${tplMode ? 'As mudanças valem para todos os mapas vinculados a este modelo.' : 'As mudanças valem só para este mapa. Ctrl+Z desfaz.'}</span>
+          <span class="cm-vv-hint">${tplMode ? 'As mudanças valem para todos os mapas vinculados a este modelo.' : 'As mudanças valem só para este mapa. Ctrl+Z desfaz (filtros e modelos da biblioteca não entram no histórico).'}</span>
           <button type="button" class="cm-vv-btn cm-vv-btn--primary" data-vv-close>Concluir</button>
         </div>
       </div>
@@ -255,7 +257,7 @@ export class PrintVisibilityDialog {
     if (tab === 'layers') return this.renderLayersTab(composer, item, view, locked);
     if (tab === 'labels') return this.renderLabelsTab(composer, item, view, locked);
     if (tab === 'filters') return this.renderFiltersTab(composer, item, view, locked, state);
-    if (tab === 'elements' && this.renderElementsTab) return this.renderElementsTab(composer, item, view, locked, state);
+    if (tab === 'elements') return this.renderElementsTab(composer, item, view, locked, state);
     return '<div class="cm-vv-empty">Em breve.</div>';
   }
 
@@ -726,7 +728,7 @@ export class PrintVisibilityDialog {
       || { id: '__amostra', type: 'Polygon', coordinates: [] };
     const layer = (composer.layers || []).find(l => l.id === sample.layerId) || {};
     const layerOv = view.layers?.[sample.layerId];
-    const g = PrintViewResolver.graphicsOf(sample, layer, [layerOv, entry].filter(Boolean));
+    const g = PrintViewResolver.graphicsOf(sample, layer, [view.layerDefaults, layerOv, entry].filter(Boolean));
     const has = PrintViewEdits.hasOverride(view, 'filter', id);
     return `
       <tr class="cm-vv-row ${entry.enabled === false ? 'is-hidden' : ''}" data-row-kind="filter" data-row-id="${esc(id)}">
@@ -1033,12 +1035,34 @@ export class PrintVisibilityDialog {
       onField(e, true);
     });
     root.addEventListener('focusin', (e) => {
-      if (e.target.matches?.('[data-gfx="text"]')) this.lastTextInput = e.target;
+      if (e.target.matches?.('[data-gfx="text"]')) {
+        this.lastTextInput = e.target;
+        const row = e.target.closest('[data-row-kind]');
+        this.lastTextRow = row ? `[data-row-kind="${row.dataset.rowKind}"][data-row-id="${CSS.escape(row.dataset.rowId)}"]` : null;
+      }
     });
     root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        this.close();
+        // Esc que fechou a lista de um ui-select (ele chama preventDefault) não fecha a janela
+        if (!e.defaultPrevented) this.close();
+        return;
+      }
+      // 22: abas com setas, Home e End (padrão WAI-ARIA)
+      const tabBtn = e.target.closest?.('[data-vv-tab]');
+      if (tabBtn && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        const ids = [...this.root.querySelectorAll('[data-vv-tab]')].map(b => b.dataset.vvTab);
+        const i = ids.indexOf(tabBtn.dataset.vvTab);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1
+          : (i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
+        e.preventDefault();
+        this.state.tab = ids[next];
+        this.state.query = '';
+        this.state.filterDraft = null;
+        this.state.pickedId = null;
+        this.state.elLimit = 0;
+        this.refresh();
+        this.root.querySelector(`[data-vv-tab="${ids[next]}"]`)?.focus();
       }
     });
   }
@@ -1141,8 +1165,17 @@ export class PrintVisibilityDialog {
         lib.filters.push({ ...JSON.parse(JSON.stringify(def)), id: `flt-${Date.now().toString(36)}`, name: `${def.name || 'Filtro'} (cópia)` });
       });
     } else if (action === 'filter-delete' && def) {
-      if (!confirm(`Excluir o filtro "${def.name || 'Filtro'}" da biblioteca? Ele sai de todas as pranchas.`)) return;
-      composer.updateLibrary(lib => { lib.filters = lib.filters.filter(f => f.id !== def.id); });
+      confirmarAcao({
+        titulo: 'Excluir filtro',
+        mensagem: `Excluir o filtro "${def.name || 'Filtro'}" da biblioteca? As vistas que o usam mostram "Filtro excluído" até você tirá-lo de cada uma.`,
+        rotuloConfirmar: 'Excluir filtro',
+        destrutivo: true
+      }).then((ok) => {
+        if (!ok) return;
+        composer.updateLibrary(lib => { lib.filters = lib.filters.filter(f => f.id !== def.id); });
+        this.refresh();
+      });
+      return;
     } else if (action === 'filter-categories') {
       const get = (k) => this.root.querySelector(`[data-vv-cat="${k}"]`)?.value || '';
       const layerIds = get('layer') ? [get('layer')] : [];
@@ -1209,11 +1242,17 @@ export class PrintVisibilityDialog {
   /** Fecha a janela, espera o clique numa feição do mapa e volta com ela escolhida */
   async pickOnMap(item) {
     this.root.aberto = false;
-    const feat = await this.composer.pickFeature(item.id, { message: 'Clique numa feição do mapa para ajustá-la nesta vista (Esc cancela).' });
-    this.state.tab = 'elements';
-    this.state.pickedId = feat ? feat.id : null;
-    this.root.aberto = true;
-    this.refresh();
+    let feat = null;
+    try {
+      feat = await this.composer.pickFeature(item.id, { message: 'Clique numa feição do mapa para ajustá-la nesta vista (Esc cancela).' });
+    } catch (e) {
+      UIToast.notificar({ tipo: 'erro', titulo: 'Não foi possível escolher', mensagem: 'A escolha no mapa falhou. Tente de novo.', duracao: 3500 });
+    } finally {
+      this.state.tab = 'elements';
+      this.state.pickedId = feat ? feat.id : null;
+      this.root.aberto = true;
+      this.refresh();
+    }
   }
 
   /** Altera a vista em edição: a do mapa ou, no modo de edição do modelo, a do modelo */
@@ -1248,7 +1287,14 @@ export class PrintVisibilityDialog {
     } else if (action === 'tpl-save-as') {
       const name = typeof prompt === 'function' ? prompt('Nome do modelo de vista:', `${item.name || 'Mapa'} — modelo`) : null;
       if (!name || !name.trim()) return;
-      const tpl = PrintViewTemplates.fromView(PrintViewResolver.effectiveView(item, library), name);
+      const effective = PrintViewResolver.effectiveView(item, library);
+      const tpl = PrintViewTemplates.fromView(effective, name);
+      // Mapa que espelha o projeto: as camadas desligadas no projeto entram no modelo, senão reapareceriam ao vincular
+      if (effective.followProject) {
+        (composer.layers || []).forEach(l => {
+          if (l.visible === false) tpl.view.layers[l.id] = { ...(tpl.view.layers[l.id] || {}), visible: false };
+        });
+      }
       if (!composer.updateLibrary(lib => { lib.viewTemplates.push(tpl); })) return;
       composer.updateMapView(item.id, (v) => PrintViewTemplates.assign(v, tpl.id), `Vincular modelo ${tpl.name}`);
     } else if (action === 'tpl-dup' && editing) {
@@ -1262,9 +1308,18 @@ export class PrintVisibilityDialog {
     } else if (action === 'tpl-delete' && editing && !editing.builtin) {
       const sm = composer.sheetsManager;
       const uses = PrintViewTemplates.usage(editing.id, sm?.sheets || [], sm?.activeSheetId, composer.items);
-      if (!confirm(`Excluir o modelo "${editing.name}"?${uses ? ` ${uses} mapa(s) vinculado(s) passam a valer sozinhos, com a configuração do próprio mapa.` : ''}`)) return;
-      composer.updateLibrary(lib => { lib.viewTemplates = lib.viewTemplates.filter(t => t.id !== editing.id); });
-      this.state.editTemplateId = null;
+      confirmarAcao({
+        titulo: 'Excluir modelo de vista',
+        mensagem: `Excluir o modelo "${editing.name}"?${uses ? ` ${uses} mapa(s) vinculado(s) passam a valer sozinhos, com a configuração do próprio mapa.` : ''}`,
+        rotuloConfirmar: 'Excluir modelo',
+        destrutivo: true
+      }).then((ok) => {
+        if (!ok) return;
+        composer.updateLibrary(lib => { lib.viewTemplates = lib.viewTemplates.filter(t => t.id !== editing.id); });
+        this.state.editTemplateId = null;
+        this.refresh();
+      });
+      return;
     } else if (action === 'tpl-exit') {
       this.state.editTemplateId = null;
     }
@@ -1281,7 +1336,10 @@ export class PrintVisibilityDialog {
 
   /** Insere {campo} no texto de rótulo em foco (ou no último usado) */
   insertField(field) {
-    const last = this.lastTextInput && this.root.contains(this.lastTextInput) ? this.lastTextInput : null;
+    // Depois de reconstruir a janela o campo antigo some: acha o equivalente pela linha
+    const last = this.lastTextInput && this.root.contains(this.lastTextInput)
+      ? this.lastTextInput
+      : (this.lastTextRow ? this.root.querySelector(`${this.lastTextRow} [data-gfx="text"]:not(:disabled)`) : null);
     const input = last || this.root.querySelector('[data-gfx="text"]:not(:disabled)');
     if (!input || input.disabled) return;
     const token = `{${field}}`;
