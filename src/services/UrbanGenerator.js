@@ -72,6 +72,21 @@ export function vegetationScaleHandle(feat) {
   };
 }
 
+/** Fração do diâmetro da copa que o tronco (ponto mestre) pode ocupar no mapa. */
+export const VEGETATION_TRUNK_RATIO = 0.15;
+
+/**
+ * Teto do tronco em metros (kit: `estilo.tamanhoIconeMaxM`): de perto o tronco tem o tamanho em px; de longe encolhe
+ * junto com a copa em vez de cobri-la.
+ * @returns {number|null} diâmetro máximo (m), ou null se não for o mestre de uma planta
+ */
+export function vegetationTrunkMaxM(feat) {
+  const g = readGroup(feat);
+  if (!g || g.tipo !== 'vegetacao' || g.papel !== 'mestre') return null;
+  const d = Number(g.params?.diameter);
+  return Number.isFinite(d) && d > 0 ? d * VEGETATION_TRUNK_RATIO : null;
+}
+
 /** Contorno da copa (em metros, centrado na origem) de raio r. */
 export function vegetationOutline(forma, r) {
   const pts = [];

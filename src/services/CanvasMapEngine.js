@@ -22,7 +22,7 @@ import { SpatialIndex } from './SpatialIndex.js';
 import { BasemapCatalog } from './BasemapCatalog.js';
 import { FeatureStyle } from './FeatureStyle.js';
 import { flattenLayersVisualOrder } from './LayerOrder.js';
-import { vegetationScaleHandle } from './UrbanGenerator.js';
+import { vegetationScaleHandle, vegetationTrunkMaxM } from './UrbanGenerator.js';
 import { dropLegacyDerived, isKitBlockType, normalizeLegacyParams, registerUrbanBlocks } from './UrbanBlocks.js';
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
@@ -537,6 +537,8 @@ export class CanvasMapEngine {
       dashArray: st.stroke.dash,
       icone: SVG_MARKER_ICONS.has(st.marker.icon) ? st.marker.icon : undefined,
       tamanhoIcone: st.marker.size,
+      // Tronco da planta: de longe encolhe com a copa (não a cobre)
+      tamanhoIconeMaxM: vegetationTrunkMaxM(feat) ?? undefined,
       rotacaoIcone: st.marker.rotation,
       mostrarRotulo: st.label.show,
       campoRotulo: st.label.field,

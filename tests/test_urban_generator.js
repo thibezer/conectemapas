@@ -6,6 +6,7 @@ import {
   TRAFFIC_SIGN_CATALOG,
   VEGETATION_CATALOG,
   vegetationScaleHandle,
+  vegetationTrunkMaxM,
   readGroup
 } from '../src/services/UrbanGenerator.js';
 import { UrbanParametricSync } from '../src/services/UrbanParametricSync.js';
@@ -341,6 +342,9 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   assert.strictEqual(handle.raioM, 2.5, 'raio = diâmetro/2');
   const copa = { id: 'c1', type: 'Polygon', coordinates: [], properties: { grupo_id: 'g', grupo_tipo: 'vegetacao', grupo_papel: 'copa_conifera' } };
   assert.strictEqual(vegetationScaleHandle(copa), null, 'membros não têm alça');
+  assert.ok(Math.abs(vegetationTrunkMaxM(mestre) - 0.75) < 1e-9, 'tronco: teto = 15% do diâmetro');
+  assert.strictEqual(vegetationTrunkMaxM(copa), null, 'membros não têm teto de tronco');
+  assert.strictEqual(vegetationTrunkMaxM({ ...mestre, properties: { ...mestre.properties, grupo_params: '{"diameter":"x"}' } }), null, 'diâmetro inválido: sem teto');
   assert.strictEqual(computeExperimentalState({ activeMode: 'plant' })['exp-place-plant'].ativo, true);
   console.log('✔ Vegetação: alça de escala passou');
 }
