@@ -35,6 +35,8 @@ const GOOGLE = {
   oswald: { label: 'Oswald, condensada (Google)', family: 'Oswald', file: 'oswald', generic: 'sans-serif' },
   merriweather: { label: 'Merriweather, serifa (Google)', family: 'Merriweather', file: 'merriweather', generic: 'serif' },
   playfair: { label: 'Playfair Display, serifa (Google)', family: 'Playfair Display', file: 'playfair', generic: 'serif' },
+  inter: { label: 'Inter (Google)', family: 'Inter', file: 'inter', generic: 'sans-serif' },
+  firacode: { label: 'Fira Code, mono (Google)', family: 'Fira Code', file: 'firacode', generic: 'monospace' },
   sourcecode: { label: 'Source Code Pro, mono (Google)', family: 'Source Code Pro', file: 'sourcecode', generic: 'monospace' }
 };
 
