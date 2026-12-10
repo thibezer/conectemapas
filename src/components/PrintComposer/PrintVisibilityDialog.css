@@ -9,7 +9,7 @@
   height: 24px;
   background: var(--cm-surface-elevated, #1a1a1e);
   color: var(--cm-text, #e1e1e6);
-  border: 1px solid var(--cm-border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--cm-border, color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 12%, transparent));
   border-radius: 4px;
   padding: 0 6px;
   font-size: 11px;
@@ -53,7 +53,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  color: #e1e1e6;
+  color: var(--ui-cor-texto, #e1e1e6);
   font-size: 11px;
   outline: none;
 }
@@ -64,7 +64,7 @@
   justify-content: space-between;
   min-height: 28px;
   padding: 3px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
 }
 
 .cm-vv-title {
@@ -72,7 +72,7 @@
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
-  color: #ffffff;
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-map-name {
@@ -90,21 +90,21 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: #a0a0ab;
+  color: var(--ui-cor-texto-secundario, #8b8b96);
   cursor: pointer;
 }
 
 .cm-vv-close:hover,
 .cm-vv-close:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-tabs {
   display: flex;
   gap: 2px;
   padding: 0 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
 }
 
 .cm-vv-tab {
@@ -112,17 +112,17 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #a0a0ab;
+  color: var(--ui-cor-texto-secundario, #8b8b96);
   font-size: 11.5px;
   cursor: pointer;
 }
 
 .cm-vv-tab:hover {
-  color: #ffffff;
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-tab.is-active {
-  color: #ffffff;
+  color: var(--ui-cor-texto, #e1e1e6);
   border-bottom-color: var(--cm-primary, #00E08A);
   font-weight: 600;
 }
@@ -216,9 +216,9 @@
   top: -10px;
   z-index: 1;
   padding: 6px 6px;
-  background: #1f1f25;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  color: #a0a0ab;
+  background: var(--ui-cor-fundo-card, #1f1f25);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 10%, transparent);
+  color: var(--ui-cor-texto-secundario, #8b8b96);
   font-size: 10px;
   font-weight: 600;
   text-align: left;
@@ -229,12 +229,12 @@
 
 .cm-vv-cell {
   padding: 4px 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 5%, transparent);
   vertical-align: middle;
 }
 
 .cm-vv-row:hover .cm-vv-cell {
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 3%, transparent);
 }
 
 /* Campo com ajuste próprio (como as células de sobreposição do Revit) */
@@ -281,8 +281,8 @@
 .cm-vv-count {
   padding: 0 5px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #a0a0ab;
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 6%, transparent);
+  color: var(--ui-cor-texto-secundario, #8b8b96);
   font-size: 9.5px;
 }
 
@@ -304,7 +304,7 @@
   width: 26px;
   height: 22px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 15%, transparent);
   border-radius: 3px;
   background: none;
   cursor: pointer;
@@ -335,10 +335,10 @@
 .cm-vv-icon-btn {
   width: 24px;
   height: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 12%, transparent);
   border-radius: 3px;
   background: transparent;
-  color: #e1e1e6;
+  color: var(--ui-cor-texto, #e1e1e6);
   cursor: pointer;
 }
 
@@ -365,12 +365,12 @@
 .cm-vv-empty {
   padding: 40px 0;
   text-align: center;
-  color: #a0a0ab;
+  color: var(--ui-cor-texto-secundario, #8b8b96);
 }
 
 .cm-vv-section-title {
   margin: 14px 0 6px;
-  color: #ffffff;
+  color: var(--ui-cor-texto, #e1e1e6);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -384,17 +384,17 @@
 
 .cm-vv-chip {
   padding: 2px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 14%, transparent);
   border-radius: 10px;
   background: transparent;
-  color: #cfcfd6;
+  color: var(--ui-cor-texto, #e1e1e6);
   font-size: 10px;
   cursor: pointer;
 }
 
 .cm-vv-chip:hover {
   border-color: var(--cm-primary, #00E08A);
-  color: #ffffff;
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-footer {
@@ -402,11 +402,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
 }
 
 .cm-vv-hint {
-  color: #8b8b96;
+  color: var(--ui-cor-texto-secundario, #8b8b96);
 }
 
 .cm-vv-help {
@@ -416,8 +416,8 @@
 .cm-vv-help code {
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #e1e1e6;
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-example {
@@ -425,11 +425,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #cfcfd6;
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-muted {
-  color: #6b6b76;
+  color: var(--ui-cor-texto-secundario, #8b8b96);
 }
 
 /* Filtros: biblioteca e editor de critérios */
@@ -490,14 +490,14 @@ label.cm-vv-chip {
   align-items: center;
   gap: 6px;
   padding: 3px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 8%, transparent);
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 2%, transparent);
 }
 
 .cm-vv-template-bar.is-editing {
   background: rgba(56, 189, 248, 0.08);
   border-bottom-color: rgba(56, 189, 248, 0.3);
-  color: #e0f2fe;
+  color: var(--ui-cor-texto, #e1e1e6);
 }
 
 .cm-vv-template-bar .cm-vv-btn {
@@ -511,8 +511,8 @@ label.cm-vv-chip {
 
 /* Linhas "Todas as camadas" / "Todos os rótulos" */
 .cm-vv-row--defaults .cm-vv-cell {
-  background: rgba(255, 255, 255, 0.03);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 3%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 12%, transparent);
 }
 
 /* Feições: escolhida no mapa */
@@ -562,7 +562,7 @@ label.cm-vv-chip {
 .cm-vv-clear {
   width: 18px;
   height: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 12%, transparent);
   border-radius: 3px;
   background: transparent;
   color: inherit;

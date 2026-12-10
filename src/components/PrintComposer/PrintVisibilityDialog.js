@@ -77,10 +77,38 @@ export class PrintVisibilityDialog {
     if (!item) { this.close(); return; }
     const scroller = this.root.querySelector('.cm-vv-body');
     const prevScroll = scroller?.scrollTop || 0;
+    const focusKey = PrintVisibilityDialog.focusKey(this.root);
     this.root.innerHTML = PrintVisibilityDialog.render(this.composer, item, this.state);
     const body = this.root.querySelector('.cm-vv-body');
     if (body) body.scrollTop = prevScroll;
     this.applySearch();
+    this.restoreFocus(focusKey);
+  }
+
+  /** Seletor que reencontra o controle focado depois de reconstruir a janela (null = foco fora dela) */
+  static focusKey(root) {
+    const el = root.querySelector(':focus');
+    if (!el) return null;
+    const attr = (name) => (el.hasAttribute(name) ? `[${name}${el.getAttribute(name) ? `="${CSS.escape(el.getAttribute(name))}"` : ''}]` : '');
+    const direct = ['data-vv-tab', 'data-vv-action', 'data-vv-el-action', 'data-vv-search', 'data-vv-el-search', 'data-vv-add-filter', 'data-vv-tpl-pick', 'data-vv-map']
+      .map(attr).find(Boolean);
+    if (direct) {
+      const extra = el.dataset.filterId ? `[data-filter-id="${CSS.escape(el.dataset.filterId)}"]` : '';
+      return direct + extra;
+    }
+    const row = el.closest('[data-row-kind]');
+    if (!row) return null;
+    const rowSel = `[data-row-kind="${row.dataset.rowKind}"][data-row-id="${CSS.escape(row.dataset.rowId)}"]`;
+    const own = ['data-vv-move', 'data-vv-remove-filter', 'data-vv-reset', 'data-gfx'].map(attr).find(Boolean);
+    return own ? `${rowSel} ${own}` : null;
+  }
+
+  restoreFocus(key) {
+    if (!key) return;
+    const target = this.root.querySelector(key);
+    // Botão que ficou desabilitado (ex.: ↑ no topo) não recebe foco: cai no grupo mais próximo
+    if (target && !target.disabled) target.focus({ preventScroll: true });
+    else this.root.querySelector('.cm-vv-tab.is-active')?.focus({ preventScroll: true });
   }
 
   currentItem() {
@@ -592,7 +620,13 @@ export class PrintVisibilityDialog {
     const defs = new Map((library.filters || []).map(f => [f.id, f]));
     const inView = new Set((view.filters || []).map(f => f.filterId));
     const libLocked = composer.readOnly === true;
-    const rows = (view.filters || []).map((entry, i) => this.filterRow(composer, view, entry, defs.get(entry.filterId), locked, i, view.filters.length)).join('');
+    // Cada filtro é casado uma vez por renderização (linha da vista e biblioteca dividem o resultado)
+    const cache = new Map();
+    const matchOf = (def) => {
+      if (!cache.has(def.id)) cache.set(def.id, this.filterMatches(def, composer));
+      return cache.get(def.id);
+    };
+    const rows = (view.filters || []).map((entry, i) => this.filterRow(composer, view, entry, defs.get(entry.filterId), locked, i, view.filters.length, matchOf)).join('');
     const dis = locked ? 'disabled' : '';
     const available = (library.filters || []).filter(f => !inView.has(f.id));
     return `
@@ -632,7 +666,7 @@ export class PrintVisibilityDialog {
             <tr class="cm-vv-row" data-filter-id="${esc(f.id)}">
               <td class="cm-vv-cell">${esc(f.name || 'Filtro')}</td>
               <td class="cm-vv-cell cm-vv-muted">${(f.layerIds || []).length ? esc((f.layerIds || []).map(id => (composer.layers || []).find(l => l.id === id)?.name || id).join(', ')) : 'Todas'}</td>
-              <td class="cm-vv-cell">${this.filterMatches(f, composer).length}</td>
+              <td class="cm-vv-cell">${matchOf(f).length}</td>
               <td class="cm-vv-cell cm-vv-actions-cell">
                 <button type="button" class="cm-vv-btn" data-vv-action="filter-edit" data-filter-id="${esc(f.id)}" ${libLocked ? 'disabled' : ''}>Editar</button>
                 <button type="button" class="cm-vv-btn" data-vv-action="filter-dup" data-filter-id="${esc(f.id)}" ${libLocked ? 'disabled' : ''}>Duplicar</button>
@@ -671,18 +705,19 @@ export class PrintVisibilityDialog {
     `;
   }
 
-  static filterRow(composer, view, entry, def, locked, index, total) {
+  static filterRow(composer, view, entry, def, locked, index, total, matchOf = (d) => this.filterMatches(d, composer)) {
     const id = entry.filterId;
     const dis = locked ? 'disabled' : '';
     if (!def) {
       return `
         <tr class="cm-vv-row is-hidden" data-row-kind="filter" data-row-id="${esc(id)}">
-          <td class="cm-vv-cell" colspan="7">Filtro excluído da biblioteca</td>
+          <td class="cm-vv-cell" colspan="8">Filtro excluído da biblioteca</td>
           <td class="cm-vv-cell cm-vv-center"><button type="button" class="cm-vv-icon-btn" data-vv-remove-filter ${dis} title="Tirar da vista" aria-label="Tirar da vista">✕</button></td>
         </tr>`;
     }
-    const ids = this.filterMatches(def, composer);
-    const sample = (composer.features || []).find(f => ids.includes(String(f.id)) || ids.includes(f.id))
+    const ids = matchOf(def);
+    const idSet = new Set(ids.map(String));
+    const sample = (composer.features || []).find(f => idSet.has(String(f.id)))
       || { id: '__amostra', type: 'Polygon', coordinates: [] };
     const layer = (composer.layers || []).find(l => l.id === sample.layerId) || {};
     const layerOv = view.layers?.[sample.layerId];
@@ -799,7 +834,7 @@ export class PrintVisibilityDialog {
     if (!feat) {
       return `
         <tr class="cm-vv-row is-hidden" data-row-kind="element" data-row-id="${esc(id)}">
-          <td class="cm-vv-cell" colspan="5">Feição excluída do projeto</td>
+          <td class="cm-vv-cell" colspan="6">Feição excluída do projeto</td>
           <td class="cm-vv-cell cm-vv-center"><button type="button" class="cm-vv-reset" data-vv-reset ${dis} title="Tirar o ajuste">↺</button></td>
         </tr>`;
     }
