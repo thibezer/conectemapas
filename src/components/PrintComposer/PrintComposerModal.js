@@ -243,9 +243,18 @@ export class PrintComposerModal {
   updateMapView(itemId, mutate, actionName = 'Vista do mapa', { coalesceKey = null } = {}) {
     const item = this.items.find(i => i.id === itemId && i.type === 'map');
     if (!item || item.locked || this.readOnly) return false;
+    // Só a 1ª edição de um mapa que espelha o projeto desvincula: guarda o estado para desfazer se a edição não valer
+    const wasFollowing = !item.viewConfig || item.viewConfig.followProject === true;
+    const before = wasFollowing && item.viewConfig ? JSON.stringify(item.viewConfig) : null;
     PrintViewResolver.detachFromProject(item, this.layers, this.features);
     const view = PrintViewResolver.ensureView(item);
-    if (mutate(view, item) === false) return false;
+    if (mutate(view, item) === false) {
+      if (wasFollowing) {
+        if (before) item.viewConfig = JSON.parse(before);
+        else delete item.viewConfig;
+      }
+      return false;
+    }
     this.resolveCache.delete(item.id);
     this.redrawMapVectors(item.id);
     this.refreshLegends();

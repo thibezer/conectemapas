@@ -18,7 +18,11 @@ import { FeatureQuery } from '../../services/FeatureQuery.js';
 import { QueryBuilder } from '../AdvancedSearch/QueryBuilder.js';
 
 const esc = (s) => PrintItemsManager.escapeHtml(s);
+const isDeleted = (f) => Boolean(f?.is_deleted || f?._deleted || f?.deleted_at);
 const fmtMm = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+
+/** Feições com ajuste listadas por vez (a 1ª edição de um espelho do projeto pode criar centenas) */
+const ELEMENTS_PAGE = 50;
 
 export const VV_TABS = [
   { id: 'layers', label: 'Camadas' },
@@ -57,6 +61,7 @@ export class PrintVisibilityDialog {
   }
 
   close() {
+    if (this._liveRaf) { cancelAnimationFrame(this._liveRaf); this._liveRaf = null; this.flushLive(); }
     if (this.root) this.root.aberto = false;
   }
 
@@ -439,7 +444,7 @@ export class PrintVisibilityDialog {
     const layers = composer.layers || [];
     if (!layers.length) return '<div class="cm-vv-empty">O projeto ainda não tem camadas.</div>';
     const counts = new Map();
-    (composer.features || []).forEach(f => counts.set(f.layerId, (counts.get(f.layerId) || 0) + 1));
+    (composer.features || []).forEach(f => { if (!isDeleted(f)) counts.set(f.layerId, (counts.get(f.layerId) || 0) + 1); });
     const rows = this.defaultsRow(view, locked) + layers.map(l => this.layerRow(composer, l, view, locked, counts.get(l.id) || 0)).join('');
     const dis = locked ? 'disabled' : '';
     return `
@@ -603,7 +608,7 @@ export class PrintVisibilityDialog {
 
   /** Feições que o filtro pega (escopo das camadas dele; sem critérios = todas) */
   static filterMatches(def, composer) {
-    const features = composer.features || [];
+    const features = (composer.features || []).filter(f => !isDeleted(f));
     const scoped = Array.isArray(def?.layerIds) && def.layerIds.length
       ? features.filter(f => def.layerIds.includes(f.layerId))
       : features;
@@ -789,7 +794,9 @@ export class PrintVisibilityDialog {
     const dis = locked ? 'disabled' : '';
     const layerName = (id) => (composer.layers || []).find(l => l.id === id)?.name || '—';
     const byId = new Map((composer.features || []).map(f => [String(f.id), f]));
-    const entries = Object.keys(view.elements || {});
+    const allEntries = Object.keys(view.elements || {});
+    const limit = state.elLimit || ELEMENTS_PAGE;
+    const entries = allEntries.slice(0, limit);
     const results = this.searchFeatures(composer, state.elQuery);
     const picked = state.pickedId ? byId.get(String(state.pickedId)) : null;
     const quick = (f) => `
@@ -824,7 +831,8 @@ export class PrintVisibilityDialog {
             <tr><th class="cm-vv-center">Visível</th><th>Feição</th><th>Traço</th><th>Preenchimento</th><th class="cm-vv-center">Meio-tom</th><th>Efeitos</th><th></th></tr>
           </thead>
           <tbody>${entries.map(id => this.elementRow(composer, view, id, byId.get(String(id)), locked)).join('')}</tbody>
-        </table>` : '<div class="cm-vv-empty cm-vv-empty--small">Nenhuma feição ajustada. Escolha no mapa ou busque pelo nome.</div>'}
+        </table>
+        ${allEntries.length > entries.length ? `<div class="cm-vv-toolbar cm-vv-toolbar--spaced"><span class="cm-vv-muted">Mostrando ${entries.length} de ${allEntries.length}</span><button type="button" class="cm-vv-btn" data-vv-action="el-more">Mostrar mais</button></div>` : ''}` : '<div class="cm-vv-empty cm-vv-empty--small">Nenhuma feição ajustada. Escolha no mapa ou busque pelo nome.</div>'}
     `;
   }
 
@@ -867,7 +875,7 @@ export class PrintVisibilityDialog {
     if (kind === 'layer') {
       const layer = (composer.layers || []).find(l => String(l.id) === String(id));
       if (!layer) return null;
-      const count = (composer.features || []).filter(f => f.layerId === layer.id).length;
+      const count = (composer.features || []).filter(f => f.layerId === layer.id && !isDeleted(f)).length;
       return this.layerRow(composer, layer, view, item.locked === true || composer.readOnly === true, count);
     }
     if (kind === 'label') {
@@ -928,6 +936,7 @@ export class PrintVisibilityDialog {
         this.state.query = '';
         this.state.filterDraft = null;
         this.state.pickedId = null;
+        this.state.elLimit = 0;
         this.refresh();
         return;
       }
@@ -1045,6 +1054,32 @@ export class PrintVisibilityDialog {
    * quando `full`) e devolve o foco ao mesmo campo.
    */
   edit(row, mutate, actionName, coalesceKey, committed, input = null, full = false) {
+    // Arrastar a cor dispara dezenas de 'input' por segundo: aplica só a última de cada quadro
+    if (!committed) {
+      this._livePending = () => this.applyEdit(row, mutate, actionName, coalesceKey, false, input, full);
+      if (!this._liveRaf) {
+        this._liveRaf = requestAnimationFrame(() => { this._liveRaf = null; this.flushLive(); });
+      }
+      return;
+    }
+    this.cancelLive();
+    this.applyEdit(row, mutate, actionName, coalesceKey, committed, input, full);
+  }
+
+  /** Aplica a edição ao vivo pendente (se houver) */
+  flushLive() {
+    const run = this._livePending;
+    this._livePending = null;
+    if (run) run();
+  }
+
+  cancelLive() {
+    if (this._liveRaf) cancelAnimationFrame(this._liveRaf);
+    this._liveRaf = null;
+    this._livePending = null;
+  }
+
+  applyEdit(row, mutate, actionName, coalesceKey, committed, input = null, full = false) {
     const item = this.currentItem();
     if (!item) return;
     const tplId = this.state.editTemplateId;
@@ -1074,6 +1109,7 @@ export class PrintVisibilityDialog {
     if (action.startsWith('filter-')) { this.runFilterAction(action, el, item); return; }
     if (action.startsWith('tpl-')) { this.runTemplateAction(action, item); return; }
     if (action === 'el-pick') { this.pickOnMap(item); return; }
+    if (action === 'el-more') { this.state.elLimit = (this.state.elLimit || ELEMENTS_PAGE) + ELEMENTS_PAGE; this.refresh(); return; }
     const layers = this.composer.layers || [];
     const ops = {
       'show-all': ['Mostrar todas as camadas', (v) => PrintViewEdits.setAllLayersVisible(v, layers, true)],
