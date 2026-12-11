@@ -89,6 +89,7 @@ const _localWriteRev = new Map();
 const _appliedRevs = new Map();
 const _projFeatureKey = (projectId, id) => `${projectId || 'projeto_padrao'}::${id}`;
 let _offlineFlushPromise = null;
+const _flushRetry = new Map(); // projeto -> { fails, until } (recuo após falha do reenvio offline)
 // Último metadado confirmado pela nuvem (por projeto): editar uma feição não muda
 // nome/camadas, então reenviar o mesmo save_metadata só gasta rede e consultas no servidor.
 const _lastMetaSig = new Map();
@@ -396,15 +397,39 @@ export class CloudSyncEngine {
     }
   }
 
-  static async flushPendingOfflineDeltas(projectId = 'projeto_padrao') {
+  /**
+   * Reenvia o que ficou pendente (offline/falha). O laço de sincronização chama isto a cada segundo:
+   * - ignora ids que já estão a caminho ou numa fila mais nova (antes reenviava a mesma edição em duplicata
+   *   enquanto o envio normal ainda não tinha sido confirmado);
+   * - após falha, espera com recuo exponencial (1 s → 30 s) em vez de reenviar o lote todo a cada tick.
+   * `force` (evento "online") ignora o recuo.
+   */
+  static async flushPendingOfflineDeltas(projectId = 'projeto_padrao', options = {}) {
     if (typeof localStorage === 'undefined') return true;
+    if (_offlineFlushPromise) return await _offlineFlushPromise;
+
+    const retry = _flushRetry.get(projectId);
+    if (!options.force && retry && Date.now() < retry.until) return false;
+
     const pending = LocalStore.readPendingDeltas(projectId);
     if (pending.dirty.length === 0 && pending.deleted.length === 0) return true;
 
-    if (_offlineFlushPromise) return await _offlineFlushPromise;
-    _offlineFlushPromise = this.syncDeltasToCloud(pending.dirty, pending.deleted, projectId);
+    const busy = (id) => _inFlightCounts.has(_projFeatureKey(projectId, id))
+      || DeltaQueue.hasPendingLocalChange(id, projectId);
+    const dirty = pending.dirty.filter(f => f && !busy(f.id));
+    const deleted = pending.deleted.filter(id => !busy(id));
+    if (dirty.length === 0 && deleted.length === 0) return true;
+
+    _offlineFlushPromise = this.syncDeltasToCloud(dirty, deleted, projectId);
     try {
-      return await _offlineFlushPromise;
+      const ok = await _offlineFlushPromise;
+      if (ok) {
+        _flushRetry.delete(projectId);
+      } else {
+        const fails = (retry ? retry.fails : 0) + 1;
+        _flushRetry.set(projectId, { fails, until: Date.now() + Math.min(30000, 1000 * 2 ** (fails - 1)) });
+      }
+      return ok;
     } finally {
       _offlineFlushPromise = null;
     }

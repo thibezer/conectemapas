@@ -422,8 +422,8 @@ export class StorageService {
     return IndexedDbStore.applyRemoteChangesLocally(upserted, deletedIds, projectId || _currentProjectId);
   }
 
-  static flushPendingOfflineDeltas(projectId = null) {
-    return CloudSyncEngine.flushPendingOfflineDeltas(projectId || _currentProjectId);
+  static flushPendingOfflineDeltas(projectId = null, options = {}) {
+    return CloudSyncEngine.flushPendingOfflineDeltas(projectId || _currentProjectId, options);
   }
 
   static onRemoteReloadRequired(listener) {
@@ -438,7 +438,7 @@ export class StorageService {
 // Listener de conectividade de rede
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
-    StorageService.flushPendingOfflineDeltas();
+    StorageService.flushPendingOfflineDeltas(null, { force: true });
     StorageService.checkCloudConnection();
   });
 }
