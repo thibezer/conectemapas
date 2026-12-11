@@ -142,9 +142,11 @@ export class GeoFormats {
       }
     }
 
-    const content = typeof contentOrFile === 'string' 
-      ? contentOrFile 
-      : new TextDecoder('utf-8').decode(contentOrFile);
+    const content = typeof contentOrFile === 'string'
+      ? contentOrFile
+      : (isBlob || isFile)
+        ? await contentOrFile.text()
+        : new TextDecoder('utf-8').decode(contentOrFile);
 
     // Detecção de DXF em texto plano
     if (content.includes('ENTITIES') && content.includes('SECTION')) {

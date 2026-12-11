@@ -383,7 +383,7 @@ export class ImportExportModal {
                 this.onImport(e.target.result, singleFile.name, importOptions);
               };
               reader.readAsArrayBuffer(singleFile);
-            } else if (name.endsWith('.geojson') || name.endsWith('.json') || name.endsWith('.kml') || name.endsWith('.csv')) {
+            } else if (name.endsWith('.geojson') || name.endsWith('.json') || name.endsWith('.kml') || name.endsWith('.gpx') || name.endsWith('.csv')) {
               const reader = new FileReader();
               reader.onload = (e) => {
                 this.onImport(e.target.result, singleFile.name, importOptions);
