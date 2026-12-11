@@ -211,10 +211,12 @@ export class CanvasMapEngine {
   _initBaseLayers() {
     // Mesma lista das pranchas (BasemapCatalog); 'none' é tratado em setBaseLayer
     this.baseLayers = {};
+    // Fundo acompanha o zoom máximo do mapa (definido pelo kit); acima do nativo, os tiles são ampliados
+    const maxZoomMapa = Number.isFinite(this.map?.getMaxZoom?.()) ? this.map.getMaxZoom() : 22;
     BasemapCatalog.list().forEach(b => {
       if (b.tiles.length === 0) return;
       const tiles = b.tiles.map(t => L.tileLayer(t.url, {
-        maxNativeZoom: t.maxNativeZoom, maxZoom: 22, attribution: t.attribution, crossOrigin: true
+        maxNativeZoom: t.maxNativeZoom, maxZoom: maxZoomMapa, attribution: t.attribution, crossOrigin: true
       }));
       this.baseLayers[b.id] = tiles.length === 1 ? tiles[0] : L.layerGroup(tiles);
     });
