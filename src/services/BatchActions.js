@@ -95,15 +95,31 @@ export class BatchActions {
 
   /** Área de transferência interna (Ctrl+C / Ctrl+V): cópias das feições, independentes das originais. */
   static _clipboard = [];
+  static _CLIP_KEY = 'conectemapas.clipboard.v1';
+
+  /** Recarrega a cópia do localStorage (vale entre projetos, abas e recarregamentos). */
+  static _syncClipboard() {
+    try {
+      const raw = globalThis.localStorage?.getItem(BatchActions._CLIP_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) BatchActions._clipboard = arr;
+      }
+    } catch (_) { /* sem localStorage: usa só a memória */ }
+  }
 
   /** Guarda cópia das feições indicadas (inclusive bloqueadas: copiar não altera a original). */
   static copy(app, ids) {
     const set = new Set(ids || []);
     BatchActions._clipboard = app.features.filter(f => set.has(f.id)).map(clone);
+    try {
+      globalThis.localStorage?.setItem(BatchActions._CLIP_KEY, JSON.stringify(BatchActions._clipboard));
+    } catch (_) { /* cota cheia: mantém só na memória */ }
     return BatchActions._clipboard.length;
   }
 
   static clipboardSize() {
+    BatchActions._syncClipboard();
     return BatchActions._clipboard.length;
   }
 
@@ -113,6 +129,7 @@ export class BatchActions {
    */
   static paste(app, layerId) {
     const empty = { changed: 0, locked: 0, missing: 0, unchanged: 0, skipped: 0, ids: [] };
+    BatchActions._syncClipboard();
     const layer = app.layers.find(l => l.id === layerId);
     if (!layer) return { ...empty, error: 'Camada de destino não encontrada.' };
     if (BatchActions._clipboard.length === 0) return { ...empty, error: 'Nada copiado. Selecione feições e use Ctrl+C.' };
