@@ -317,6 +317,10 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   UrbanToolController.applyProperty(app, gid1, 'inverterLado', true);
   const rampaInvertida = avgLat(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
   assert.ok(rampaInvertida > ref[0], 'inverterLado espelhou o conjunto para o outro lado da linha');
+  UrbanToolController.applyProperty(app, gid1, 'incluirTatil', false);
+  assert.ok(!app.features.some(f => f.properties.subtipo === 'piso_tatil_alerta' || f.properties.subtipo === 'piso_tatil_direcional'), 'desativar incluirTatil remove os pisos táteis');
+  UrbanToolController.applyProperty(app, gid1, 'incluirTatil', true);
+  assert.strictEqual(app.features.filter(f => f.properties.subtipo === 'piso_tatil_alerta' || f.properties.subtipo === 'piso_tatil_direcional').length, 2, 'reativar incluirTatil restaura os 2 pisos táteis');
 
   // Faixa elevada
   const { app: app2 } = makeApp();

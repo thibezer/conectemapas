@@ -44,6 +44,7 @@ function fieldDefs(info) {
         { key: 'compRampa', label: 'Comprimento da rampa', type: 'number', unit: 'm', min: 0.8, max: 3.5 },
         { key: 'abaLateral', label: 'Aba lateral', type: 'number', unit: 'm', min: 0.5, max: 3.5 },
         { key: 'larguraCalcada', label: 'Largura da calçada', type: 'number', unit: 'm', min: 1.5, max: 8 },
+        { key: 'incluirTatil', label: 'Piso tátil (alerta e direcional)', type: 'check', defaultTrue: true },
         { key: 'inverterLado', label: 'Inverter lado (calçada / via)', type: 'check' }
       ];
     case 'faixa_elevada':
@@ -103,7 +104,8 @@ export function buildUrbanCategory(sel, { readOnly = false } = {}) {
     const raw = getPath(sel.params, f.key);
     const id = `${URBAN_PROP_PREFIX}${f.key}`;
     if (f.type === 'check') {
-      propriedades.push({ id, rotulo: f.label, tipo: 'booleano', valor: raw !== false && !!raw, somenteLeitura: ro });
+      const checked = raw === undefined ? !!f.defaultTrue : (raw !== false && raw !== 'nao' && !!raw);
+      propriedades.push({ id, rotulo: f.label, tipo: 'booleano', valor: checked, somenteLeitura: ro });
     } else if (f.type === 'select') {
       const valor = f.normalize ? f.normalize(raw) : String(raw ?? '');
       propriedades.push({ id, rotulo: f.label, tipo: 'selecao', valor, somenteLeitura: ro, opcoes: f.options.map(([v, l]) => ({ id: v, rotulo: l })) });

@@ -168,6 +168,7 @@ export class UrbanToolController {
       'larguraRampa', 'compRampa', 'abaLateral', 'larguraCalcada',
       'compPlato', 'compDirecional'].includes(path)) return Number(value);
     if (path === 'includeCenterline' || path === 'noPassDouble' || path === 'inverterLado') return value === true || value === 'true';
+    if (path === 'incluirTatil') return (value === true || value === 'true' || value === 'sim') ? 'sim' : 'nao';
     if (path === 'streetName') return String(value ?? '').trim() || 'Rua Projetada';
     return value;
   }
@@ -891,6 +892,7 @@ export class UrbanToolController {
           compRampa: Number(params.crRampLength) || 1.8,
           abaLateral: Number(params.crFlareWidth) || 1.5,
           larguraCalcada: Number(params.crSidewalkWidth) || 3.0,
+          incluirTatil: params.crIncludeTactile !== false ? 'sim' : 'nao',
           inverterLado: params.crFlipSide === true
         },
         properties: { name: 'Redução de Travessia (NBR 9050)', category: 'Acessibilidade (NBR 9050)', tipo_urbano: 'acessibilidade', subtipo: 'reducao_travessia' },

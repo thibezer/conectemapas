@@ -268,6 +268,7 @@ export function crossingReductionDefinition() {
       { tipo: 'linear', id: 'compRampa', rotulo: 'Comprimento da rampa (m)', padrao: 1.8, min: 0.8, max: 3.5, passo: 0.1, unidade: 'm' },
       { tipo: 'linear', id: 'abaLateral', rotulo: 'Aba lateral da rampa (m)', padrao: 1.5, min: 0.5, max: 3.5, passo: 0.1, unidade: 'm' },
       { tipo: 'linear', id: 'larguraCalcada', rotulo: 'Largura da calçada (m)', padrao: 3.0, min: 1.5, max: 8, passo: 0.1, unidade: 'm' },
+      { tipo: 'visibilidade', id: 'incluirTatil', rotulo: 'Piso tátil (alerta e direcional)', estados: ['sim', 'nao'], padrao: 'sim' },
       { tipo: 'inverter', id: 'inverterLado', rotulo: 'Inverter lado (calçada / via)', padrao: false },
       { tipo: 'linear', id: '_dxDir', padrao: 0, formula: '(larguraRampa - 1.5) / 2' },
       { tipo: 'linear', id: '_dxEsq', padrao: 0, formula: '-(larguraRampa - 1.5) / 2' },
@@ -303,6 +304,7 @@ export function crossingReductionDefinition() {
         id: 'tatil_alerta',
         geometria: { tipo: 'Polygon', aneis: [[[-0.75, -1.8], [0.75, -1.8], [0.75, -2.25], [-0.75, -2.25]]] },
         nome: 'Piso tátil de alerta',
+        estado: ['sim'],
         estilo: tactileStyle,
         propriedades: { ...propsBase, subtipo: 'piso_tatil_alerta' }
       },
@@ -310,6 +312,7 @@ export function crossingReductionDefinition() {
         id: 'tatil_direcional',
         geometria: { tipo: 'Polygon', aneis: [[[-0.15, -2.25], [0.15, -2.25], [0.15, -3.0], [-0.15, -3.0]]] },
         nome: 'Piso tátil direcional',
+        estado: ['sim'],
         estilo: tactileStyle,
         propriedades: { ...propsBase, subtipo: 'piso_tatil_direcional' }
       },

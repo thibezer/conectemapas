@@ -50,6 +50,7 @@ const defaultParams = () => ({
   crRampLength: 1.8,
   crFlareWidth: 1.5,
   crSidewalkWidth: 3.0,
+  crIncludeTactile: true,
   crFlipSide: false,
   // Vegetação
   plantType: 'arvore_copa',
@@ -131,6 +132,7 @@ export class UrbanCreationParams {
       { cat: 'acess', key: 'crRampWidth', label: 'Redução · largura da rampa', type: 'number', unit: 'm', min: 1.2, max: 5 },
       { cat: 'acess', key: 'crRampLength', label: 'Redução · comprimento rampa', type: 'number', unit: 'm', min: 0.8, max: 3.5 },
       { cat: 'acess', key: 'crSidewalkWidth', label: 'Redução · largura da calçada', type: 'number', unit: 'm', min: 1.5, max: 8 },
+      { cat: 'acess', key: 'crIncludeTactile', label: 'Redução · incluir piso tátil', type: 'check' },
       { cat: 'acess', key: 'crFlipSide', label: 'Redução · inverter lado', type: 'check' },
 
       { cat: 'veg', key: 'plantType', label: 'Tipo de vegetação', type: 'select', options: Object.entries(VEGETATION_CATALOG).map(([v, s]) => [v, s.label]) },
