@@ -351,6 +351,7 @@ export class FeaturePropertiesAdapter {
           somenteLeitura: isLocked,
           opcoes: [
             { id: 'name', rotulo: 'Nome' },
+            ...(feat.properties?.nome_via ? [{ id: 'nome_via', rotulo: 'Nome da via' }] : []),
             { id: 'description', rotulo: 'Descrição' },
             { id: 'id', rotulo: 'ID' },
             { id: 'category', rotulo: 'Categoria' },

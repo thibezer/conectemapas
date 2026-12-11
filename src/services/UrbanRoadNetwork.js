@@ -242,6 +242,7 @@ export function buildNetwork(features, config, { layerId, signageLayerId } = {})
     });
   }
   out.push(...markings(r, widths, centerlines, cfg, frame, { sig, configJson, layerId, signageLayerId: signageLayerId || layerId }));
+  tagPanelGroups(out);
   const corners = r.cantos.map((c) => ({
     papel: c.papel,
     latlng: frame.toLatLng(c.ponto),
@@ -252,6 +253,29 @@ export function buildNetwork(features, config, { layerId, signageLayerId } = {})
   }));
   const nodes = r.nos.map((n) => ({ latlng: frame.toLatLng(n.ponto), eixos: n.eixos, ramos: n.ramos }));
   return { ok: true, features: out, corners, nodes, sig, warnings: r.avisos };
+}
+
+/** Agrupa feições da rede por camada e tipo para o painel de camadas (`ui-camadas`), sem virar bloco do canvas. */
+function tagPanelGroups(features) {
+  const buckets = new Map();
+  for (const f of features) {
+    const kind = f?.properties?.[NETWORK_PROP];
+    if (!kind) continue;
+    const key = kind === 'pista' || kind === 'calcada' ? 'rede_pavimento' : `rede_${kind}`;
+    const bucketKey = `${f.layerId || ''}::${key}`;
+    if (!buckets.has(bucketKey)) buckets.set(bucketKey, { id: bucketKey, list: [] });
+    buckets.get(bucketKey).list.push(f);
+  }
+  for (const { id, list } of buckets.values()) {
+    if (list.length < 2) continue;
+    const pistaIdx = list.findIndex((f) => f.properties?.[NETWORK_PROP] === 'pista');
+    const masterIdx = pistaIdx >= 0 ? pistaIdx : 0;
+    list.forEach((f, idx) => {
+      f.properties.grupo_id = id;
+      f.properties.grupo_tipo = 'rede_viaria';
+      f.properties.grupo_papel = idx === masterIdx ? 'mestre' : 'membro';
+    });
+  }
 }
 
 /** Feição gerada pela rede (mesmo formato das superfícies). */

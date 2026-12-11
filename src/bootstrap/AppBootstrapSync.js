@@ -6,6 +6,7 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { StorageService } from '../services/StorageService.js';
+import { RoadNetworkController } from '../controllers/RoadNetworkController.js';
 import { CLOUD_ENABLED } from '../services/Storage/StorageConstants.js';
 import { ProjectLifecycle } from '../services/Storage/ProjectLifecycle.js';
 import { normalizeFeature } from '../services/MockData.js';
@@ -164,6 +165,7 @@ export class AppBootstrapSync {
           if (app.bufferModal) app.bufferModal.updateLayers(app.layers);
           if (app.textPromptModal) app.textPromptModal.updateLayers(app.layers);
           if (app.attributeTable) app.attributeTable.updateData(app.features, app.layers);
+        if (RoadNetworkController.touchesStreets(app.features)) RoadNetworkController.schedule(app);
         }
         StorageService.markMetadataSynced({
           id: app.projectId,
@@ -378,6 +380,7 @@ export class AppBootstrapSync {
         if (app.newFeatureModal) app.newFeatureModal.updateLayers(app.layers);
         if (app.textPromptModal) app.textPromptModal.updateLayers(app.layers);
         if (app.attributeTable) app.attributeTable.updateData(app.features, app.layers);
+        if (RoadNetworkController.touchesStreets(app.features)) RoadNetworkController.schedule(app);
         if (app.mapEngine && app.mapEngine.autoZoomEnabled !== false && app.features.length > 0) {
           setTimeout(() => app.mapEngine.fitAllFeatures?.(), 300);
         }

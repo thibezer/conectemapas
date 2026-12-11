@@ -226,6 +226,7 @@ export class AppComponentsBuilder {
 
     app.mapEngine.setBaseLayer(app.currentBasemap);
     app.mapEngine.renderFeatures(app.features, app.layers);
+    if (RoadNetworkController.touchesStreets(app.features)) RoadNetworkController.schedule(app);
 
     const initialActive = app.layers.find(l => l.id === app.activeLayerId) || app.layers[0];
     if (initialActive && app.mapEngine) {

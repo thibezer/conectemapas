@@ -144,8 +144,8 @@ export function centerlineStyle(dashLength = 3, dashGap = 4, lineWidth = 0.15, s
  */
 export function streetAxisLook(includeCenterline) {
   const guide = {
-    kit: { corTraco: '#94a3b8', espessuraTraco: 1, dashArray: '2, 5', setasSentido: true, mostrarRotulo: false },
-    app: { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', strokeWidthMeters: 0, strokeDashMeters: '', directionArrows: true, showLabel: false }
+    kit: { corTraco: '#94a3b8', espessuraTraco: 1, dashArray: '2, 5', setasSentido: true, mostrarRotulo: true, campoRotulo: 'nome_via' },
+    app: { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', strokeWidthMeters: 0, strokeDashMeters: '', directionArrows: true, showLabel: true, labelField: 'nome_via' }
   };
   return includeCenterline
     ? { layerKey: 'signage', category: 'Sinalização Horizontal', color: '#94a3b8', subtipo: 'linha_eixo_tracejada', ...guide }

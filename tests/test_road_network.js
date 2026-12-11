@@ -282,4 +282,43 @@ function drawStreet(app, a, b, params = {}) {
   console.log('✔ Inverter sentido passou');
 }
 
+// ---- 11. Agrupamento no painel de camadas e migração automática de ruas antigas ----
+{
+  const { app } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Av. Brasil' });
+  drawStreet(app, at(0, -60), at(0, 60), { streetName: 'Rua Chile' });
+  await tick();
+  // Pavimento (1 pista + 4 calçadas) agrupado na camada Sistema Viário
+  const pav = [...net(app, 'pista'), ...net(app, 'calcada')];
+  assert.ok(pav.length >= 2);
+  assert.ok(pav.every(f => f.properties.grupo_tipo === 'rede_viaria' && f.properties.grupo_id), 'pavimento agrupado para o painel');
+  assert.strictEqual(pav.filter(f => f.properties.grupo_papel === 'mestre').length, 1, 'um mestre no grupo pavimento');
+  assert.strictEqual(net(app, 'pista')[0].properties.grupo_papel, 'mestre', 'pista é o mestre do pavimento');
+  // Sinalização (faixas, retenções, eixos) agrupada por categoria
+  const faixas = net(app, 'faixa');
+  assert.ok(faixas.length >= 2);
+  assert.strictEqual(faixas.filter(f => f.properties.grupo_papel === 'mestre').length, 1, 'um mestre para as faixas');
+  assert.strictEqual(faixas.filter(f => f.properties.grupo_papel === 'membro').length, faixas.length - 1);
+
+  // Migração de rua antiga (sem directionArrows/labelField, grupo_versao antiga): rebuild atualiza sozinho
+  const master = streetMasters(app.features)[0];
+  master.properties.grupo_versao = 2;
+  master.style = { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', showLabel: false };
+  const origEdit = app.mapEngine.editBlock;
+  let migratedId = null;
+  app.mapEngine.editBlock = (gid, opts) => {
+    migratedId = gid;
+    master.properties.grupo_versao = 6;
+    master.style = { ...master.style, directionArrows: true, showLabel: true, labelField: 'nome_via' };
+    return origEdit ? origEdit.call(app.mapEngine, gid, opts) : { ok: true };
+  };
+  const r = RoadNetworkController.rebuild(app);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(migratedId, readGroup(master).groupId, 'rua antiga migrada automaticamente no rebuild');
+  assert.strictEqual(master.style.directionArrows, true);
+  assert.strictEqual(master.style.showLabel, true);
+  assert.strictEqual(master.style.labelField, 'nome_via');
+  console.log('✔ Agrupamento no painel e migração de ruas antigas passaram');
+}
+
 console.log('🎉 Todos os testes da rede viária passaram!');

@@ -15,8 +15,8 @@ import { stripGroupMarks } from '../services/UrbanBlocks.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 import { ShortcutsController } from './ShortcutsController.js';
 
-/** Versão do bloco 'rua' a partir da qual pista e calçada saem da rede (e não do bloco). */
-const STREET_BLOCK_VERSION = 2;
+/** Versão atual do bloco 'rua' (eixo com setas, rótulo, parâmetros do tracejado e rede viária). */
+const STREET_BLOCK_VERSION = 6;
 
 const sameFeature = (a, b) => JSON.stringify([a.coordinates, a.name, a.layerId, a.style, a.properties, a.color, a.category])
   === JSON.stringify([b.coordinates, b.name, b.layerId, b.style, b.properties, b.color, b.category]);
@@ -53,13 +53,20 @@ export class RoadNetworkController {
     const legacy = new Set();
     for (const f of app.features || []) {
       const g = readGroup(f);
-      if (g?.tipo === 'rua' && g.papel !== 'mestre') legacy.add(g.groupId);
+      if (g?.tipo !== 'rua') continue;
+      if (g.papel !== 'mestre') { legacy.add(g.groupId); continue; }
+      const ver = Number(f.properties?.grupo_versao) || 0;
+      if (ver < STREET_BLOCK_VERSION || f.style?.directionArrows !== true || !f.style?.labelField) {
+        legacy.add(g.groupId);
+      }
     }
     if (legacy.size === 0) return false;
     let asked = false;
     for (const groupId of legacy) {
       const master = UrbanParametricSync.findMaster(app.features, groupId);
-      if (!master || Number(master.properties?.grupo_versao) >= STREET_BLOCK_VERSION) continue;
+      if (!master) continue;
+      const ver = Number(master.properties?.grupo_versao) || 0;
+      if (ver >= STREET_BLOCK_VERSION && master.style?.directionArrows === true && master.style?.labelField) continue;
       const r = app.mapEngine?.editBlock?.(groupId, { params: {} });
       if (r?.ok) asked = true;
     }
@@ -116,12 +123,18 @@ export class RoadNetworkController {
         created.push({ ...feat, createdAt: new Date().toISOString() });
         continue;
       }
+      const props = { ...prev.properties, ...feat.properties };
+      if (!feat.properties?.grupo_id) {
+        delete props.grupo_id;
+        delete props.grupo_tipo;
+        delete props.grupo_papel;
+      }
       const merged = {
         ...prev,
         coordinates: feat.coordinates,
         layerId: prev.layerId || feat.layerId,
         ...(feat.properties?.[NETWORK_PROP] === 'eixo' ? { style: feat.style } : {}),
-        properties: { ...prev.properties, ...feat.properties }
+        properties: props
       };
       if (!sameFeature(prev, merged)) updated.push(merged);
     }

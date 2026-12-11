@@ -253,12 +253,15 @@ export class UrbanToolController {
     const prevAuto = prev?.properties?.nome_via ? `Eixo · ${prev.properties.nome_via}` : null;
     if (!prev || !feat.name || feat.name === prevAuto) feat.name = `Eixo · ${name}`;
     feat.properties = { ...feat.properties, nome_via: name };
-    const changed = !prev || !prevParams || (prevParams.includeCenterline !== false) !== include;
+    const needsUpgrade = !prev || !prevParams || Number(prev.properties?.grupo_versao || 0) < 6
+      || prev.style?.directionArrows !== true || !prev.style?.labelField;
+    const changed = needsUpgrade || (prevParams.includeCenterline !== false) !== include;
     if (changed) {
       const look = streetAxisLook(include);
+      const keepUserLabel = !!prev?.style?.labelField && prev.style.showLabel === false;
       feat.category = look.category;
       feat.color = look.color;
-      feat.style = { ...(feat.style || {}), ...look.app };
+      feat.style = { ...(feat.style || {}), ...look.app, ...(keepUserLabel ? { showLabel: false } : {}) };
       feat.properties.subtipo = look.subtipo;
     }
   }

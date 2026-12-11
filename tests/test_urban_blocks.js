@@ -188,6 +188,8 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   assert.strictEqual(eixo.name, 'Eixo · Av. Brasil');
   assert.strictEqual(eixo.layerId, URBAN_LAYER_IDS.signage, 'com eixo tracejado fica na Sinalização');
   assert.strictEqual(eixo.style.strokeDashArray, '2, 5', 'mestre é só a guia discreta (o eixo amarelo vem da rede)');
+  assert.strictEqual(eixo.style.showLabel, true, 'nome da rua aparece como rótulo no eixo');
+  assert.strictEqual(eixo.style.labelField, 'nome_via', 'rótulo do eixo lê nome_via');
   const cl = centerlineStyle(3, 4, 0.15);
   assert.strictEqual(cl.strokeDashMeters, '3, 4', 'eixo tracejado em metros (traço 3 m, vão 4 m)');
   assert.strictEqual(cl.strokeWidthMeters, 0.15, 'espessura em metros');
