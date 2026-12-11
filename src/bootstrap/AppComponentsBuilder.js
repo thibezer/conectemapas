@@ -181,6 +181,9 @@ export class AppComponentsBuilder {
       onBlockChanged: (change) => {
         UrbanToolController.persistBlock(app, change);
       },
+      onBlockMoved: ({ groupId, guide }) => {
+        UrbanToolController.moveBlock(app, groupId, guide);
+      },
       onTextPromptRequested: (latlng) => {
         if (app.textPromptModal) {
           app.textPromptModal.openWithLocation(latlng);

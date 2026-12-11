@@ -322,6 +322,15 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   UrbanToolController.applyProperty(app, gid1, 'incluirTatil', true);
   assert.strictEqual(app.features.filter(f => f.properties.subtipo === 'piso_tatil_alerta' || f.properties.subtipo === 'piso_tatil_direcional').length, 2, 'reativar incluirTatil restaura os 2 pisos táteis');
 
+  // mover bloco pela alça central (guia deslocada)
+  const mestreAntes = app.features.find(f => readGroup(f)?.tipo === 'reducao_travessia' && readGroup(f)?.papel === 'mestre');
+  const dLat = 0.0002;
+  const movedCoords = mestreAntes.coordinates.map(([lat, lng]) => [lat + dLat, lng]);
+  const rampaAntesMover = avgLat(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
+  UrbanToolController.moveBlock(app, gid1, { tipo: 'LineString', coordenadas: movedCoords });
+  const rampaDepoisMover = avgLat(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
+  assert.ok(Math.abs((rampaDepoisMover - rampaAntesMover) - dLat) < 1e-6, 'moveBlock desloca o conjunto exatamente pelo delta da guia');
+
   // Faixa elevada
   const { app: app2 } = makeApp();
   app2._urbanMode = 'raised_crosswalk';

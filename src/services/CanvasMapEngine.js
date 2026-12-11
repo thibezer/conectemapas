@@ -118,6 +118,9 @@ export class CanvasMapEngine {
     this.onFeatureOffset = options.onFeatureOffset || (() => {});
     this.onFeatureScaled = options.onFeatureScaled || (() => {});
     this.onBlockChanged = options.onBlockChanged || (() => {});
+    this.onBlockMoved = options.onBlockMoved || (() => {});
+    this._blockMoveHandle = null;
+    this._blockMovePreview = null;
     /** O app é a fonte da verdade das feições (o cache `_featureMap` pode ficar atrás de edições feitas só no app). */
     this.resolveFeature = options.resolveFeature || null;
     this.onFeatureSelected = options.onFeatureSelected || (() => {});
@@ -264,6 +267,7 @@ export class CanvasMapEngine {
       // O componente abre o popup logo depois deste evento: ajusta o auto-pan antes
       this._updatePopupMargins();
       this.onFeaturesSelected(features);
+      this._syncBlockMoveHandle();
     });
 
     this._on('cad-feicao-selecionada', (e) => {
@@ -370,6 +374,7 @@ export class CanvasMapEngine {
     const isMeasure = tool === 'measure' || tool === 'measure-area';
     this.map?.getContainer?.()?.classList?.toggle('cm-measuring-tool', isMeasure);
     this.onToolChange(tool);
+    this._syncBlockMoveHandle();
   }
 
   _notifyEditRefused(motivo) {
@@ -692,6 +697,7 @@ export class CanvasMapEngine {
     visualLayers.forEach((layer, index) => {
       this._syncLayer(layer, byLayer.get(layer.id) || [], entities, this._zIndexFor(index, total), appliedByLayer.get(layer.id) || []);
     });
+    this._syncBlockMoveHandle();
   }
 
   _syncLayer(layer, list, entities, zIndex, appliedIds = []) {
@@ -1296,6 +1302,138 @@ export class CanvasMapEngine {
     return this.host.editarBloco(groupId, { ...(params ? { parametros: params } : {}), ...(guide ? { guia: guide } : {}) });
   }
 
+  /** Ponto médio ao longo de uma polilinha `[lat, lng][]` (metade do comprimento acumulado). */
+  _polylineMidpoint(coords) {
+    if (!Array.isArray(coords) || coords.length === 0) return null;
+    if (coords.length === 1) return [coords[0][0], coords[0][1]];
+    let total = 0;
+    const segs = [];
+    for (let i = 1; i < coords.length; i++) {
+      const len = Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]);
+      segs.push(len);
+      total += len;
+    }
+    if (total <= 0) return [coords[0][0], coords[0][1]];
+    let target = total / 2;
+    for (let i = 0; i < segs.length; i++) {
+      if (target <= segs[i] || i === segs.length - 1) {
+        const t = segs[i] > 0 ? Math.max(0, Math.min(1, target / segs[i])) : 0;
+        return [
+          coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t,
+          coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t
+        ];
+      }
+      target -= segs[i];
+    }
+    return [coords[0][0], coords[0][1]];
+  }
+
+  _clearBlockMoveHandle() {
+    if (this._blockMovePreview && this.map) {
+      this.map.removeLayer(this._blockMovePreview);
+    }
+    this._blockMovePreview = null;
+    if (this._blockMoveHandle && this.map) {
+      this.map.removeLayer(this._blockMoveHandle);
+    }
+    this._blockMoveHandle = null;
+  }
+
+  /**
+   * Exibe uma alça de movimentação no centro da linha do meio-fio quando um bloco
+   * `reducao_travessia` está selecionado, permitindo reposicioná-lo facilmente.
+   */
+  _syncBlockMoveHandle() {
+    if (!this.map || typeof L === 'undefined' || typeof L.marker !== 'function' || typeof L.divIcon !== 'function') return;
+    if (this._tool !== 'select' || !this.selectedFeatureIds || this.selectedFeatureIds.size === 0) {
+      this._clearBlockMoveHandle();
+      return;
+    }
+
+    let groupId = null;
+    for (const id of this.selectedFeatureIds) {
+      const f = this._featureMap.get(id);
+      const gid = f?.properties?.grupo_id;
+      if (!gid || f?.properties?.grupo_tipo !== 'reducao_travessia') {
+        this._clearBlockMoveHandle();
+        return;
+      }
+      if (groupId && groupId !== gid) {
+        this._clearBlockMoveHandle();
+        return;
+      }
+      groupId = gid;
+    }
+
+    const master = (this._features || []).find(
+      f => f?.properties?.grupo_id === groupId && f?.properties?.grupo_papel === 'mestre' && f?.type === 'LineString' && !this._isDeleted(f)
+    );
+    const layer = master ? this._layerMap?.get(master.layerId) : null;
+    if (!master || master.locked === true || layer?.locked === true) {
+      this._clearBlockMoveHandle();
+      return;
+    }
+
+    const mid = this._polylineMidpoint(master.coordinates);
+    if (!mid) {
+      this._clearBlockMoveHandle();
+      return;
+    }
+
+    this._clearBlockMoveHandle();
+    const icon = L.divIcon({
+      className: 'cm-block-move-handle',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+      html: '<div style="width:24px;height:24px;border-radius:50%;background:#eab308;border:2px solid #0f172a;box-shadow:0 2px 6px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;cursor:grab;color:#0f172a;" title="Arraste para mover a redução de travessia"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg></div>'
+    });
+
+    const marker = L.marker(mid, { draggable: true, icon, zIndexOffset: 1200, title: 'Arraste para mover a redução de travessia' });
+    const origCoords = master.coordinates.map(([lat, lng]) => [lat, lng]);
+    let startLatLng = null;
+
+    marker.on('click', (e) => {
+      if (e?.originalEvent?.stopPropagation) e.originalEvent.stopPropagation();
+    });
+    marker.on('dragstart', () => {
+      startLatLng = marker.getLatLng();
+      if (typeof L.polyline === 'function') {
+        this._blockMovePreview = L.polyline(origCoords, {
+          color: '#eab308', weight: 2, dashArray: '4, 4', opacity: 0.9, interactive: false
+        }).addTo(this.map);
+      }
+    });
+    marker.on('drag', () => {
+      if (!startLatLng || !this._blockMovePreview) return;
+      const cur = marker.getLatLng();
+      const dLat = cur.lat - startLatLng.lat;
+      const dLng = cur.lng - startLatLng.lng;
+      this._blockMovePreview.setLatLngs(origCoords.map(([lat, lng]) => [lat + dLat, lng + dLng]));
+    });
+    marker.on('dragend', () => {
+      if (this._blockMovePreview && this.map) {
+        this.map.removeLayer(this._blockMovePreview);
+      }
+      this._blockMovePreview = null;
+      if (!startLatLng) return;
+      const end = marker.getLatLng();
+      const dLat = end.lat - startLatLng.lat;
+      const dLng = end.lng - startLatLng.lng;
+      startLatLng = null;
+      if (Math.abs(dLat) > 1e-9 || Math.abs(dLng) > 1e-9) {
+        const movedCoords = origCoords.map(([lat, lng]) => [lat + dLat, lng + dLng]);
+        this.onBlockMoved({
+          groupId,
+          type: 'reducao_travessia',
+          guide: { tipo: 'LineString', coordenadas: movedCoords }
+        });
+      }
+    });
+
+    marker.addTo(this.map);
+    this._blockMoveHandle = marker;
+  }
+
   /** Feição do componente -> feição do app (mantém o que só o app conhece: bloqueio, autoria, campos ocultos). */
   _fromFeicao(feicao, original = null) {
     const g = feicao.geometria;
@@ -1576,6 +1714,7 @@ export class CanvasMapEngine {
     }
     this._disposers.forEach(dispose => dispose());
     this._disposers = [];
+    this._clearBlockMoveHandle();
 
     if (this.currentBaseLayer && this.map) {
       this.map.removeLayer(this.currentBaseLayer);

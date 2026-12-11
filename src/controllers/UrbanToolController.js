@@ -201,6 +201,14 @@ export class UrbanToolController {
     return true;
   }
 
+  /** Move a guia de um bloco do kit (ex.: alça central no meio-fio) gravando 1 passo no histórico. */
+  static moveBlock(app, groupId, guide) {
+    if (this.isReadOnly() || !groupId || !guide) return;
+    const master = UrbanParametricSync.findMaster(app.features, groupId);
+    if (!master || master.locked) return;
+    this._editKitBlock(app, master, undefined, `Mover ${master.name || 'bloco'}`, guide);
+  }
+
   /**
    * O kit criou, regerou ou explodiu um bloco: grava no app o que mudou (mestre e membros), em lote.
    * @param {{type:string, groupId:string, features:Object[], removedIds:string[]}} change
