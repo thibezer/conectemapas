@@ -125,6 +125,7 @@ export class GeoFormats {
 
     // AutoCAD DWG / DXF
     if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
+      const DwgDxfParser = await getDwgDxfParser();
       return DwgDxfParser.parseCadFile(contentOrFile, fileName, options);
     }
 
