@@ -1,6 +1,6 @@
 /* ==========================================================================
    ConecteMapas - UrbanToolController (Experimental)
-   Orquestra a aba Experimental da ribbon, o painel flutuante UrbanToolPanel,
+   Orquestra a aba Experimental da ribbon, os padrões de criação (aba Inspeção),
    os modos de desenho urbano no mapa e a persistência em lote via UrbanGenerator.
    ========================================================================== */
 
@@ -16,6 +16,7 @@ import { ShortcutsController } from './ShortcutsController.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
 import { RoadNetworkController } from './RoadNetworkController.js';
 import { streetMasters } from '../services/UrbanRoadNetwork.js';
+import { CORNER_DEFAULTS } from '../services/UrbanInspectorFields.js';
 
 const MODE_TO_MAP_TOOL = {
   block: 'polygon',
@@ -79,13 +80,33 @@ const sameRing = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 
   && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
 
 export class UrbanToolController {
+  /** Parâmetros do ajuste de esquina (editados na aba Inspeção). */
+  static cornerParams(app) {
+    if (!app._urbanCorner) app._urbanCorner = { ...CORNER_DEFAULTS };
+    return app._urbanCorner;
+  }
+
+  static setCornerParam(app, key, value) {
+    if (!['cornerTarget', 'cornerRadius', 'cornerShape'].includes(key)) return;
+    this.cornerParams(app)[key] = value;
+  }
+
+  /** Estado da rede viária para a aba Inspeção. */
+  static networkState(app) {
+    return {
+      hasStreets: streetMasters(app.features).length > 0,
+      config: RoadNetworkController.config(app),
+      activeMode: app._urbanMode || null,
+      corner: this.cornerParams(app)
+    };
+  }
+
   static getContext(app) {
     const selected = SelectionStyleController.getSelectedFeatures(app) || [];
     const hasPolygonSelected = selected.some(f => f.type === 'Polygon' && !isDerived(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
     const hasLineSelected = selected.some(f => isConvertibleLine(f) && !FeatureSyncController.isFeatureLocked(app, f.id));
     const readOnly = typeof document !== 'undefined' && document.body?.classList?.contains('cm-readonly');
     return {
-      panelOpen: !!app.urbanPanel?.isOpen,
       activeMode: app._urbanMode || null,
       hasPolygonSelected,
       hasLineSelected,
@@ -114,11 +135,30 @@ export class UrbanToolController {
     }
   }
 
+  /**
+   * Inverte o sentido do eixo da rua e troca ciclovia esquerda/direita: o desenho não muda (cada ciclovia continua
+   * no mesmo lado físico), só o sentido do traçado, que define "esquerda" e "direita".
+   */
+  static reverseStreet(app, groupId) {
+    if (this.isReadOnly() || !groupId) return false;
+    const master = UrbanParametricSync.findMaster(app.features, groupId);
+    const info = readGroup(master);
+    if (!master || info?.tipo !== 'rua' || !Array.isArray(master.coordinates)) return false;
+    const p = info.params || {};
+    const coords = master.coordinates.map(c => [c[0], c[1]]).reverse();
+    return this._editKitBlock(
+      app, master,
+      { bikeLeft: Number(p.bikeRight) || 0, bikeRight: Number(p.bikeLeft) || 0 },
+      `Inverter sentido de "${master.name}"`,
+      { tipo: 'LineString', coordenadas: coords }
+    );
+  }
+
   /** Valor de parâmetro de bloco do kit no tipo que o kit espera (o painel entrega texto). */
   static _kitParamValue(path, value) {
     if (path === 'crosswalkDepth') return nearestCrosswalkDepth(value);
-    if (path === 'roadWidth' || path === 'sidewalkWidth') return Number(value);
-    if (path === 'includeCenterline') return value === true || value === 'true';
+    if (['roadWidth', 'sidewalkWidth', 'bikeLeft', 'bikeRight', 'dashLength', 'dashGap', 'lineWidth', 'noPassLength'].includes(path)) return Number(value);
+    if (path === 'includeCenterline' || path === 'noPassDouble') return value === true || value === 'true';
     if (path === 'streetName') return String(value ?? '').trim() || 'Rua Projetada';
     return value;
   }
@@ -137,10 +177,10 @@ export class UrbanToolController {
   }
 
   /** Bloco do kit: o kit regera; o app só pede (um passo de histórico) e persiste o que voltar em `persistBlock`. */
-  static _editKitBlock(app, master, params, label) {
+  static _editKitBlock(app, master, params, label, guide = null) {
     const info = readGroup(master);
     ShortcutsController.pushHistory(app, label);
-    const r = app.mapEngine?.editBlock?.(info.groupId, { params });
+    const r = app.mapEngine?.editBlock?.(info.groupId, { params, ...(guide ? { guide } : {}) });
     if (!r?.ok) {
       UIToast.notificar({ tipo: 'alerta', titulo: 'Bloco', mensagem: `Não foi possível alterar "${master.name}": ${r?.detalhe || r?.motivo || 'bloco não registrado'}.`, duracao: 4000 });
       return false;
@@ -234,7 +274,7 @@ export class UrbanToolController {
   static sync(app) {
     const state = computeExperimentalState(this.getContext(app));
     app.headerBar?.syncItems?.(state);
-    app.urbanPanel?.refresh?.();
+    app.layerPanel?.refreshInspector?.();
   }
 
   static ensureLayers(app, notify = true) {
@@ -332,6 +372,7 @@ export class UrbanToolController {
       app._settingUrbanTool = false;
     }
     this.sync(app);
+    if (next && !app.layerPanel?.selectedFeature) app.layerPanel?.showInspectorTab?.();
   }
 
   static clearModeIfExternalTool(app, tool) {
@@ -344,17 +385,12 @@ export class UrbanToolController {
   }
 
   static run(app, id) {
-    if (id === 'exp-toggle-panel') {
-      app.urbanPanel?.toggle();
-      this.sync(app);
-      return;
-    }
     if (id === 'exp-ensure-layers') {
       this.ensureLayers(app, true);
       return;
     }
     const act = id.replace(/^exp-/, '');
-    this.handleAction(app, act, app.urbanPanel?.getParams?.() || {});
+    this.handleAction(app, act, app.urbanParams?.getParams?.() || {});
   }
 
   static handleAction(app, act, params = {}) {
@@ -369,23 +405,18 @@ export class UrbanToolController {
     }
     switch (act) {
       case 'draw-block':
-        app.urbanPanel?.setTab('lotes');
         this.setMode(app, 'block');
         break;
       case 'draw-street':
-        app.urbanPanel?.setTab('ruas');
         this.setMode(app, 'street');
         break;
       case 'place-sign':
-        app.urbanPanel?.setTab('sinal');
         this.setMode(app, 'sign');
         break;
       case 'place-crosswalk':
-        app.urbanPanel?.setTab('sinal');
         this.setMode(app, 'crosswalk');
         break;
       case 'place-plant':
-        app.urbanPanel?.setTab('veg');
         this.setMode(app, 'plant');
         break;
       case 'subdivide-lots':
@@ -394,15 +425,17 @@ export class UrbanToolController {
       case 'detect-blocks':
         this.detectBlocks(app, params);
         break;
+      case 'reverse-street':
+        this.reverseStreet(app, this.getContext(app).selection?.groupId);
+        break;
       case 'convert-street':
         this.convertSelectedLinesToStreets(app, params);
         break;
       case 'adjust-corner':
-        app.urbanPanel?.setTab('ruas');
         this.setMode(app, 'corner');
         break;
       case 'set-network':
-        if (['curbRadius', 'lotCorner', 'lotRadius'].includes(params.netKey)) {
+        if (['curbRadius', 'lotCorner', 'lotRadius', 'crosswalks', 'crosswalkWidth', 'stopLines'].includes(params.netKey)) {
           RoadNetworkController.setConfig(app, { [params.netKey]: params.netValue });
           this.sync(app);
         }
@@ -487,7 +520,7 @@ export class UrbanToolController {
     UIToast.notificar({
       tipo: 'sucesso',
       titulo: 'Subdividir Quadra em Lotes',
-      mensagem: `${total} lote(s) na camada Lotes. Altere os parâmetros na aba Propriedades quando quiser.`,
+      mensagem: `${total} lote(s) na camada Lotes. Edite os parâmetros na aba Inspeção quando quiser.`,
       duracao: 3500
     });
   }
@@ -514,7 +547,9 @@ export class UrbanToolController {
 
     const streets = streetMasters.map(f => {
       const p = UrbanParametricSync.selectionInfo(app, [f])?.params || {};
-      return { id: f.id, coords: f.coordinates, halfWidth: (Number(p.roadWidth) || 9) / 2 + (Number.isFinite(Number(p.sidewalkWidth)) ? Number(p.sidewalkWidth) : 2.5) };
+      // a quadra começa no fundo do passeio; com ciclovia, a meia largura cresce pela maior delas (aproximação simétrica)
+      const bike = Math.max(Number(p.bikeLeft) || 0, Number(p.bikeRight) || 0);
+      return { id: f.id, coords: f.coordinates, halfWidth: (Number(p.roadWidth) || 9) / 2 + bike + (Number.isFinite(Number(p.sidewalkWidth)) ? Number(p.sidewalkWidth) : 2.5) };
     });
     const faces = detectBlocks(streets, { snapTolerance: 4, minAreaM2: 80 });
     if (faces.length === 0) {
@@ -535,7 +570,7 @@ export class UrbanToolController {
       return g && g.tipo === 'quadra' && g.papel === 'mestre' && f.type === 'Polygon';
     });
     const usedCodes = new Set((app.features || []).map(f => f.properties?.quadra).filter(Boolean));
-    const params = app.urbanPanel?.getParams?.() || {};
+    const params = app.urbanParams?.getParams?.() || {};
     let nextCode = params.blockCode || 'Q-01';
     const takeCode = () => {
       while (usedCodes.has(nextCode)) nextCode = UrbanGenerator.incrementCode(nextCode);
@@ -595,7 +630,7 @@ export class UrbanToolController {
       // Salva o mestre e regera os lotes (se a quadra já foi subdividida)
       UrbanParametricSync.regenerate(app, block.id, {}, { history: false });
     }
-    app.urbanPanel?.setParam('blockCode', UrbanGenerator.incrementCode(nextCode));
+    app.urbanParams?.setParam('blockCode', UrbanGenerator.incrementCode(nextCode));
     this.sync(app);
 
     const parts = [];
@@ -657,7 +692,14 @@ export class UrbanToolController {
         streetName: name,
         roadWidth: Number(params.roadWidth) || 9,
         sidewalkWidth: Number.isFinite(Number(params.sidewalkWidth)) && params.sidewalkWidth !== '' && params.sidewalkWidth != null ? Number(params.sidewalkWidth) : 2.5,
-        includeCenterline: include
+        bikeLeft: Math.min(6, Math.max(0, Number(params.bikeLeft) || 0)),
+        bikeRight: Math.min(6, Math.max(0, Number(params.bikeRight) || 0)),
+        includeCenterline: include,
+        dashLength: Math.min(20, Math.max(0, Number.isFinite(Number(params.dashLength)) ? Number(params.dashLength) : 3)),
+        dashGap: Math.min(30, Math.max(0.5, Number(params.dashGap) || 4)),
+        noPassLength: Math.min(60, Math.max(0, Number.isFinite(Number(params.noPassLength)) ? Number(params.noPassLength) : 15)),
+        noPassDouble: params.noPassDouble === true,
+        lineWidth: Math.min(1, Math.max(0, Number.isFinite(Number(params.lineWidth)) ? Number(params.lineWidth) : 0.15))
       },
       properties: { name: `Eixo · ${name}`, category: look.category, tipo_urbano: 'sinalizacao_horizontal', subtipo: look.subtipo, nome_via: name },
       style: look.kit
@@ -674,7 +716,7 @@ export class UrbanToolController {
     const mode = app._urbanMode;
     if (!mode || !rawFeature) return false;
 
-    const params = app.urbanPanel?.getParams?.() || {};
+    const params = app.urbanParams?.getParams?.() || {};
     const layerIds = this.prepareLayers(app, mode);
     if (!layerIds) return true;
 
@@ -683,7 +725,7 @@ export class UrbanToolController {
       const block = UrbanGenerator.formatAsBlock(rawFeature, { blockCode: code, layerId: layerIds.blocks });
       if (block) {
         this._commitCreatedFeatures(app, [block], 'Criar Quadra', `Quadra ${code} adicionada.`, { selectCreated: false });
-        app.urbanPanel?.setParam('blockCode', UrbanGenerator.incrementCode(code));
+        app.urbanParams?.setParam('blockCode', UrbanGenerator.incrementCode(code));
       } else {
         this._warnNothingCreated('Criar Quadra', 'Não foi possível criar a quadra com este desenho.');
       }
@@ -696,7 +738,7 @@ export class UrbanToolController {
       const r = this._insertStreet(app, layerIds, rawFeature.coordinates, params);
       if (r?.ok) {
         UIToast.notificar({ tipo: 'sucesso', titulo: 'Traçar Rua', mensagem: `${name} criada com pista e calçadas.`, duracao: 3500 });
-        app.urbanPanel?.setParam('streetName', UrbanGenerator.incrementCode(name));
+        app.urbanParams?.setParam('streetName', UrbanGenerator.incrementCode(name));
       } else {
         this._warnNothingCreated('Traçar Rua', 'O eixo é curto demais. Trace uma linha com pelo menos dois pontos distintos.');
       }
@@ -704,12 +746,13 @@ export class UrbanToolController {
     }
 
     if (mode === 'corner' && rawFeature.type === 'Point') {
-      const shape = params.cornerShape;
-      const raio = shape === 'padrao' ? null : Number(params.cornerRadius);
+      const corner = this.cornerParams(app);
+      const shape = corner.cornerShape;
+      const raio = shape === 'padrao' ? null : Number(corner.cornerRadius);
       RoadNetworkController.adjustCornerAt(app, rawFeature.coordinates, {
         raio: raio == null || Number.isFinite(raio) ? raio : 6,
         canto: shape === 'padrao' ? undefined : shape,
-        papel: params.cornerTarget === 'calcada' ? 'calcada' : 'pista'
+        papel: corner.cornerTarget === 'calcada' ? 'calcada' : 'pista'
       });
       this.sync(app);
       return true;

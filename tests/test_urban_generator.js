@@ -128,15 +128,12 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
   const idleState = computeExperimentalState();
   assert.strictEqual(idleState['exp-subdivide-lots'].disabled, true);
   assert.strictEqual(idleState['exp-convert-street'].disabled, true);
-  assert.strictEqual(idleState['exp-toggle-panel'].ativo, false);
 
   const activeState = computeExperimentalState({
-    panelOpen: true,
     activeMode: 'street',
     hasPolygonSelected: true,
     hasLineSelected: true
   });
-  assert.strictEqual(activeState['exp-toggle-panel'].ativo, true);
   assert.strictEqual(activeState['exp-draw-street'].ativo, true);
   assert.strictEqual(activeState['exp-subdivide-lots'].disabled, false);
   assert.strictEqual(activeState['exp-convert-street'].disabled, false);
@@ -155,7 +152,7 @@ console.log('🧪 Iniciando testes do módulo Experimental Urbano...');
     historyRedo: [],
     _urbanMode: null,
     _settingUrbanTool: false,
-    urbanPanel: { isOpen: false, getParams: () => ({ streetName: 'Rua Teste', roadWidth: 8, sidewalkWidth: 2, signType: 'pare' }), refresh: () => {}, setParam: () => {}, setTab: () => {} },
+    urbanParams: { getParams: () => ({ streetName: 'Rua Teste', roadWidth: 8, sidewalkWidth: 2, signType: 'pare' }), setParam: () => {} },
     headerBar: { syncItems: (s) => synced.push(s) },
     saveMetadata: () => {},
     saveFeaturesBulk: (list) => savedBatches.push(list),

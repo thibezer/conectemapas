@@ -90,7 +90,7 @@ export class RoadNetworkController {
         return { ok: true, changed: false };
       }
       const layerId = UrbanGenerator.resolveLayerId(app.layers, 'streets');
-      const result = buildNetwork(app.features, cfg, { layerId });
+      const result = buildNetwork(app.features, cfg, { layerId, signageLayerId: UrbanGenerator.resolveLayerId(app.layers, 'signage') });
       if (!result.ok) {
         console.warn('[RoadNetwork] rede não montada:', result.reason);
         return { ok: false, changed: false, reason: result.reason };
@@ -120,6 +120,7 @@ export class RoadNetworkController {
         ...prev,
         coordinates: feat.coordinates,
         layerId: prev.layerId || feat.layerId,
+        ...(feat.properties?.[NETWORK_PROP] === 'eixo' ? { style: feat.style } : {}),
         properties: { ...prev.properties, ...feat.properties }
       };
       if (!sameFeature(prev, merged)) updated.push(merged);

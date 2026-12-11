@@ -47,7 +47,14 @@ function sanitize(tipo, p) {
     q.streetName = String(q.streetName ?? '').trim() || 'Rua Projetada';
     q.roadWidth = clamp(q.roadWidth, 2, 60, 9);
     q.sidewalkWidth = clamp(q.sidewalkWidth, 0, 15, 2.5);
+    q.bikeLeft = clamp(q.bikeLeft, 0, 6, 0);
+    q.bikeRight = clamp(q.bikeRight, 0, 6, 0);
     q.includeCenterline = q.includeCenterline !== false;
+    q.dashLength = clamp(q.dashLength, 0, 20, 3);
+    q.dashGap = clamp(q.dashGap, 0.5, 30, 4);
+    q.lineWidth = clamp(q.lineWidth, 0, 1, 0.15);
+    q.noPassLength = clamp(q.noPassLength, 0, 60, 15);
+    q.noPassDouble = q.noPassDouble === true;
   } else if (tipo === 'faixa') {
     q.crosswalkDepth = clamp(q.crosswalkDepth, 1.2, 10, 3);
   } else if (tipo === 'placa') {

@@ -26,6 +26,17 @@ export class FeatureInspectorRenderer {
     const multi = panel.getMultiSelectedFeatures();
     if (multi.length > 1) return this.renderMulti(panel, multi, context);
 
+    if (!panel.selectedFeature && panel.app?.urbanInspector) {
+      return `
+        <div class="cm-inspector-box">
+          <div class="cm-inspector-empty-desc" style="padding:8px 10px">Nenhum elemento selecionado. Estes são os padrões usados ao criar novos elementos urbanos (aba Experimental).</div>
+          <div class="cm-properties-panel-wrapper">
+            <ui-tabela-propriedades data-insp="urban-defaults" titulo="Padrões de criação" modo-aplicar="imediato" filtro="true" largura-rotulo="44"></ui-tabela-propriedades>
+          </div>
+        </div>
+      `;
+    }
+
     if (!panel.selectedFeature) {
       return `
         <div class="cm-inspector-empty-state">

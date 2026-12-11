@@ -459,6 +459,13 @@ export class LayerPanel {
     this._renderInspectorSafely(immediate);
   }
 
+  /** Traz a aba Inspeção para frente (ex.: padrões de criação ao ativar uma ferramenta urbana). */
+  showInspectorTab() {
+    if (this.activeTab === 'inspector') return;
+    this.activeTab = 'inspector';
+    this.updateContent();
+  }
+
   /** Redesenha o inspetor com o estado atual (uma feição ou seleção múltipla). */
   refreshInspector() {
     this._renderInspectorSafely(true);

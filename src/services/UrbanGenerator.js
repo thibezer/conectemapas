@@ -20,12 +20,16 @@ export const URBAN_LAYER_IDS = {
   vegetation: 'layer-exp-vegetacao'
 };
 
+/**
+ * Camadas urbanas na ordem do painel (a primeira fica por cima): vegetação e sinalização sobre o sistema viário,
+ * que fica sobre lotes e quadras. Assim faixas, retenções e eixo tracejado aparecem e são clicáveis sobre a pista.
+ */
 export const URBAN_LAYER_DEFS = [
-  { id: URBAN_LAYER_IDS.blocks, name: 'Quadras', color: '#6366f1', visible: true, opacity: 0.45, locked: false },
-  { id: URBAN_LAYER_IDS.lots, name: 'Lotes', color: '#00E08A', visible: true, opacity: 0.38, locked: false },
-  { id: URBAN_LAYER_IDS.streets, name: 'Sistema Viário', color: '#64748b', visible: true, opacity: 0.65, locked: false },
+  { id: URBAN_LAYER_IDS.vegetation, name: 'Vegetação', color: '#16a34a', visible: true, opacity: 1, locked: false },
   { id: URBAN_LAYER_IDS.signage, name: 'Sinalização', color: '#f59e0b', visible: true, opacity: 1, locked: false },
-  { id: URBAN_LAYER_IDS.vegetation, name: 'Vegetação', color: '#16a34a', visible: true, opacity: 1, locked: false }
+  { id: URBAN_LAYER_IDS.streets, name: 'Sistema Viário', color: '#64748b', visible: true, opacity: 0.65, locked: false },
+  { id: URBAN_LAYER_IDS.lots, name: 'Lotes', color: '#00E08A', visible: true, opacity: 0.38, locked: false },
+  { id: URBAN_LAYER_IDS.blocks, name: 'Quadras', color: '#6366f1', visible: true, opacity: 0.45, locked: false }
 ];
 
 export const TRAFFIC_SIGN_CATALOG = {

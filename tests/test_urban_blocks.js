@@ -4,7 +4,7 @@ import { makeApp, noop } from './_urban_kit_host.js';
 import assert from 'assert';
 import { RegistroBlocos } from '@thibezer/ui-components-kit/blocos';
 import {
-  URBAN_BLOCK_DEFINITIONS, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType, stripGroupMarks
+  URBAN_BLOCK_DEFINITIONS, normalizeLegacyParams, nearestCrosswalkDepth, CROSSWALK_DEPTHS, isKitBlockType, stripGroupMarks, centerlineStyle
 } from '../src/services/UrbanBlocks.js';
 import { UrbanGenerator, URBAN_LAYER_IDS, VEGETATION_CATALOG, readGroup } from '../src/services/UrbanGenerator.js';
 import { FeatureGeometryUtils } from '../src/services/MapEngine/FeatureGeometryUtils.js';
@@ -187,7 +187,13 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   assert.strictEqual(calcada.length, 2, 'rede: passeio dos dois lados');
   assert.strictEqual(eixo.name, 'Eixo · Av. Brasil');
   assert.strictEqual(eixo.layerId, URBAN_LAYER_IDS.signage, 'com eixo tracejado fica na Sinalização');
-  assert.strictEqual(eixo.style.strokeDashArray, '8, 6');
+  assert.strictEqual(eixo.style.strokeDashArray, '2, 5', 'mestre é só a guia discreta (o eixo amarelo vem da rede)');
+  const cl = centerlineStyle(3, 4, 0.15);
+  assert.strictEqual(cl.strokeDashMeters, '3, 4', 'eixo tracejado em metros (traço 3 m, vão 4 m)');
+  assert.strictEqual(cl.strokeWidthMeters, 0.15, 'espessura em metros');
+  assert.strictEqual(centerlineStyle(0, 4, 0).strokeDashArray, '8, 6', 'traço 0 = px de tela como antes');
+  assert.strictEqual(centerlineStyle(0, 4, 0).strokeDashMeters, '');
+  assert.strictEqual(centerlineStyle(5, 2).strokeDashMeters, '5, 2', 'traço e vão independentes');
   assert.strictEqual(pista[0].layerId, URBAN_LAYER_IDS.streets);
   assert.strictEqual(pista[0].properties.tipo_urbano, 'rua');
   assert.strictEqual(pista[0].category, 'Via Urbana');

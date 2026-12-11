@@ -12,7 +12,7 @@ import { SpatialAlgorithms } from '../services/SpatialAlgorithms.js';
 import { FeatureGeometryUtils } from '../services/MapEngine/FeatureGeometryUtils.js';
 import { BatchActions } from '../services/BatchActions.js';
 import { AdvancedSearchPanel } from '../components/AdvancedSearch/AdvancedSearchPanel.js';
-import { UrbanToolPanel } from '../components/Experimental/UrbanToolPanel.js';
+import { UrbanCreationParams } from '../services/UrbanCreationParams.js';
 
 import { HeaderBar } from '../components/HeaderBar.js';
 import { DrawingToolbar } from '../components/DrawingToolbar.js';
@@ -1050,12 +1050,20 @@ export class AppComponentsBuilder {
       getApp: () => app,
       actions: app.batchActions
     });
-    app.urbanPanel = new UrbanToolPanel({
-      getContext: () => UrbanToolController.getContext(app),
-      onAction: (act, params) => UrbanToolController.handleAction(app, act, params),
-      onPropertyEdit: (groupId, path, value) => UrbanToolController.applyProperty(app, groupId, path, value),
-      onClose: () => app.syncRibbon?.()
-    });
+    // Parâmetros do elemento urbano selecionado, exibidos e editados na aba Inspeção
+    app.urbanInspector = {
+      selection: (feat) => UrbanParametricSync.selectionInfo(app, [feat]),
+      apply: (groupId, path, value) => UrbanToolController.applyProperty(app, groupId, path, value),
+      reverse: (groupId) => UrbanToolController.reverseStreet(app, groupId),
+      readOnly: () => UrbanToolController.isReadOnly(),
+      creationCategories: () => app.urbanParams.buildCategories({ activeMode: app._urbanMode || null, readOnly: UrbanToolController.isReadOnly() }),
+      editCreation: (key, value) => app.urbanParams.edit(key, value),
+      network: () => UrbanToolController.networkState(app),
+      setNetwork: (key, value) => UrbanToolController.handleAction(app, 'set-network', { netKey: key, netValue: value }),
+      setCorner: (key, value) => UrbanToolController.setCornerParam(app, key, value),
+      networkAction: (name) => UrbanToolController.handleAction(app, { adjust: 'adjust-corner', clear: 'clear-corners', rebuild: 'rebuild-network', freeze: 'freeze-network' }[name], {})
+    };
+    app.urbanParams = new UrbanCreationParams();
 
     ShortcutsController.bindGlobalShortcuts(app);
     app.syncRibbon?.();

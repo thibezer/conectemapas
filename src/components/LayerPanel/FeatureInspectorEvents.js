@@ -9,6 +9,7 @@
    ========================================================================== */
 
 import { FeaturePropertiesAdapter } from './FeaturePropertiesAdapter.js';
+import { CREATION_PROP_PREFIX } from '../../services/UrbanCreationParams.js';
 
 // O seletor de cor nativo dispara 'input' a cada movimento: só grava após uma pausa
 const COLOR_COMMIT_DELAY_MS = 300;
@@ -30,7 +31,10 @@ export class FeatureInspectorEvents {
       if (new Set(multi.map(f => f.type)).size === 1) this.bindMulti(panel, root, multi);
       return;
     }
-    if (!panel.selectedFeature) return;
+    if (!panel.selectedFeature) {
+      this.bindUrbanDefaults(panel, root);
+      return;
+    }
     const q = (sel) => root.querySelector(sel);
     const featId = panel.selectedFeature.id;
 
@@ -153,6 +157,30 @@ export class FeatureInspectorEvents {
     q('[data-insp="delete"]')?.addEventListener('click', () => {
       if (confirm(`Deseja realmente excluir as ${ids.length} feições selecionadas?`)) panel.onBulkDelete(ids);
     });
+  }
+
+  /** Sem seleção: padrões de criação dos elementos urbanos (UrbanCreationParams). */
+  static bindUrbanDefaults(panel, root) {
+    const urban = panel.app?.urbanInspector;
+    const tabela = root.querySelector('[data-insp="urban-defaults"]');
+    if (!urban || !tabela) return;
+    tabela.tipos = [];
+    tabela.categorias = this.applyOpenState(panel, urban.creationCategories());
+    this.hideTableControls(tabela);
+    tabela.addEventListener('ui-propriedade-alterada', (e) => {
+      const { id, valor } = e.detail || {};
+      if (!id || !id.startsWith(CREATION_PROP_PREFIX)) return;
+      const redraw = urban.editCreation(id.slice(CREATION_PROP_PREFIX.length), valor);
+      if (redraw) panel.refreshInspector();
+    });
+    tabela.addEventListener('ui-categoria-toggle', (e) => {
+      const { id, aberto } = e.detail || {};
+      if (id) panel._inspectorCategoryOpen = { ...(panel._inspectorCategoryOpen || {}), [id]: !!aberto };
+    });
+  }
+
+  static applyOpenState(panel, categorias) {
+    return FeaturePropertiesAdapter.applyCategoryOpenState(panel, categorias);
   }
 
   static hideTableControls(tabelaProps) {

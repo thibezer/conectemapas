@@ -54,7 +54,8 @@ function makeHost(engineRef) {
       const b = bloco(gid);
       if (!b) return { ok: false, motivo: 'bloco-desconhecido' };
       const def = registro.obter(b.tipo);
-      const mestre = mestreComParametros(def, b.mestre, o.parametros);
+      let mestre = o.parametros ? mestreComParametros(def, b.mestre, o.parametros) : b.mestre;
+      if (o.guia) mestre = { ...mestre, geometria: o.guia }; // como o componente: a guia nova vira a geometria do mestre
       const r = regerarBloco(def, mestre, b.membros);
       if (!r.ok) return r;
       repo.set(r.mestre.id, r.mestre);
@@ -79,7 +80,7 @@ export function makeApp() {
   const app = {
     layers: UrbanGenerator.ensureUrbanLayers([]).layers,
     features: [], _urbanMode: null,
-    urbanPanel: { getParams: () => app.params, setParam: noop, refresh: noop, setTab: noop },
+    urbanParams: { getParams: () => app.params, setParam: noop },
     params: { plantType: 'arvore_copa', plantDiameter: 8, crosswalkDepth: 3 },
     headerBar: { syncItems: noop }, saveMetadata: noop, refreshMapAndTable: noop,
     pushHistory: noop, saveFeaturesBulk: (l) => saved.push(...l), removeFeaturesBulk: noop,

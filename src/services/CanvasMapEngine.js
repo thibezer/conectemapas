@@ -535,6 +535,10 @@ export class CanvasMapEngine {
       opacidadePreenchimento: st.fill.opacity,
       espessuraTraco: st.stroke.width,
       dashArray: st.stroke.dash,
+      // Tracejado em metros do mundo (eixo das ruas): acompanha o zoom; vence o dashArray em px
+      dashMetros: feat?.style?.strokeDashMeters || undefined,
+      setasSentido: feat?.style?.directionArrows === true ? true : undefined,
+      espessuraMetros: Number(feat?.style?.strokeWidthMeters) > 0 ? Number(feat.style.strokeWidthMeters) : undefined,
       icone: SVG_MARKER_ICONS.has(st.marker.icon) ? st.marker.icon : undefined,
       tamanhoIcone: st.marker.size,
       // Tronco da planta: de longe encolhe com a copa (não a cobre)
@@ -1307,12 +1311,12 @@ export class CanvasMapEngine {
     const pick = (obj) => Object.fromEntries(Object.entries(obj).filter(([k, v]) => v !== undefined && !(sent && sent[k] === v)));
     const changed = pick({
       corTraco: e.corTraco, espessuraTraco: e.espessuraTraco, corPreenchimento: e.corPreenchimento, opacidadePreenchimento: e.opacidadePreenchimento,
-      dashArray: e.dashArray, mostrarRotulo: e.mostrarRotulo, campoRotulo: e.campoRotulo,
+      dashArray: e.dashArray, dashMetros: e.dashMetros, espessuraMetros: e.espessuraMetros, mostrarRotulo: e.mostrarRotulo, campoRotulo: e.campoRotulo,
       icone: e.icone, tamanhoIcone: e.tamanhoIcone, rotacaoIcone: e.rotacaoIcone
     });
     const APP_KEY = {
       corTraco: 'strokeColor', espessuraTraco: 'strokeWidth', corPreenchimento: 'fillColor', opacidadePreenchimento: 'fillOpacity',
-      dashArray: 'strokeDashArray', mostrarRotulo: 'showLabel', campoRotulo: 'labelField',
+      dashArray: 'strokeDashArray', dashMetros: 'strokeDashMeters', espessuraMetros: 'strokeWidthMeters', mostrarRotulo: 'showLabel', campoRotulo: 'labelField',
       icone: 'markerIcon', tamanhoIcone: 'markerSize', rotacaoIcone: 'markerRotation'
     };
     const style = {

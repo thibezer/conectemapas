@@ -14,6 +14,7 @@ import { FeatureGeometryUtils } from '../../services/MapEngine/FeatureGeometryUt
 import { BatchActions } from '../../services/BatchActions.js';
 import { UIToast } from '@thibezer/ui-components-kit';
 import { FeatureStyle, dashScaleOf, DASH_SCALE_MIN, DASH_SCALE_MAX } from '../../services/FeatureStyle.js';
+import { buildUrbanCategory, clampUrbanValue, URBAN_PROP_PREFIX, URBAN_ACTION_REVERSE, buildNetworkCategory, clampNetworkValue, NETWORK_PROP_PREFIX, CORNER_PROP_PREFIX, NETWORK_ACTIONS } from '../../services/UrbanInspectorFields.js';
 
 const COORD_DECIMALS = 8;
 
@@ -215,8 +216,18 @@ export class FeaturePropertiesAdapter {
       ]
     });
 
+    // --- Categoria 1.1: Urbanismo (parâmetros do elemento paramétrico; só uma feição) ---
+    if (!multi) {
+      const urbanSel = panel.app?.urbanInspector?.selection?.(feat);
+      const urbanCat = buildUrbanCategory(urbanSel, { readOnly: panel.app?.urbanInspector?.readOnly?.() === true });
+      if (urbanCat) categorias.push(urbanCat);
+      if (urbanCat && urbanSel.tipo === 'rua') {
+        categorias.push(buildNetworkCategory(panel.app.urbanInspector.network(), { readOnly: panel.app.urbanInspector.readOnly() === true }));
+      }
+    }
+
     // --- Categoria 2: Geometria ---
-    const fmt = (n, min, max) => n.toLocaleString('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
+    const fmt =(n, min, max) => n.toLocaleString('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
     const fmtLength = (m) => (m >= 1000 ? `${fmt(m, 2, 2)} m · ${fmt(m / 1000, 3, 3)} km` : `${fmt(m, 2, 2)} m`);
     const vertexCount = FeatureGeometryUtils.countVertices(feat);
     const geomProps = [
@@ -670,6 +681,31 @@ export class FeaturePropertiesAdapter {
       return;
     }
 
+    // Rede viária (projeto inteiro) e parâmetros do ajuste de esquina
+    if (propId.startsWith(NETWORK_PROP_PREFIX) || propId.startsWith(CORNER_PROP_PREFIX)) {
+      const urban = panel.app?.urbanInspector;
+      const isNet = propId.startsWith(NETWORK_PROP_PREFIX);
+      const key = propId.slice((isNet ? NETWORK_PROP_PREFIX : CORNER_PROP_PREFIX).length);
+      const value = clampNetworkValue(key, novoValor);
+      if (value !== null && urban) (isNet ? urban.setNetwork : urban.setCorner)(key, value);
+      panel.refreshInspector();
+      return;
+    }
+
+    // Parâmetros urbanos: o controlador regera o grupo inteiro (um passo de histórico)
+    if (propId.startsWith(URBAN_PROP_PREFIX)) {
+      const urban = panel.app?.urbanInspector;
+      const feat = panel.getLatestFeature(featId) || panel.selectedFeature;
+      const sel = feat && urban?.selection?.(feat);
+      if (!sel) return;
+      const key = propId.slice(URBAN_PROP_PREFIX.length);
+      const value = clampUrbanValue(sel, key, novoValor);
+      if (value === null) { panel.refreshInspector(); return; }
+      urban.apply(sel.groupId, key, value);
+      panel.refreshInspector();
+      return;
+    }
+
     // Cores não alteram nenhum valor derivado: grava sem recriar a tabela (seletor pode seguir aberto)
     const rerender = !['fillColor', 'strokeColor', 'pointColor', 'textColor'].includes(propId);
     const latest = panel.getLatestFeature(featId) || panel.selectedFeature;
@@ -1017,6 +1053,22 @@ export class FeaturePropertiesAdapter {
     }
 
     switch (acaoId) {
+      case NETWORK_ACTIONS.adjust:
+      case NETWORK_ACTIONS.clear:
+      case NETWORK_ACTIONS.rebuild:
+      case NETWORK_ACTIONS.freeze:
+        panel.app?.urbanInspector?.networkAction(Object.keys(NETWORK_ACTIONS).find((k) => NETWORK_ACTIONS[k] === acaoId));
+        panel.refreshInspector();
+        break;
+
+      case URBAN_ACTION_REVERSE: {
+        const urban = panel.app?.urbanInspector;
+        const sel = urban?.selection?.(feat);
+        if (sel) urban.reverse(sel.groupId);
+        panel.refreshInspector();
+        break;
+      }
+
       case 'acao_alternar_versao_previa':
       case 'acao_alternar_versao_oficial':
         if (panel.app && typeof panel.app.toggleFeatureGeometryVersion === 'function') {

@@ -127,13 +127,159 @@ function drawStreet(app, a, b, params = {}) {
   assert.strictEqual(s1, networkSignature([m], {}));
   assert.notStrictEqual(s1, networkSignature([{ ...m, properties: { ...m.properties, grupo_params: { roadWidth: 10, sidewalkWidth: 2.5 } } }], {}));
   const r = buildNetwork([m], {}, { layerId: 'L' });
-  assert.ok(r.ok && r.features.length === 3, 'pista + 2 passeios');
+  assert.ok(r.ok && r.features.filter(f => f.type === 'Polygon').length === 3, 'pista + 2 passeios');
   assert.strictEqual(nearestCorner([], ref), null);
   const adj = withCornerAdjust({}, { papel: 'pista', latlng: ref }, { raio: 4, canto: 'chanfro' });
   assert.strictEqual(adj.ajustes.length, 1);
   assert.strictEqual(withCornerAdjust(adj, { papel: 'pista', latlng: ref }, { raio: 5 }).ajustes.length, 1, 'troca, não duplica');
   assert.strictEqual(buildNetwork([{ ...m, coordinates: [[NaN, 1]] }], {}).ok, false, 'eixo sem coordenadas válidas');
   console.log('✔ Funções puras passaram');
+}
+
+// ---- 6. Sinalização automática: faixas de pedestres e retenções em cada braço ----
+{
+  const { app, host } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Rua A' });
+  drawStreet(app, at(0, -60), at(0, 60), { streetName: 'Rua B' });
+  await tick();
+  const faixas = net(app, 'faixa');
+  const ret = net(app, 'retencao');
+  assert.strictEqual(faixas.length, 4, 'uma faixa (um polígono) por braço');
+  // área ≈ só as barras: 8 × 0,5 × 4 (a ponte de 1 cm quase não conta)
+  for (const f of faixas) {
+    const a = FeatureGeometryUtils.calculatePolygonArea(f.coordinates);
+    assert.ok(Math.abs(a - 16) < 0.5, `área da zebra (${a.toFixed(2)} m²)`);
+  }
+  assert.strictEqual(ret.length, 4, 'uma retenção por braço');
+  assert.ok(faixas.every(f => f.layerId === 'layer-exp-sinalizacao'), 'faixas na camada de sinalização');
+  // pista de 9 m, folga de 0,3 m de cada lado, barras de 0,5 + 0,5: 8 barras centradas
+  assert.ok(faixas.every(f => Number(f.properties.barras) === 8), `barras por faixa (${faixas.map(f => f.properties.barras)})`);
+  // a faixa começa logo depois da esquina: 4,5 (meia pista) + 6 (raio) ≈ 10,5 m do cruzamento, um pouco antes
+  const center = at(0, 0);
+  const dist = (p) => Math.hypot((p[0] - center[0]) * pd.lat, (p[1] - center[1]) * pd.lng);
+  for (const f of faixas) {
+    const near = Math.min(...f.coordinates.map(dist));
+    assert.ok(near > 9 && near < 11.5, `faixa a ${near.toFixed(2)} m do nó`);
+  }
+  // desliga as faixas: só ficam as retenções; desfaz: voltam
+  RoadNetworkController.setConfig(app, { crosswalks: false });
+  assert.strictEqual(net(app, 'faixa').length, 0);
+  assert.strictEqual(net(app, 'retencao').length, 4);
+  RoadNetworkController.setConfig(app, { crosswalks: true, stopLines: false });
+  assert.strictEqual(net(app, 'faixa').length, 4);
+  assert.strictEqual(net(app, 'retencao').length, 0);
+  assert.strictEqual(host.repo.size, app.features.length, 'app e componente concordam');
+  console.log('✔ Faixas e retenções passaram');
+}
+
+// ---- 7. Ciclovia: leito mais largo e faixa vermelha fora das esquinas ----
+{
+  const { app } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Rua A', bikeRight: 1.5 });
+  drawStreet(app, at(0, -60), at(0, 60), { streetName: 'Rua B' });
+  await tick();
+  const master = streetMasters(app.features).find(m => readGroup(m)?.params?.bikeRight === 1.5);
+  assert.ok(master, 'parâmetro gravado no eixo');
+  const bikes = net(app, 'ciclovia');
+  assert.strictEqual(bikes.length, 2, 'ciclovia cortada no cruzamento: dois trechos');
+  // à direita do sentido do traçado (oeste → leste) = sul; entre 4,5 e 6 m do eixo
+  for (const b of bikes) {
+    const ys = b.coordinates.map(p => (p[0] - ref[0]) * pd.lat);
+    assert.ok(Math.max(...ys) < -4.4 && Math.min(...ys) > -6.1, `ciclovia ao sul (${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)})`);
+  }
+  // o meio-fio vai além da ciclovia: o leito da Rua A tem 10,5 m (9 + 1,5)
+  const pista = net(app, 'pista')[0];
+  const ysP = pista.coordinates.map(p => (p[0] - ref[0]) * pd.lat).filter(y => Math.abs(y) < 7);
+  assert.ok(Math.min(...ysP) < -5.9, 'leito cobre a ciclovia');
+  // a faixa de pedestres atravessa o leito todo (com a ciclovia): 10 barras na Rua A
+  const faixasA = net(app, 'faixa').filter(f => Number(f.properties.barras) === 10);
+  assert.strictEqual(faixasA.length, 2, 'faixas dos braços da Rua A cruzam a ciclovia');
+  assert.ok(bikes.every(b => b.layerId === 'layer-exp-sinalizacao'), 'ciclovia na sinalização (acima da pista)');
+  console.log('✔ Ciclovia passou');
+}
+
+// ---- 8. Eixo tracejado gerado pela rede: cortado antes da retenção ----
+{
+  const { app } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Rua A' });
+  drawStreet(app, at(0, -60), at(0, 60), { streetName: 'Rua B', includeCenterline: false });
+  await tick();
+  const eixos = net(app, 'eixo');
+  assert.ok(eixos.length >= 2, 'eixo da Rua A cortado no cruzamento: trechos dos dois lados');
+  assert.ok(eixos.every(f => f.type === 'LineString' && f.layerId === 'layer-exp-sinalizacao'), 'linhas na sinalização');
+  assert.ok(eixos.every(f => f.id.includes(streetMasters(app.features).find(m => readGroup(m)?.params?.streetName === 'Rua A').id)), 'Rua B sem eixo tracejado fica sem trecho gerado');
+  // retenção termina a 4,5 (meio leito da Rua B) + 4 (faixa) + 1 + 0,4 do centro: o eixo não passa disso
+  const limite = 4.5 + 4 + 1 + 0.4 - 0.05;
+  for (const f of eixos) for (const p of f.coordinates) {
+    const x = (p[1] - ref[1]) * pd.lng;
+    if (Math.abs(x) < 60 - 0.5) assert.ok(Math.abs(x) >= limite, `eixo avançou além da retenção (x=${x.toFixed(2)})`);
+  }
+  assert.strictEqual(eixos[0].style.strokeDashMeters, '3, 4', 'tracejado em metros');
+  assert.strictEqual(eixos[0].style.strokeWidthMeters, 0.15, 'espessura em metros');
+  console.log('✔ Eixo tracejado cortado na retenção passou');
+}
+
+// ---- 9. Contínua (proibido ultrapassar) nos 15 m antes da retenção ----
+{
+  const xs = (f) => f.coordinates.map(p => (p[1] - ref[1]) * pd.lng);
+  const ys = (f) => f.coordinates.map(p => (p[0] - ref[0]) * pd.lat);
+  const build = (extra) => {
+    const { app } = makeApp();
+    drawStreet(app, at(-80, 0), at(80, 0), { streetName: 'Rua A', ...extra });
+    drawStreet(app, at(0, -80), at(0, 80), { streetName: 'Rua B', includeCenterline: false });
+    return app;
+  };
+  let app = build({});
+  await tick();
+  // limite = borda externa da retenção da Rua A (a que fica sobre o eixo, |y| < 4,6 m)
+  const retA = net(app, 'retencao').filter(f => ys(f).every(y => Math.abs(y) < 4.6));
+  assert.strictEqual(retA.length, 2, 'duas retenções na Rua A');
+  const limite = Math.min(...retA.map(f => Math.max(...xs(f).map(Math.abs))));
+  const cont = net(app, 'eixo').filter(f => f.properties.subtipo === 'linha_continua');
+  assert.strictEqual(cont.length, 2, 'uma contínua em cada braço da Rua A');
+  for (const f of cont) {
+    const x = xs(f).map(Math.abs);
+    assert.ok(Math.abs(Math.min(...x) - limite) < 0.2, `contínua começa na retenção (${Math.min(...x).toFixed(2)})`);
+    assert.ok(Math.abs(Math.max(...x) - (limite + 15)) < 0.2, `contínua tem 15 m (${Math.max(...x).toFixed(2)})`);
+    assert.strictEqual(f.style.strokeDashMeters, '', 'sem vão');
+  }
+  const dash = net(app, 'eixo').filter(f => f.properties.subtipo === 'linha_eixo_tracejada');
+  for (const f of dash) for (const x of xs(f)) {
+    if (Math.abs(x) < 79.5) assert.ok(Math.abs(x) >= limite + 15 - 0.2, `tracejado não invade a contínua (x=${x.toFixed(2)})`);
+  }
+  // dupla: duas linhas paralelas por trecho, separadas pelo vão
+  app = build({ noPassDouble: true });
+  await tick();
+  const dupla = net(app, 'eixo').filter(f => f.properties.subtipo === 'linha_continua_dupla');
+  assert.strictEqual(dupla.length, 4, 'dupla: 2 linhas em cada um dos 2 braços');
+  assert.ok(dupla.every(f => Math.abs(Math.abs(ys(f)[0]) - 0.15) < 0.02), 'linhas a ±0,15 m do eixo');
+  // desligada
+  app = build({ noPassLength: 0 });
+  await tick();
+  assert.strictEqual(net(app, 'eixo').filter(f => /continua/.test(f.properties.subtipo)).length, 0, 'sem contínua com 0 m');
+  console.log('✔ Contínua antes da esquina passou');
+}
+
+// ---- 10. Inverter sentido: o desenho não muda, só o sentido e os lados ----
+{
+  const { app } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Rua A', bikeRight: 1.5 });
+  await tick();
+  const ysOf = () => net(app, 'ciclovia').flatMap(b => b.coordinates.map(p => (p[0] - ref[0]) * pd.lat));
+  const antes = ysOf();
+  assert.ok(antes.length && Math.max(...antes) < -4.4, 'ciclovia ao sul antes');
+  const m0 = streetMasters(app.features)[0];
+  assert.ok(m0.style.directionArrows === true, 'guia mostra setas de sentido');
+  const primeiro = m0.coordinates[0].slice();
+  assert.ok(UrbanToolController.reverseStreet(app, readGroup(m0).groupId), 'inverteu');
+  await tick();
+  const m1 = streetMasters(app.features)[0];
+  assert.deepStrictEqual(m1.coordinates[m1.coordinates.length - 1], primeiro, 'eixo invertido');
+  const p1 = readGroup(m1).params;
+  assert.ok(p1.bikeLeft === 1.5 && p1.bikeRight === 0, 'lados trocados');
+  const depois = ysOf();
+  assert.ok(depois.length && Math.max(...depois) < -4.4, 'ciclovia continua ao sul');
+  console.log('✔ Inverter sentido passou');
 }
 
 console.log('🎉 Todos os testes da rede viária passaram!');

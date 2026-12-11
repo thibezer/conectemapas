@@ -117,19 +117,39 @@ export function vegetationDefinition() {
 }
 
 
-/** Aparência do eixo (mestre da rua): com eixo tracejado fica na Sinalização, sem ele na camada do Sistema Viário. */
+/**
+ * Estilo da linha de eixo tracejada que a rede viária gera (cortada antes da retenção).
+ * Traço e vão em metros do mundo (acompanham o zoom); comprimento 0 = tracejado em px de tela.
+ * Espessura em metros do mundo; 0 = 2 px de tela.
+ */
+export function centerlineStyle(dashLength = 3, dashGap = 4, lineWidth = 0.15, solid = false) {
+  const len = Number(dashLength);
+  const gap = Number(dashGap);
+  const meters = Number.isFinite(len) && len > 0 ? `${len}, ${Number.isFinite(gap) && gap > 0 ? gap : len}` : null;
+  const wm = Number(lineWidth) > 0 ? Number(lineWidth) : 0;
+  return {
+    strokeColor: '#facc15',
+    strokeWidth: 2,
+    strokeWidthMeters: wm,
+    strokeDashArray: solid || meters ? '' : '8, 6',
+    strokeDashMeters: solid ? '' : (meters || ''),
+    showLabel: false
+  };
+}
+
+/**
+ * Aparência do eixo (mestre da rua). O mestre é só a guia editável: discreto, pontilhado cinza. O eixo amarelo
+ * tracejado de verdade é gerado pela rede (`centerlineStyle`), já cortado antes da retenção.
+ * Com eixo tracejado a guia fica na Sinalização, sem ele na camada do Sistema Viário.
+ */
 export function streetAxisLook(includeCenterline) {
+  const guide = {
+    kit: { corTraco: '#94a3b8', espessuraTraco: 1, dashArray: '2, 5', setasSentido: true, mostrarRotulo: false },
+    app: { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', strokeWidthMeters: 0, strokeDashMeters: '', directionArrows: true, showLabel: false }
+  };
   return includeCenterline
-    ? {
-        layerKey: 'signage', category: 'Sinalização Horizontal', color: '#facc15', subtipo: 'linha_eixo_tracejada',
-        kit: { corTraco: '#facc15', espessuraTraco: 2, dashArray: '8, 6', mostrarRotulo: false },
-        app: { strokeColor: '#facc15', strokeWidth: 2, strokeDashArray: '8, 6', showLabel: false }
-      }
-    : {
-        layerKey: 'streets', category: 'Eixo Viário', color: '#94a3b8', subtipo: 'linha_eixo_tracejada',
-        kit: { corTraco: '#94a3b8', espessuraTraco: 1, dashArray: '2, 5', mostrarRotulo: false },
-        app: { strokeColor: '#94a3b8', strokeWidth: 1, strokeDashArray: '2, 5', showLabel: false }
-      };
+    ? { layerKey: 'signage', category: 'Sinalização Horizontal', color: '#94a3b8', subtipo: 'linha_eixo_tracejada', ...guide }
+    : { layerKey: 'streets', category: 'Eixo Viário', color: '#94a3b8', subtipo: 'linha_eixo_tracejada', ...guide };
 }
 
 /**
@@ -143,8 +163,8 @@ export function streetDefinition() {
   const roadStyle = { corPreenchimento: '#334155', opacidadePreenchimento: 0.78, corTraco: '#1e293b', espessuraTraco: 1.5, mostrarRotulo: true, campoRotulo: 'nome' };
   return {
     nome: 'rua',
-    versao: 2,
-    descricao: 'Rua com pista de rolamento e calçadas dos dois lados, a partir do eixo',
+    versao: 6,
+    descricao: 'Rua com pista de rolamento, ciclovias opcionais e calçadas dos dois lados, a partir do eixo',
     unidade: 'm',
     pontoBase: [0, 0],
     guia: 'linha',
@@ -153,8 +173,15 @@ export function streetDefinition() {
       { tipo: 'texto', id: 'streetName', rotulo: 'Nome da via', padrao: 'Rua Projetada', maxCaracteres: 80 },
       { tipo: 'linear', id: 'roadWidth', rotulo: 'Pista de rolamento (m)', padrao: 9, min: 2, max: 60, passo: 0.5, unidade: 'm' },
       { tipo: 'linear', id: 'sidewalkWidth', rotulo: 'Calçada cada lado (m)', padrao: 2.5, min: 0, max: 15, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: 'bikeLeft', rotulo: 'Ciclovia à esquerda do traçado (m)', padrao: 0, min: 0, max: 6, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'bikeRight', rotulo: 'Ciclovia à direita do traçado (m)', padrao: 0, min: 0, max: 6, passo: 0.1, unidade: 'm' },
       { tipo: 'inverter', id: 'includeCenterline', rotulo: 'Eixo tracejado na sinalização', padrao: true },
-      { tipo: 'linear', id: 'larguraTotal', rotulo: 'Largura total (m)', padrao: 14, formula: 'roadWidth + sidewalkWidth * 2' }
+      { tipo: 'linear', id: 'dashLength', rotulo: 'Traço do eixo (m, 0 = px de tela)', padrao: 3, min: 0, max: 20, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: 'lineWidth', rotulo: 'Espessura do eixo (m, 0 = px de tela)', padrao: 0.15, min: 0, max: 1, passo: 0.05, unidade: 'm' },
+      { tipo: 'linear', id: 'noPassLength', rotulo: 'Contínua antes da esquina (m, 0 = sem)', padrao: 15, min: 0, max: 60, passo: 1, unidade: 'm' },
+      { tipo: 'inverter', id: 'noPassDouble', rotulo: 'Contínua dupla (proibido ultrapassar)', padrao: false },
+      { tipo: 'linear', id: 'dashGap', rotulo: 'Vão do eixo (m)', padrao: 4, min: 0.5, max: 30, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: 'larguraTotal', rotulo: 'Largura total (m)', padrao: 14, formula: 'roadWidth + bikeLeft + bikeRight + sidewalkWidth * 2' }
     ],
     elementos: [
       {

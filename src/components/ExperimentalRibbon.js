@@ -12,7 +12,6 @@ const svg = (paths) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
 const ICONES = {
-  estudio: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17h7"/><path d="M17.5 14v7"/>'),
   quadra: svg('<polygon points="4 6 12 3 20 6 20 18 12 21 4 18 4 6"/><line x1="4" y1="12" x2="20" y2="12"/>'),
   lotes: svg('<rect x="3" y="4" width="18" height="16" rx="1"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/>'),
   rua: svg('<path d="M4 19 8 5"/><path d="M16 5l4 14"/><line x1="12" y1="6" x2="12" y2="9"/><line x1="12" y1="13" x2="12" y2="17"/>'),
@@ -25,7 +24,6 @@ const ICONES = {
 };
 
 export const EXPERIMENTAL_ITEM_IDS = [
-  'exp-toggle-panel',
   'exp-draw-block',
   'exp-subdivide-lots',
   'exp-detect-blocks',
@@ -43,21 +41,6 @@ export function buildExperimentalTab() {
     id: EXPERIMENTAL_TAB_ID,
     rotulo: 'Experimental',
     grupos: [
-      {
-        id: 'grp-exp-painel',
-        rotulo: 'Estúdio',
-        itens: [
-          {
-            id: 'exp-toggle-panel',
-            rotulo: 'Estúdio Urbano',
-            icone: ICONES.estudio,
-            tamanho: 'grande',
-            tipo: 'toggle',
-            ativo: false,
-            rotuloAcessivel: 'Abrir ou fechar o painel flutuante de parâmetros urbanos'
-          }
-        ]
-      },
       {
         id: 'grp-exp-quadras',
         rotulo: 'Quadras & Lotes',
@@ -170,21 +153,18 @@ export function buildExperimentalTab() {
 /**
  * Calcula o estado dinâmico dos itens da aba Experimental.
  * @param {Object} ctx
- * @param {boolean} [ctx.panelOpen]
  * @param {string|null} [ctx.activeMode] 'block'|'street'|'sign'|'crosswalk'|'plant'|null
  * @param {boolean} [ctx.hasPolygonSelected]
  * @param {boolean} [ctx.hasLineSelected]
  * @param {boolean} [ctx.readOnly]
  */
 export function computeExperimentalState({
-  panelOpen = false,
   activeMode = null,
   hasPolygonSelected = false,
   hasLineSelected = false,
   readOnly = false
 } = {}) {
   return {
-    'exp-toggle-panel': { ativo: !!panelOpen, disabled: false },
     'exp-draw-block': { ativo: activeMode === 'block', disabled: !!readOnly },
     'exp-subdivide-lots': { disabled: !!readOnly || !hasPolygonSelected },
     'exp-detect-blocks': { disabled: !!readOnly },
