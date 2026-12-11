@@ -147,6 +147,8 @@ export class CanvasMapEngine {
     this.showPreviewGeometries = false;
     this.individualPreviewToggles = new Set();
     this.popupEnabled = typeof localStorage !== 'undefined' ? (localStorage.getItem('cm_feature_popup_enabled') === 'true') : false;
+    // Rótulos das feições: preferência do operador, guardada neste navegador (padrão: visíveis).
+    this.labelsVisible = typeof localStorage !== 'undefined' ? (localStorage.getItem('cm_labels_visible') !== 'false') : true;
 
     const rawQuality = options.quality || options.qualidade || (typeof localStorage !== 'undefined' ? localStorage.getItem('cm_canvas_qualidade') : null);
     this.quality = (rawQuality === 'media' || rawQuality === 'baixa') ? rawQuality : 'alta';
@@ -200,6 +202,7 @@ export class CanvasMapEngine {
     // Barra da edição de vértices no padrão do app (kit >= 2.48; em versão antiga fica a barra do kit)
     this._vertexHud = VertexEditHUD.install(host, { alternarSnap: () => this.toggleSnapping() });
     this._applyPopupMode();
+    this._applyLabelsVisible();
     this._updatePopupMargins();
 
     this._initBaseLayers();
@@ -975,6 +978,28 @@ export class CanvasMapEngine {
 
   toggleFeaturePopupEnabled() {
     return this.setFeaturePopupEnabled(!this.popupEnabled);
+  }
+
+  /** Liga/desliga todos os rótulos do mapa (kit >= 2.59, atributo `sem-rotulos`); a flag de cada feição não muda. */
+  setLabelsVisible(visible) {
+    this.labelsVisible = Boolean(visible);
+    try {
+      localStorage.setItem('cm_labels_visible', String(this.labelsVisible));
+    } catch { /* quota/incognito */ }
+    this._applyLabelsVisible();
+    return this.labelsVisible;
+  }
+
+  toggleLabelsVisible() {
+    return this.setLabelsVisible(!this.labelsVisible);
+  }
+
+  isLabelsVisible() {
+    return Boolean(this.labelsVisible);
+  }
+
+  _applyLabelsVisible() {
+    if (this.host) this.host.rotulosVisiveis = this.labelsVisible;
   }
 
   isFeaturePopupEnabled() {

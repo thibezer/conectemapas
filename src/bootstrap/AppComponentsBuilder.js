@@ -350,6 +350,16 @@ export class AppComponentsBuilder {
           duracao: 2500
         });
       },
+      onToggleLabels: () => {
+        const visible = app.mapEngine?.toggleLabelsVisible();
+        app.headerBar?.updateLabelsVisible(visible);
+        UIToast.notificar({
+          tipo: 'informativo',
+          titulo: 'Rótulos',
+          mensagem: visible ? 'Rótulos visíveis no mapa.' : 'Rótulos ocultos no mapa.',
+          duracao: 2000
+        });
+      },
       onCycleCanvasQuality: () => {
         const nova = app.mapEngine?.cycleQuality();
         app.headerBar?.updateCanvasQuality(nova);
@@ -375,6 +385,7 @@ export class AppComponentsBuilder {
     if (app.mapEngine) {
       app.headerBar.updateFeaturePopupMode(app.mapEngine.isFeaturePopupEnabled());
       app.headerBar.updateCanvasQuality(app.mapEngine.getQuality());
+      app.headerBar.updateLabelsVisible(app.mapEngine.isLabelsVisible());
     }
 
     const initialLayer = app.layers.find(l => l.id === app.activeLayerId) || app.layers.find(l => !l.isGroup) || app.layers[0];

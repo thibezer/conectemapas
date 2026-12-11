@@ -21,6 +21,7 @@ export class HeaderBar {
    * @param {Function} options.onOpenAdvancedSearch - Callback para abrir busca avançada
    * @param {Function} options.onToggleFeaturePopup - Callback para alternar balões de popup
    * @param {Function} options.onCycleCanvasQuality - Callback para alternar qualidade gráfica do canvas
+   * @param {Function} options.onToggleLabels - Callback para mostrar/ocultar os rótulos das feições
    * @param {Function} options.onOpenAccount - Callback para abrir modal de conta
    * @param {Function} options.onOpenProject - Callback para abrir o modal de projeto (novo / excluir)
    * @param {Function} options.onModifyAction - Callback (id, {anchor}) dos comandos da aba Modificar
@@ -36,6 +37,7 @@ export class HeaderBar {
     this.onOpenAdvancedSearch = options.onOpenAdvancedSearch || (() => {});
     this.onToggleFeaturePopup = options.onToggleFeaturePopup || (() => {});
     this.onCycleCanvasQuality = options.onCycleCanvasQuality || (() => {});
+    this.onToggleLabels = options.onToggleLabels || (() => {});
     this.onOpenAccount = options.onOpenAccount || (() => {});
     this.onOpenProject = options.onOpenProject || (() => {});
     this.onModifyAction = options.onModifyAction || (() => {});
@@ -322,6 +324,7 @@ export class HeaderBar {
       'btn-open-print-composer': () => this.onOpenPrintComposer(),
       'btn-toggle-popup': () => this.onToggleFeaturePopup(),
       'btn-canvas-quality': () => this.onCycleCanvasQuality(),
+      'btn-toggle-labels': () => this.onToggleLabels(),
       'btn-open-import-export': () => abrirModal('modal-import-export'),
       'btn-open-share': () => abrirModal('modal-share')
     };
@@ -360,6 +363,17 @@ export class HeaderBar {
     this.ribbon?.atualizarItem?.('btn-toggle-popup', {
       ativo: !!isEnabled,
       rotulo: isEnabled ? 'Popup: On' : 'Popup: Off'
+    });
+  }
+
+  /**
+   * Atualiza o estado visual do botão que mostra/oculta os rótulos das feições
+   * @param {boolean} visible
+   */
+  updateLabelsVisible(visible) {
+    this.ribbon?.atualizarItem?.('btn-toggle-labels', {
+      ativo: !!visible,
+      rotulo: visible ? 'Rótulos: On' : 'Rótulos: Off'
     });
   }
 

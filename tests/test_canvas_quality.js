@@ -179,4 +179,17 @@ console.log('🧪 Iniciando testes de Qualidade do Canvas (CanvasMapEngine / Can
   console.log('  ✔ 5. Botão de qualidade no grupo Mapa da Ribbon validado');
 }
 
+// --- 6. Botão de rótulos na Ribbon ---
+{
+  const tab = buildProjectTab();
+  const grupoMapa = tab.grupos.find(g => g.id === 'grp-mapa');
+  const btn = grupoMapa.itens.find(i => i.id === 'btn-toggle-labels');
+  assert(btn, 'botão btn-toggle-labels existe no grupo mapa');
+  assert.strictEqual(btn.tipo, 'toggle');
+  assert.strictEqual(btn.ativo, true, 'rótulos começam visíveis');
+  assert(btn.icone && btn.rotuloAcessivel, 'botão tem ícone e rótulo acessível');
+
+  console.log('  ✔ 6. Botão de rótulos no grupo Mapa da Ribbon validado');
+}
+
 console.log('🎉 Todos os testes de Qualidade do Canvas passaram com sucesso!');

@@ -21,6 +21,7 @@ const ICONES = {
   importExport: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
   conta: svg('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   compartilhar: svg('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
+  rotulos: svg('<path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42Z"/><circle cx="7" cy="7" r="1.5"/>'),
   qualidade: svg('<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>')
 };
 
@@ -60,6 +61,7 @@ export function buildProjectTab({ accountName = '' } = {}) {
           { id: 'btn-toggle-snap', rotulo: 'Snap', icone: ICONES.snap, tamanho: 'pequeno', tipo: 'toggle', ativo: false, atalho: 'S', rotuloAcessivel: 'Snap magnético a vértices' },
           { id: 'btn-toggle-autozoom', rotulo: 'Zoom auto', icone: ICONES.zoomAuto, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Zoom automático ao importar ou selecionar' },
           { id: 'btn-toggle-popup', rotulo: 'Popup: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false },
+          { id: 'btn-toggle-labels', rotulo: 'Rótulos: On', icone: ICONES.rotulos, tamanho: 'pequeno', tipo: 'toggle', ativo: true, rotuloAcessivel: 'Mostrar ou ocultar os rótulos das feições no mapa' },
           { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' }
         ]
       },
