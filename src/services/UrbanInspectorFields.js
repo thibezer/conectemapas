@@ -41,8 +41,6 @@ function fieldDefs(info) {
     case 'reducao_travessia':
       return [
         { key: 'larguraRampa', label: 'Largura da rampa', type: 'number', unit: 'm', min: 1.2, max: 5 },
-        { key: 'avancoCalcada', label: 'Avanço sobre a via', type: 'number', unit: 'm', min: 0.5, max: 4 },
-        { key: 'chanfroAvanco', label: 'Chanfro lateral', type: 'number', unit: 'm', min: 0.5, max: 4 },
         { key: 'compRampa', label: 'Comprimento da rampa', type: 'number', unit: 'm', min: 0.8, max: 3.5 },
         { key: 'abaLateral', label: 'Aba lateral', type: 'number', unit: 'm', min: 0.5, max: 3.5 },
         { key: 'larguraCalcada', label: 'Largura da calçada', type: 'number', unit: 'm', min: 1.5, max: 8 },

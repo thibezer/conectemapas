@@ -165,7 +165,7 @@ export class UrbanToolController {
   static _kitParamValue(path, value) {
     if (path === 'crosswalkDepth') return nearestCrosswalkDepth(value);
     if (['roadWidth', 'sidewalkWidth', 'bikeLeft', 'bikeRight', 'dashLength', 'dashGap', 'lineWidth', 'noPassLength',
-      'larguraRampa', 'avancoCalcada', 'chanfroAvanco', 'compRampa', 'abaLateral', 'larguraCalcada',
+      'larguraRampa', 'compRampa', 'abaLateral', 'larguraCalcada',
       'compPlato', 'compDirecional'].includes(path)) return Number(value);
     if (path === 'includeCenterline' || path === 'noPassDouble' || path === 'inverterLado') return value === true || value === 'true';
     if (path === 'streetName') return String(value ?? '').trim() || 'Rua Projetada';
@@ -888,8 +888,6 @@ export class UrbanToolController {
         guide: { tipo: 'LineString', coordenadas: [[a[0], a[1]], [b[0], b[1]]] },
         params: {
           larguraRampa: Number(params.crRampWidth) || 1.5,
-          avancoCalcada: Number(params.crCurbExtension) || 2.0,
-          chanfroAvanco: Number(params.crCurbChamfer) || 1.5,
           compRampa: Number(params.crRampLength) || 1.8,
           abaLateral: Number(params.crFlareWidth) || 1.5,
           larguraCalcada: Number(params.crSidewalkWidth) || 3.0,
