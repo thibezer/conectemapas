@@ -90,7 +90,14 @@ export class QueryBuilder {
 
   /** @param ctx { features, layers } */
   render(ctx) {
-    return this._renderGroup(this.getQuery(), '', ctx);
+    // Atributos disponíveis: varre as feições uma vez (e reaproveita enquanto o array não muda),
+    // em vez de uma vez por critério a cada renderização
+    const feats = ctx.features;
+    const c = this._propsCache;
+    if (!c || c.features !== feats || c.length !== (feats?.length ?? 0)) {
+      this._propsCache = { features: feats, length: feats?.length ?? 0, props: FeatureQuery.discoverProperties(feats) };
+    }
+    return this._renderGroup(this.getQuery(), '', { ...ctx, props: this._propsCache.props });
   }
 
   _renderGroup(group, path, ctx) {
@@ -119,7 +126,7 @@ export class QueryBuilder {
   }
 
   _renderCriterion(c, path, ctx) {
-    const props = FeatureQuery.discoverProperties(ctx.features);
+    const props = ctx.props || [];
     const ops = QueryBuilder.operators(c.field);
     if (!ops.includes(c.operator)) c.operator = ops[0];
     return `

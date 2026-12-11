@@ -55,9 +55,22 @@ export const FIELD_DEFS = [
 const PROP_PREFIX = 'prop:';
 
 /** Minúsculas e sem acentos, para busca tolerante. */
+const NON_ASCII = /[^\x00-\x7f]/;
+const normCache = new Map();
+const NORM_CACHE_MAX = 50000;
+
 export function normalizeText(value) {
   if (value == null) return '';
-  return String(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const s = String(value);
+  // Caminho rápido: ASCII puro não precisa de NFD (a maioria dos nomes/atributos)
+  if (!NON_ASCII.test(s)) return s.toLowerCase().trim();
+  let r = normCache.get(s);
+  if (r === undefined) {
+    r = s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    if (normCache.size >= NORM_CACHE_MAX) normCache.clear();
+    normCache.set(s, r);
+  }
+  return r;
 }
 
 /** Extrai o número inicial de valores como "12,5 ha" ou "1.234,5 m²". */
@@ -295,23 +308,53 @@ export class FeatureQuery {
    * @returns {{ids: string[], features: Object[], total: number}}
    */
   static run(features, query, options = {}) {
-    const list = Array.isArray(features) ? features : [];
-    const layers = options.layers || [];
-    const ctx = {
-      layerNames: new Map(layers.map(l => [l.id, l.name]))
-    };
-
-    let inScope = list;
-    if (options.scope === 'visible') {
-      const hidden = new Set(layers.filter(l => l.visible === false).map(l => l.id));
-      inScope = list.filter(f => f.visible !== false && !hidden.has(f.layerId));
-    } else if (options.scope === 'activeLayer') {
-      inScope = list.filter(f => f.layerId === options.activeLayerId);
-    }
-
-    const pred = query ? compileNode(query, ctx) : null;
+    const { inScope, pred } = FeatureQuery._prepare(features, query, options);
     const matched = pred ? inScope.filter(f => f && pred(f)) : inScope.filter(Boolean);
     return { ids: matched.map(f => f.id), features: matched, total: inScope.length };
+  }
+
+  static _prepare(features, query, options) {
+    const list = Array.isArray(features) ? features : [];
+    const layers = options.layers || [];
+    const ctx = { layerNames: new Map(layers.map(l => [l.id, l.name])) };
+    let scopeTest = null;
+    if (options.scope === 'visible') {
+      const hidden = new Set(layers.filter(l => l.visible === false).map(l => l.id));
+      scopeTest = (f) => f.visible !== false && !hidden.has(f.layerId);
+    } else if (options.scope === 'activeLayer') {
+      scopeTest = (f) => f.layerId === options.activeLayerId;
+    }
+    const inScope = scopeTest ? list.filter(f => f && scopeTest(f)) : list;
+    return { inScope, pred: query ? compileNode(query, ctx) : null };
+  }
+
+  /**
+   * Igual a `run`, mas em fatias de tempo para não travar a página com dezenas de milhares
+   * de feições. Cancelável por `options.isCancelled()` (devolve null se cancelada).
+   * @param {Object} [options.sliceMs] orçamento de cada fatia (padrão 10 ms)
+   */
+  static async runAsync(features, query, options = {}) {
+    const { inScope, pred } = FeatureQuery._prepare(features, query, options);
+    const isCancelled = options.isCancelled || (() => false);
+    const sliceMs = options.sliceMs || 10;
+    const matched = [];
+    let i = 0;
+    const n = inScope.length;
+    while (i < n) {
+      const end = performance.now() + sliceMs;
+      while (i < n) {
+        const f = inScope[i++];
+        if (f && (!pred || pred(f))) matched.push(f);
+        // Consulta o relógio só a cada 256 feições
+        if ((i & 255) === 0 && performance.now() >= end) break;
+      }
+      if (i < n) {
+        await new Promise(r => setTimeout(r, 0));
+        if (isCancelled()) return null;
+      }
+    }
+    if (isCancelled()) return null;
+    return { ids: matched.map(f => f.id), features: matched, total: n };
   }
 
   /** Lista problemas da consulta (ex.: regex inválida, operador incompatível com o campo). */

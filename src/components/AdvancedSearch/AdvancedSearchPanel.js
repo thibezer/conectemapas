@@ -31,6 +31,7 @@ export class AdvancedSearchPanel {
     this.liveHighlight = true;
     this.results = { ids: [], total: 0 };
     this._timer = null;
+    this._runToken = 0;
     // Construtor de critérios (compartilhado com os filtros das vistas de prancha)
     this.builder = new QueryBuilder({
       getQuery: () => this.query,
@@ -169,19 +170,34 @@ export class AdvancedSearchPanel {
 
   _scheduleRun() {
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => this.runNow(), 140);
+    // Com muitas feições, espera mais o usuário parar de digitar
+    const n = this.getApp()?.features?.length || 0;
+    this._timer = setTimeout(() => this.runNow(), n > 50000 ? 400 : n > 10000 ? 250 : 140);
   }
 
-  runNow({ highlight = true } = {}) {
+  /** Executa em fatias; uma nova execução cancela a anterior (a digitação nunca trava). */
+  async runNow({ highlight = true } = {}) {
     clearTimeout(this._timer);
     const app = this.getApp();
     if (!app) return;
-    const r = FeatureQuery.run(app.features, this.query, { layers: app.layers, scope: this.scope, activeLayerId: app.activeLayerId });
+    const token = ++this._runToken;
+    const total = app.features?.length || 0;
+    if (total > 5000) this._setCount('Buscando…');
+    const r = await FeatureQuery.runAsync(app.features, this.query, {
+      layers: app.layers, scope: this.scope, activeLayerId: app.activeLayerId,
+      isCancelled: () => token !== this._runToken || !this.root
+    });
+    if (!r || token !== this._runToken) return;
     this.results = { ids: r.ids, total: r.total };
     this._updateResultUi();
     if (highlight && this.liveHighlight && this._hasActiveCriteria() && r.ids.length <= MAX_LIVE_HIGHLIGHT && this.actions.select) {
       this.actions.select(r.ids, 'replace', { silent: true });
     }
+  }
+
+  _setCount(text) {
+    const el = this.root?.querySelector('#cm-adv-count');
+    if (el) el.textContent = text;
   }
 
   _updateResultUi() {
