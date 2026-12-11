@@ -321,4 +321,21 @@ function drawStreet(app, a, b, params = {}) {
   console.log('✔ Agrupamento no painel e migração de ruas antigas passaram');
 }
 
+// ---- Alinhamento acompanha o meio-fio: passeio com largura constante na curva ----
+{
+  const { app } = makeApp();
+  drawStreet(app, at(-60, 0), at(60, 0), { streetName: 'Rua A' });
+  drawStreet(app, at(0, -60), at(0, 60), { streetName: 'Rua B' });
+  await tick();
+  assert.strictEqual(readNetworkConfig(app.features).lotFollow, true, 'acompanha por padrão');
+  RoadNetworkController.setConfig(app, { curbRadius: 12 });
+  await tick();
+  const cal = RoadNetworkController.corners(app).filter(c => c.papel === 'calcada');
+  assert.ok(cal.length === 4 && cal.every(c => Math.abs(c.raio - 9.5) < 0.05), `raio do alinhamento derivado (12 − 2,5): ${cal.map(c => c.raio.toFixed(2))}`);
+  RoadNetworkController.setConfig(app, { lotFollow: false, lotRadius: 3.5 });
+  await tick();
+  assert.ok(RoadNetworkController.corners(app).filter(c => c.papel === 'calcada').every(c => Math.abs(c.raio - 3.5) < 0.05), 'desligado: raio absoluto');
+  console.log('✔ Alinhamento acompanha o meio-fio passou');
+}
+
 console.log('🎉 Todos os testes da rede viária passaram!');

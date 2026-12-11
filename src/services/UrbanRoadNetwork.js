@@ -18,13 +18,14 @@ export const NETWORK_PROP = 'rede_viaria';
 export const CORNER_SHAPES = ['arco', 'chanfro', 'vivo'];
 
 /**
- * Padrões da rede. Raio do alinhamento = raio do meio-fio menos a calçada padrão (2,5 m),
- * para o passeio manter a largura em volta da esquina.
+ * Padrões da rede. Com `lotFollow`, o raio do alinhamento é derivado pelo kit em cada esquina (raio do meio-fio
+ * menos a largura do passeio ali), para o passeio manter a largura na curva; `lotRadius` só vale com ele desligado.
  */
 export const NETWORK_DEFAULTS = Object.freeze({
   curbRadius: 6,
   lotCorner: 'arco',
   lotRadius: 3.5,
+  lotFollow: true,
   snap: 4,
   /** Faixas de pedestres automáticas em cada braço de cruzamento. */
   crosswalks: true,
@@ -105,6 +106,7 @@ export function sanitizeConfig(cfg) {
     curbRadius: clamp(c.curbRadius, 0, 100, NETWORK_DEFAULTS.curbRadius),
     lotCorner: CORNER_SHAPES.includes(c.lotCorner) ? c.lotCorner : NETWORK_DEFAULTS.lotCorner,
     lotRadius: clamp(c.lotRadius, 0, 100, NETWORK_DEFAULTS.lotRadius),
+    lotFollow: c.lotFollow === undefined ? NETWORK_DEFAULTS.lotFollow : c.lotFollow === true,
     snap: clamp(c.snap, 0, 50, NETWORK_DEFAULTS.snap),
     crosswalks: c.crosswalks === undefined ? NETWORK_DEFAULTS.crosswalks : c.crosswalks === true,
     crosswalkWidth: clamp(c.crosswalkWidth, 1, 10, NETWORK_DEFAULTS.crosswalkWidth),
@@ -159,7 +161,7 @@ export function networkSignature(masters, config) {
       return `${m.id}|${road}|${side}|${bikeLeft}|${bikeRight}|${centerlineKey(m)}|${pts}`;
     })
     .sort();
-  return `v4#${JSON.stringify(sanitizeConfig(config))}#${parts.join('#')}`;
+  return `v5#${JSON.stringify(sanitizeConfig(config))}#${parts.join('#')}`;
 }
 
 /** Plano local em metros (x leste, y norte) em volta do centro dos pontos. */
@@ -206,7 +208,9 @@ export function buildNetwork(features, config, { layerId, signageLayerId } = {})
   const r = montarRedeCorredores(eixos, {
     papeis: [
       { papel: PAPEIS.pista, raio: cfg.curbRadius, canto: 'arco' },
-      { papel: PAPEIS.calcada, raio: cfg.lotRadius, canto: cfg.lotCorner }
+      cfg.lotFollow
+        ? { papel: PAPEIS.calcada, raio: 0, canto: cfg.lotCorner, acompanha: PAPEIS.pista }
+        : { papel: PAPEIS.calcada, raio: cfg.lotRadius, canto: cfg.lotCorner }
     ],
     colarPontas: cfg.snap,
     ajustes: cfg.ajustes.map((a) => ({ ponto: frame.toXY(a.ponto), raio: a.raio, canto: a.canto, papel: a.papel }))

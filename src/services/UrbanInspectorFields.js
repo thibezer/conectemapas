@@ -148,7 +148,7 @@ export const NETWORK_ACTIONS = {
   freeze: 'net_acao_congelar'
 };
 
-export const NETWORK_KEYS = ['curbRadius', 'lotCorner', 'lotRadius', 'crosswalks', 'crosswalkWidth', 'stopLines'];
+export const NETWORK_KEYS = ['curbRadius', 'lotCorner', 'lotRadius', 'lotFollow', 'crosswalks', 'crosswalkWidth', 'stopLines'];
 export const CORNER_DEFAULTS = { cornerTarget: 'pista', cornerRadius: 6, cornerShape: 'arco' };
 
 const CORNER_SHAPES = [['arco', 'Arco'], ['chanfro', 'Chanfro'], ['vivo', 'Canto vivo']];
@@ -168,7 +168,7 @@ export function clampNetworkValue(key, value) {
  * @param {{config?:Object, hasStreets?:boolean, activeMode?:string|null, corner?:Object}} net
  */
 export function buildNetworkCategory(net = {}, { readOnly = false } = {}) {
-  const cfg = net.config || { curbRadius: 6, lotCorner: 'arco', lotRadius: 3.5, ajustes: [] };
+  const cfg = net.config || { curbRadius: 6, lotCorner: 'arco', lotRadius: 3.5, lotFollow: true, ajustes: [] };
   const corner = { ...CORNER_DEFAULTS, ...(net.corner || {}) };
   const ro = readOnly || !net.hasStreets;
   const nAdj = Array.isArray(cfg.ajustes) ? cfg.ajustes.length : 0;
@@ -177,7 +177,8 @@ export function buildNetworkCategory(net = {}, { readOnly = false } = {}) {
   const propriedades = [
     { id: 'net_curbRadius', rotulo: 'Raio do meio-fio', tipo: 'numero', valor: Number(cfg.curbRadius), unidade: 'm', casasDecimais: 1, somenteLeitura: ro },
     { id: 'net_lotCorner', rotulo: 'Esquina do alinhamento', tipo: 'selecao', valor: cfg.lotCorner, opcoes: opts(CORNER_SHAPES), somenteLeitura: ro },
-    { id: 'net_lotRadius', rotulo: 'Raio / chanfro do alinhamento', tipo: 'numero', valor: Number(cfg.lotRadius), unidade: 'm', casasDecimais: 1, somenteLeitura: ro },
+    { id: 'net_lotFollow', rotulo: 'Alinhamento acompanha o meio-fio', tipo: 'booleano', valor: cfg.lotFollow !== false, somenteLeitura: ro, dica: 'O raio do alinhamento é derivado em cada esquina: o passeio mantém a largura na curva' },
+    { id: 'net_lotRadius', rotulo: 'Raio / chanfro do alinhamento', tipo: 'numero', valor: Number(cfg.lotRadius), unidade: 'm', casasDecimais: 1, somenteLeitura: ro || cfg.lotFollow !== false, dica: 'Só vale com "acompanha o meio-fio" desligado' },
     { id: 'net_crosswalks', rotulo: 'Faixas de pedestres', tipo: 'booleano', valor: cfg.crosswalks !== false, somenteLeitura: ro },
     { id: 'net_crosswalkWidth', rotulo: 'Profundidade da faixa', tipo: 'numero', valor: Number(cfg.crosswalkWidth) || 4, unidade: 'm', casasDecimais: 1, somenteLeitura: ro },
     { id: 'net_stopLines', rotulo: 'Linhas de retenção', tipo: 'booleano', valor: cfg.stopLines !== false, somenteLeitura: ro },

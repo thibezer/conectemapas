@@ -462,7 +462,7 @@ export class UrbanToolController {
         this.setMode(app, 'corner');
         break;
       case 'set-network':
-        if (['curbRadius', 'lotCorner', 'lotRadius', 'crosswalks', 'crosswalkWidth', 'stopLines'].includes(params.netKey)) {
+        if (['curbRadius', 'lotCorner', 'lotRadius', 'lotFollow', 'crosswalks', 'crosswalkWidth', 'stopLines'].includes(params.netKey)) {
           RoadNetworkController.setConfig(app, { [params.netKey]: params.netValue });
           this.sync(app);
         }
