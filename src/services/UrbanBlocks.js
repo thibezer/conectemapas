@@ -247,19 +247,18 @@ export function dropLegacyDerived(tipo, props) {
 /**
  * Redução do percurso de travessia / Rebaixamento de calçada (NBR 9050): guia = linha no meio-fio.
  * Gera rampa principal e abas laterais entrando na calçada a partir do meio-fio (y = 0),
- * piso tátil de alerta + direcional, alinhamento do imóvel e faixa de pedestres na via (+Y).
+ * piso tátil de alerta + direcional e alinhamento do imóvel.
  */
 export function crossingReductionDefinition() {
   const rampStyle = { corPreenchimento: '#94a3b8', opacidadePreenchimento: 0.45, corTraco: '#334155', espessuraTraco: 1.2, mostrarRotulo: false };
   const tactileStyle = { corPreenchimento: '#eab308', opacidadePreenchimento: 0.9, corTraco: '#a16207', espessuraTraco: 1, mostrarRotulo: false };
-  const stripeStyle = { corPreenchimento: '#ffffff', opacidadePreenchimento: 0.92, corTraco: '#cbd5e1', espessuraTraco: 1, mostrarRotulo: false };
   const alignStyle = { corTraco: '#64748b', espessuraTraco: 1, dashArray: '4, 4', mostrarRotulo: false };
   const propsBase = { category: 'Acessibilidade (NBR 9050)', tipo_urbano: 'acessibilidade' };
 
   return {
     nome: 'reducao_travessia',
     versao: 1,
-    descricao: 'Rebaixamento de calçada com rampa acessível, abas laterais, piso tátil e faixa de pedestres (NBR 9050)',
+    descricao: 'Rebaixamento de calçada com rampa acessível, abas laterais e piso tátil (NBR 9050)',
     unidade: 'm',
     pontoBase: [0, 0],
     guia: 'linha',
@@ -320,27 +319,6 @@ export function crossingReductionDefinition() {
         nome: 'Alinhamento do imóvel',
         estilo: alignStyle,
         propriedades: { ...propsBase, subtipo: 'alinhamento_imovel' }
-      },
-      {
-        id: 'faixa_1',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 1.1], [0.75, 1.1], [0.75, 0.6], [-0.75, 0.6]]] },
-        nome: 'Faixa de travessia #1',
-        estilo: stripeStyle,
-        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
-      },
-      {
-        id: 'faixa_2',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 2.0], [0.75, 2.0], [0.75, 1.5], [-0.75, 1.5]]] },
-        nome: 'Faixa de travessia #2',
-        estilo: stripeStyle,
-        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
-      },
-      {
-        id: 'faixa_3',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 2.9], [0.75, 2.9], [0.75, 2.4], [-0.75, 2.4]]] },
-        nome: 'Faixa de travessia #3',
-        estilo: stripeStyle,
-        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
       }
     ],
     acoes: [
@@ -348,10 +326,10 @@ export function crossingReductionDefinition() {
       { tipo: 'esticar', elementos: ['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional'], janela: [-2, -2.3, 2, -1.7], dy: '_dyTopo' },
       { tipo: 'esticar', elementos: ['aba_dir', 'alinhamento'], janela: [2.0, -10, 10, 10], dx: '_dxAbaDir' },
       { tipo: 'esticar', elementos: ['aba_esq', 'alinhamento'], janela: [-10, -10, -2.0, 10], dx: '_dxAbaEsq' },
-      { tipo: 'esticar', elementos: ['rampa_principal', 'aba_dir', 'tatil_alerta', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [0.5, -10, 10, 10], dx: '_dxDir' },
-      { tipo: 'esticar', elementos: ['rampa_principal', 'aba_esq', 'tatil_alerta', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [-10, -10, -0.5, 10], dx: '_dxEsq' },
-      { tipo: 'inverter', elementos: ['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], parametro: 'inverterLado', eixo: 'vertical', base: [0, 0] },
-      ...['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3']
+      { tipo: 'esticar', elementos: ['rampa_principal', 'aba_dir', 'tatil_alerta', 'alinhamento'], janela: [0.5, -10, 10, 10], dx: '_dxDir' },
+      { tipo: 'esticar', elementos: ['rampa_principal', 'aba_esq', 'tatil_alerta', 'alinhamento'], janela: [-10, -10, -0.5, 10], dx: '_dxEsq' },
+      { tipo: 'inverter', elementos: ['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento'], parametro: 'inverterLado', eixo: 'vertical', base: [0, 0] },
+      ...['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento']
         .map((elemento) => ({ tipo: 'matriz', elemento, modo: 'ao-longo-da-guia', inicio: '@comprimento / 2', passo: 9999, alinhar: true }))
     ],
     tabela: [],

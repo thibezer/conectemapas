@@ -295,8 +295,9 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   const mestre1 = app.features.find(f => readGroup(f)?.tipo === 'reducao_travessia' && readGroup(f)?.papel === 'mestre');
   assert.ok(mestre1, 'mestre da redução de travessia criado');
   const membros1 = app.features.filter(f => readGroup(f)?.tipo === 'reducao_travessia' && readGroup(f)?.papel !== 'mestre');
-  assert.strictEqual(membros1.length, 9, '9 elementos gerados (rampa, 2 abas, 2 táteis, alinhamento, 3 faixas)');
+  assert.strictEqual(membros1.length, 6, '6 elementos gerados (rampa, 2 abas, 2 táteis, alinhamento)');
   assert.ok(!membros1.some(f => f.properties.subtipo === 'avanco_calcada'), 'não gera avanço lateral externo');
+  assert.ok(!membros1.some(f => f.properties.subtipo === 'faixa_pedestres'), 'não gera simulação de faixa de pedestres');
   const gid1 = readGroup(mestre1).groupId;
   const rampaAntes = FeatureGeometryUtils.calculatePolygonArea(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
   UrbanToolController.applyProperty(app, gid1, 'larguraRampa', '2.5');
@@ -304,9 +305,7 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   assert.ok(rampaDepois > rampaAntes * 1.4, `rampa cresceu ao editar largura (${rampaAntes.toFixed(2)} -> ${rampaDepois.toFixed(2)})`);
   const avgLat = (coords) => coords.reduce((s, p) => s + p[0], 0) / coords.length;
   const rampaCentro = avgLat(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
-  const faixaCentro = avgLat(app.features.find(f => f.properties.subtipo === 'faixa_pedestres').coordinates);
   const direcionalAntes = avgLat(app.features.find(f => f.properties.subtipo === 'piso_tatil_direcional').coordinates);
-  assert.ok(faixaCentro > ref[0], 'padrão Oeste->Leste: faixas ficam na via (+Y) à frente da linha');
   assert.ok(rampaCentro < ref[0], 'padrão Oeste->Leste: rampa entra na calçada (-Y) a partir da linha no meio-fio');
   assert.ok(direcionalAntes < rampaCentro, 'piso tátil direcional fica após a rampa, dentro da calçada');
   UrbanToolController.applyProperty(app, gid1, 'compRampa', '2.6');
@@ -316,8 +315,8 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   const direcionalLargo = avgLat(app.features.find(f => f.properties.subtipo === 'piso_tatil_direcional').coordinates);
   assert.ok(direcionalLargo < direcionalAntes, 'aumentar larguraCalcada estende o piso tátil direcional na calçada');
   UrbanToolController.applyProperty(app, gid1, 'inverterLado', true);
-  const faixaDepois = avgLat(app.features.find(f => f.properties.subtipo === 'faixa_pedestres').coordinates);
-  assert.ok(faixaDepois < ref[0], 'inverterLado espelhou o conjunto para o outro lado da linha');
+  const rampaInvertida = avgLat(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
+  assert.ok(rampaInvertida > ref[0], 'inverterLado espelhou o conjunto para o outro lado da linha');
 
   // Faixa elevada
   const { app: app2 } = makeApp();
