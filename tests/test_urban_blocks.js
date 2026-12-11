@@ -303,9 +303,18 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   assert.ok(rampaDepois > rampaAntes * 1.4, `rampa cresceu ao editar largura (${rampaAntes.toFixed(2)} -> ${rampaDepois.toFixed(2)})`);
   const avgLat = (coords) => coords.reduce((s, p) => s + p[0], 0) / coords.length;
   const centroAntes = avgLat(app.features.find(f => f.properties.subtipo === 'avanco_calcada').coordinates);
+  const direcionalAntes = avgLat(app.features.find(f => f.properties.subtipo === 'piso_tatil_direcional').coordinates);
+  assert.ok(centroAntes > ref[0], 'padrão Oeste->Leste: avanço projeta-se para o lado da via (+Y)');
+  assert.ok(direcionalAntes < ref[0], 'padrão Oeste->Leste: piso tátil direcional fica na calçada (-Y)');
+  UrbanToolController.applyProperty(app, gid1, 'avancoCalcada', '3.0');
+  const centroAvancado = avgLat(app.features.find(f => f.properties.subtipo === 'avanco_calcada').coordinates);
+  assert.ok(centroAvancado > centroAntes, 'aumentar avancoCalcada estende o avanço mais para dentro da via');
+  UrbanToolController.applyProperty(app, gid1, 'larguraCalcada', '5.0');
+  const direcionalLargo = avgLat(app.features.find(f => f.properties.subtipo === 'piso_tatil_direcional').coordinates);
+  assert.ok(direcionalLargo < direcionalAntes, 'aumentar larguraCalcada estende o piso tátil direcional na calçada');
   UrbanToolController.applyProperty(app, gid1, 'inverterLado', true);
   const centroDepois = avgLat(app.features.find(f => f.properties.subtipo === 'avanco_calcada').coordinates);
-  assert.ok(centroDepois > centroAntes, 'inverterLado espelhou o avanço para o outro lado da linha');
+  assert.ok(centroDepois < ref[0], 'inverterLado espelhou o avanço para o outro lado da linha');
 
   // Faixa elevada
   const { app: app2 } = makeApp();

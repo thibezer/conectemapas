@@ -279,86 +279,86 @@ export function crossingReductionDefinition() {
       { tipo: 'linear', id: '_dxAbaEsq', padrao: 0, formula: '-(abaLateral - 1.5)' },
       { tipo: 'linear', id: '_dxChDir', padrao: 0, formula: 'chanfroAvanco - 1.5' },
       { tipo: 'linear', id: '_dxChEsq', padrao: 0, formula: '-(chanfroAvanco - 1.5)' },
-      { tipo: 'linear', id: '_dyAvanco', padrao: 0, formula: '-(avancoCalcada - 2.0)' },
-      { tipo: 'linear', id: '_dyTopo', padrao: 0, formula: '-(avancoCalcada - 2.0) + (compRampa - 1.8)' },
-      { tipo: 'linear', id: '_dyCalcada', padrao: 0, formula: 'larguraCalcada - 3.0' },
+      { tipo: 'linear', id: '_dyAvanco', padrao: 0, formula: 'avancoCalcada - 2.0' },
+      { tipo: 'linear', id: '_dyTopo', padrao: 0, formula: '(avancoCalcada - 2.0) - (compRampa - 1.8)' },
+      { tipo: 'linear', id: '_dyCalcada', padrao: 0, formula: '-(larguraCalcada - 3.0)' },
       { tipo: 'linear', id: '_centroX', padrao: 0, formula: '@comprimento / 2' }
     ],
     elementos: [
       {
         id: 'avanco',
-        geometria: { tipo: 'Polygon', aneis: [[[-3.75, 0], [-2.25, -2.0], [2.25, -2.0], [3.75, 0]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-3.75, 0], [-2.25, 2.0], [2.25, 2.0], [3.75, 0]]] },
         nome: 'Avanço de calçada',
         estilo: curbStyle,
         propriedades: { ...propsBase, subtipo: 'avanco_calcada' }
       },
       {
         id: 'rampa_principal',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -2.0], [0.75, -2.0], [0.75, -0.2], [-0.75, -0.2]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 2.0], [0.75, 2.0], [0.75, 0.2], [-0.75, 0.2]]] },
         nome: 'Rampa acessível principal',
         estilo: rampStyle,
         propriedades: { ...propsBase, subtipo: 'rampa_acessivel' }
       },
       {
         id: 'aba_esq',
-        geometria: { tipo: 'Polygon', aneis: [[[-2.25, -2.0], [-0.75, -2.0], [-0.75, -0.2]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-2.25, 2.0], [-0.75, 2.0], [-0.75, 0.2]]] },
         nome: 'Aba lateral esquerda',
         estilo: rampStyle,
         propriedades: { ...propsBase, subtipo: 'aba_rampa' }
       },
       {
         id: 'aba_dir',
-        geometria: { tipo: 'Polygon', aneis: [[[0.75, -2.0], [2.25, -2.0], [0.75, -0.2]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[0.75, 2.0], [2.25, 2.0], [0.75, 0.2]]] },
         nome: 'Aba lateral direita',
         estilo: rampStyle,
         propriedades: { ...propsBase, subtipo: 'aba_rampa' }
       },
       {
         id: 'tatil_alerta',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -0.2], [0.75, -0.2], [0.75, 0.25], [-0.75, 0.25]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 0.2], [0.75, 0.2], [0.75, -0.25], [-0.75, -0.25]]] },
         nome: 'Piso tátil de alerta',
         estilo: tactileStyle,
         propriedades: { ...propsBase, subtipo: 'piso_tatil_alerta' }
       },
       {
         id: 'tatil_direcional',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.15, 0.25], [0.15, 0.25], [0.15, 3.0], [-0.15, 3.0]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.15, -0.25], [0.15, -0.25], [0.15, -3.0], [-0.15, -3.0]]] },
         nome: 'Piso tátil direcional',
         estilo: tactileStyle,
         propriedades: { ...propsBase, subtipo: 'piso_tatil_direcional' }
       },
       {
         id: 'alinhamento',
-        geometria: { tipo: 'LineString', coordenadas: [[-4.5, 3.0], [4.5, 3.0]] },
+        geometria: { tipo: 'LineString', coordenadas: [[-4.5, -3.0], [4.5, -3.0]] },
         nome: 'Alinhamento do imóvel',
         estilo: alignStyle,
         propriedades: { ...propsBase, subtipo: 'alinhamento_imovel' }
       },
       {
         id: 'faixa_1',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -3.1], [0.75, -3.1], [0.75, -2.6], [-0.75, -2.6]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 3.1], [0.75, 3.1], [0.75, 2.6], [-0.75, 2.6]]] },
         nome: 'Faixa de travessia #1',
         estilo: stripeStyle,
         propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
       },
       {
         id: 'faixa_2',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -4.0], [0.75, -4.0], [0.75, -3.5], [-0.75, -3.5]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 4.0], [0.75, 4.0], [0.75, 3.5], [-0.75, 3.5]]] },
         nome: 'Faixa de travessia #2',
         estilo: stripeStyle,
         propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
       },
       {
         id: 'faixa_3',
-        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -4.9], [0.75, -4.9], [0.75, -4.4], [-0.75, -4.4]]] },
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, 4.9], [0.75, 4.9], [0.75, 4.4], [-0.75, 4.4]]] },
         nome: 'Faixa de travessia #3',
         estilo: stripeStyle,
         propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
       }
     ],
     acoes: [
-      { tipo: 'esticar', elementos: ['tatil_direcional', 'alinhamento'], janela: [-10, 2.5, 10, 10], dy: '_dyCalcada' },
-      { tipo: 'esticar', elementos: ['avanco', 'rampa_principal', 'aba_esq', 'aba_dir', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [-10, -10, 10, -1.9], dy: '_dyAvanco' },
+      { tipo: 'esticar', elementos: ['tatil_direcional', 'alinhamento'], janela: [-10, -10, 10, -2.5], dy: '_dyCalcada' },
+      { tipo: 'esticar', elementos: ['avanco', 'rampa_principal', 'aba_esq', 'aba_dir', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [-10, 1.9, 10, 10], dy: '_dyAvanco' },
       { tipo: 'esticar', elementos: ['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional'], janela: [-2, -0.3, 2, 0.3], dy: '_dyTopo' },
       { tipo: 'esticar', elementos: ['avanco', 'alinhamento'], janela: [3.5, -10, 10, 10], dx: '_dxChDir' },
       { tipo: 'esticar', elementos: ['avanco', 'alinhamento'], janela: [-10, -10, -3.5, 10], dx: '_dxChEsq' },
