@@ -42,6 +42,17 @@ const defaultParams = () => ({
   signDetail: '',
   signRotation: 0,
   crosswalkDepth: 3.0,
+  // Acessibilidade (NBR 9050)
+  raisedPlatoLength: 4.0,
+  raisedRampLength: 1.5,
+  raisedDirectionalLength: 2.0,
+  crRampWidth: 1.5,
+  crCurbExtension: 2.0,
+  crCurbChamfer: 1.5,
+  crRampLength: 1.8,
+  crFlareWidth: 1.5,
+  crSidewalkWidth: 3.0,
+  crFlipSide: false,
   // Vegetação
   plantType: 'arvore_copa',
   plantDiameter: VEGETATION_CATALOG.arvore_copa.diameter
@@ -116,6 +127,15 @@ export class UrbanCreationParams {
       { cat: 'sinal', key: 'signRotation', label: 'Orientação da placa', type: 'number', unit: '°', min: 0, max: 360, decimals: 0 },
       { cat: 'sinal', key: 'crosswalkDepth', label: 'Profundidade da faixa de pedestres', type: 'select', options: CROSSWALK_DEPTHS.map((d) => [String(d), `${d} m`]) },
 
+      { cat: 'acess', key: 'raisedPlatoLength', label: 'Faixa elevada · platô', type: 'number', unit: 'm', min: 2.5, max: 10 },
+      { cat: 'acess', key: 'raisedRampLength', label: 'Faixa elevada · rampa', type: 'number', unit: 'm', min: 0.8, max: 3 },
+      { cat: 'acess', key: 'raisedDirectionalLength', label: 'Faixa elevada · piso direcional', type: 'number', unit: 'm', min: 0.5, max: 5 },
+      { cat: 'acess', key: 'crRampWidth', label: 'Redução · largura da rampa', type: 'number', unit: 'm', min: 1.2, max: 5 },
+      { cat: 'acess', key: 'crCurbExtension', label: 'Redução · avanço na via', type: 'number', unit: 'm', min: 0.5, max: 4 },
+      { cat: 'acess', key: 'crRampLength', label: 'Redução · comprimento rampa', type: 'number', unit: 'm', min: 0.8, max: 3.5 },
+      { cat: 'acess', key: 'crSidewalkWidth', label: 'Redução · largura da calçada', type: 'number', unit: 'm', min: 1.5, max: 8 },
+      { cat: 'acess', key: 'crFlipSide', label: 'Redução · inverter lado', type: 'check' },
+
       { cat: 'veg', key: 'plantType', label: 'Tipo de vegetação', type: 'select', options: Object.entries(VEGETATION_CATALOG).map(([v, s]) => [v, s.label]) },
       { cat: 'veg', key: 'plantDiameter', label: 'Diâmetro da copa', type: 'number', unit: 'm', min: 0.3, max: 40 }
     ];
@@ -130,6 +150,7 @@ export class UrbanCreationParams {
       quadras: { titulo: '🟫 Novas quadras e lotes', modes: ['block'] },
       ruas: { titulo: '🛣️ Novas ruas', modes: ['street', 'corner'] },
       sinal: { titulo: '🪧 Nova sinalização', modes: ['sign', 'crosswalk'] },
+      acess: { titulo: '♿ Acessibilidade (NBR 9050)', modes: ['raised_crosswalk', 'crossing_reduction'] },
       veg: { titulo: '🌳 Nova vegetação', modes: ['plant'] }
     };
     const defs = this._defs();

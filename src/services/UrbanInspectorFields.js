@@ -11,7 +11,10 @@ import { CROSSWALK_DEPTHS, nearestCrosswalkDepth } from './UrbanBlocks.js';
 export const URBAN_PROP_PREFIX = 'urb_';
 export const URBAN_ACTION_REVERSE = 'urb_acao_inverter';
 
-export const URBAN_TIPO_LABEL = { rua: 'Rua', faixa: 'Faixa de Pedestres', quadra: 'Quadra', placa: 'Placa', vegetacao: 'Vegetação' };
+export const URBAN_TIPO_LABEL = {
+  rua: 'Rua', faixa: 'Faixa de Pedestres', quadra: 'Quadra', placa: 'Placa', vegetacao: 'Vegetação',
+  reducao_travessia: 'Redução de Travessia', faixa_elevada: 'Faixa Elevada'
+};
 
 const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 
@@ -35,6 +38,22 @@ function fieldDefs(info) {
       ];
     case 'faixa':
       return [{ key: 'crosswalkDepth', label: 'Profundidade da faixa', type: 'select', options: CROSSWALK_DEPTHS.map((d) => [String(d), `${d} m`]), normalize: (v) => String(nearestCrosswalkDepth(v)) }];
+    case 'reducao_travessia':
+      return [
+        { key: 'larguraRampa', label: 'Largura da rampa', type: 'number', unit: 'm', min: 1.2, max: 5 },
+        { key: 'avancoCalcada', label: 'Avanço sobre a via', type: 'number', unit: 'm', min: 0.5, max: 4 },
+        { key: 'chanfroAvanco', label: 'Chanfro lateral', type: 'number', unit: 'm', min: 0.5, max: 4 },
+        { key: 'compRampa', label: 'Comprimento da rampa', type: 'number', unit: 'm', min: 0.8, max: 3.5 },
+        { key: 'abaLateral', label: 'Aba lateral', type: 'number', unit: 'm', min: 0.5, max: 3.5 },
+        { key: 'larguraCalcada', label: 'Largura da calçada', type: 'number', unit: 'm', min: 1.5, max: 8 },
+        { key: 'inverterLado', label: 'Inverter lado (calçada / via)', type: 'check' }
+      ];
+    case 'faixa_elevada':
+      return [
+        { key: 'compPlato', label: 'Comprimento do platô', type: 'number', unit: 'm', min: 2.5, max: 10 },
+        { key: 'compRampa', label: 'Comprimento da rampa veicular', type: 'number', unit: 'm', min: 0.8, max: 3 },
+        { key: 'compDirecional', label: 'Piso direcional na calçada', type: 'number', unit: 'm', min: 0.5, max: 5 }
+      ];
     case 'placa':
       return [
         { key: 'signType', label: 'Tipo de placa', type: 'select', options: Object.entries(TRAFFIC_SIGN_CATALOG).map(([v, spec]) => [v, spec.label]) },

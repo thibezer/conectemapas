@@ -10,7 +10,7 @@ import { semMarcasDeBloco } from '@thibezer/ui-components-kit/blocos';
 import { URBAN_LAYER_IDS, VEGETATION_CATALOG, vegetationDetails, vegetationOutline } from './UrbanGenerator.js';
 
 /** Tipos (`grupo_tipo`) que o kit gere. Os demais `grupo_*` continuam sendo feições comuns geridas pelo app. */
-export const KIT_BLOCK_TYPES = new Set(['faixa', 'vegetacao', 'rua']);
+export const KIT_BLOCK_TYPES = new Set(['faixa', 'vegetacao', 'rua', 'reducao_travessia', 'faixa_elevada']);
 
 export const isKitBlockType = (tipo) => KIT_BLOCK_TYPES.has(tipo);
 
@@ -244,7 +244,280 @@ export function dropLegacyDerived(tipo, props) {
   return out;
 }
 
-export const URBAN_BLOCK_DEFINITIONS = () => [crosswalkDefinition(), vegetationDefinition(), streetDefinition()];
+/**
+ * Redução do percurso de travessia (NBR 9050 Fig. 91): guia = linha ao longo do meio-fio.
+ * Gera o avanço de calçada sobre a faixa de estacionamento, rampa principal, abas laterais,
+ * piso tátil de alerta + direcional, alinhamento do imóvel e faixa de pedestres na via.
+ */
+export function crossingReductionDefinition() {
+  const curbStyle = { corPreenchimento: '#cbd5e1', opacidadePreenchimento: 0.55, corTraco: '#475569', espessuraTraco: 1.5, mostrarRotulo: false };
+  const rampStyle = { corPreenchimento: '#94a3b8', opacidadePreenchimento: 0.45, corTraco: '#334155', espessuraTraco: 1.2, mostrarRotulo: false };
+  const tactileStyle = { corPreenchimento: '#eab308', opacidadePreenchimento: 0.9, corTraco: '#a16207', espessuraTraco: 1, mostrarRotulo: false };
+  const stripeStyle = { corPreenchimento: '#ffffff', opacidadePreenchimento: 0.92, corTraco: '#cbd5e1', espessuraTraco: 1, mostrarRotulo: false };
+  const alignStyle = { corTraco: '#64748b', espessuraTraco: 1, dashArray: '4, 4', mostrarRotulo: false };
+  const propsBase = { category: 'Acessibilidade (NBR 9050)', tipo_urbano: 'acessibilidade' };
+
+  return {
+    nome: 'reducao_travessia',
+    versao: 1,
+    descricao: 'Redução do percurso de travessia com avanço de calçada, rampa acessível e piso tátil (NBR 9050 Fig. 91)',
+    unidade: 'm',
+    pontoBase: [0, 0],
+    guia: 'linha',
+    comportamento: { escalaUniforme: false, permitirExplodir: true },
+    parametros: [
+      { tipo: 'linear', id: 'larguraRampa', rotulo: 'Largura da rampa (m)', padrao: 1.5, min: 1.2, max: 5, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'avancoCalcada', rotulo: 'Avanço sobre a via (m)', padrao: 2.0, min: 0.5, max: 4, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'chanfroAvanco', rotulo: 'Chanfro lateral do avanço (m)', padrao: 1.5, min: 0.5, max: 4, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'compRampa', rotulo: 'Comprimento da rampa (m)', padrao: 1.8, min: 0.8, max: 3.5, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'abaLateral', rotulo: 'Aba lateral da rampa (m)', padrao: 1.5, min: 0.5, max: 3.5, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'larguraCalcada', rotulo: 'Largura da calçada (m)', padrao: 3.0, min: 1.5, max: 8, passo: 0.1, unidade: 'm' },
+      { tipo: 'inverter', id: 'inverterLado', rotulo: 'Inverter lado (calçada / via)', padrao: false },
+      { tipo: 'linear', id: '_dxDir', padrao: 0, formula: '(larguraRampa - 1.5) / 2' },
+      { tipo: 'linear', id: '_dxEsq', padrao: 0, formula: '-(larguraRampa - 1.5) / 2' },
+      { tipo: 'linear', id: '_dxAbaDir', padrao: 0, formula: 'abaLateral - 1.5' },
+      { tipo: 'linear', id: '_dxAbaEsq', padrao: 0, formula: '-(abaLateral - 1.5)' },
+      { tipo: 'linear', id: '_dxChDir', padrao: 0, formula: 'chanfroAvanco - 1.5' },
+      { tipo: 'linear', id: '_dxChEsq', padrao: 0, formula: '-(chanfroAvanco - 1.5)' },
+      { tipo: 'linear', id: '_dyAvanco', padrao: 0, formula: '-(avancoCalcada - 2.0)' },
+      { tipo: 'linear', id: '_dyTopo', padrao: 0, formula: '-(avancoCalcada - 2.0) + (compRampa - 1.8)' },
+      { tipo: 'linear', id: '_dyCalcada', padrao: 0, formula: 'larguraCalcada - 3.0' },
+      { tipo: 'linear', id: '_centroX', padrao: 0, formula: '@comprimento / 2' }
+    ],
+    elementos: [
+      {
+        id: 'avanco',
+        geometria: { tipo: 'Polygon', aneis: [[[-3.75, 0], [-2.25, -2.0], [2.25, -2.0], [3.75, 0]]] },
+        nome: 'Avanço de calçada',
+        estilo: curbStyle,
+        propriedades: { ...propsBase, subtipo: 'avanco_calcada' }
+      },
+      {
+        id: 'rampa_principal',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -2.0], [0.75, -2.0], [0.75, -0.2], [-0.75, -0.2]]] },
+        nome: 'Rampa acessível principal',
+        estilo: rampStyle,
+        propriedades: { ...propsBase, subtipo: 'rampa_acessivel' }
+      },
+      {
+        id: 'aba_esq',
+        geometria: { tipo: 'Polygon', aneis: [[[-2.25, -2.0], [-0.75, -2.0], [-0.75, -0.2]]] },
+        nome: 'Aba lateral esquerda',
+        estilo: rampStyle,
+        propriedades: { ...propsBase, subtipo: 'aba_rampa' }
+      },
+      {
+        id: 'aba_dir',
+        geometria: { tipo: 'Polygon', aneis: [[[0.75, -2.0], [2.25, -2.0], [0.75, -0.2]]] },
+        nome: 'Aba lateral direita',
+        estilo: rampStyle,
+        propriedades: { ...propsBase, subtipo: 'aba_rampa' }
+      },
+      {
+        id: 'tatil_alerta',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -0.2], [0.75, -0.2], [0.75, 0.25], [-0.75, 0.25]]] },
+        nome: 'Piso tátil de alerta',
+        estilo: tactileStyle,
+        propriedades: { ...propsBase, subtipo: 'piso_tatil_alerta' }
+      },
+      {
+        id: 'tatil_direcional',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.15, 0.25], [0.15, 0.25], [0.15, 3.0], [-0.15, 3.0]]] },
+        nome: 'Piso tátil direcional',
+        estilo: tactileStyle,
+        propriedades: { ...propsBase, subtipo: 'piso_tatil_direcional' }
+      },
+      {
+        id: 'alinhamento',
+        geometria: { tipo: 'LineString', coordenadas: [[-4.5, 3.0], [4.5, 3.0]] },
+        nome: 'Alinhamento do imóvel',
+        estilo: alignStyle,
+        propriedades: { ...propsBase, subtipo: 'alinhamento_imovel' }
+      },
+      {
+        id: 'faixa_1',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -3.1], [0.75, -3.1], [0.75, -2.6], [-0.75, -2.6]]] },
+        nome: 'Faixa de travessia #1',
+        estilo: stripeStyle,
+        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
+      },
+      {
+        id: 'faixa_2',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -4.0], [0.75, -4.0], [0.75, -3.5], [-0.75, -3.5]]] },
+        nome: 'Faixa de travessia #2',
+        estilo: stripeStyle,
+        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
+      },
+      {
+        id: 'faixa_3',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -4.9], [0.75, -4.9], [0.75, -4.4], [-0.75, -4.4]]] },
+        nome: 'Faixa de travessia #3',
+        estilo: stripeStyle,
+        propriedades: { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_pedestres' }
+      }
+    ],
+    acoes: [
+      { tipo: 'esticar', elementos: ['tatil_direcional', 'alinhamento'], janela: [-10, 2.5, 10, 10], dy: '_dyCalcada' },
+      { tipo: 'esticar', elementos: ['avanco', 'rampa_principal', 'aba_esq', 'aba_dir', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [-10, -10, 10, -1.9], dy: '_dyAvanco' },
+      { tipo: 'esticar', elementos: ['rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional'], janela: [-2, -0.3, 2, 0.3], dy: '_dyTopo' },
+      { tipo: 'esticar', elementos: ['avanco', 'alinhamento'], janela: [3.5, -10, 10, 10], dx: '_dxChDir' },
+      { tipo: 'esticar', elementos: ['avanco', 'alinhamento'], janela: [-10, -10, -3.5, 10], dx: '_dxChEsq' },
+      { tipo: 'esticar', elementos: ['avanco', 'aba_dir', 'alinhamento'], janela: [2.0, -10, 10, 10], dx: '_dxAbaDir' },
+      { tipo: 'esticar', elementos: ['avanco', 'aba_esq', 'alinhamento'], janela: [-10, -10, -2.0, 10], dx: '_dxAbaEsq' },
+      { tipo: 'esticar', elementos: ['avanco', 'rampa_principal', 'aba_dir', 'tatil_alerta', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [0.5, -10, 10, 10], dx: '_dxDir' },
+      { tipo: 'esticar', elementos: ['avanco', 'rampa_principal', 'aba_esq', 'tatil_alerta', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], janela: [-10, -10, -0.5, 10], dx: '_dxEsq' },
+      { tipo: 'inverter', elementos: ['avanco', 'rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3'], parametro: 'inverterLado', eixo: 'vertical', base: [0, 0] },
+      ...['avanco', 'rampa_principal', 'aba_esq', 'aba_dir', 'tatil_alerta', 'tatil_direcional', 'alinhamento', 'faixa_1', 'faixa_2', 'faixa_3']
+        .map((elemento) => ({ tipo: 'matriz', elemento, modo: 'ao-longo-da-guia', inicio: '@comprimento / 2', passo: 9999, alinhar: true }))
+    ],
+    tabela: [],
+    politicas: { selecao: 'grupo', exclusaoMembro: 'recusar' }
+  };
+}
+
+/**
+ * Faixa elevada para travessia (NBR 9050 Fig. 92): guia = linha transversal à via.
+ * Gera o platô elevado, as duas rampas veiculares com triângulos ("dentes de tubarão"),
+ * barras da faixa de pedestres e piso tátil de alerta + direcional nas duas calçadas.
+ */
+export function raisedCrosswalkDefinition() {
+  const platoStyle = { corPreenchimento: '#64748b', opacidadePreenchimento: 0.55, corTraco: '#334155', espessuraTraco: 1.5, mostrarRotulo: false };
+  const rampStyle = { corPreenchimento: '#94a3b8', opacidadePreenchimento: 0.45, corTraco: '#475569', espessuraTraco: 1.2, mostrarRotulo: false };
+  const whiteStyle = { corPreenchimento: '#ffffff', opacidadePreenchimento: 0.94, corTraco: '#cbd5e1', espessuraTraco: 1, mostrarRotulo: false };
+  const tactileStyle = { corPreenchimento: '#eab308', opacidadePreenchimento: 0.9, corTraco: '#a16207', espessuraTraco: 1, mostrarRotulo: false };
+  const propsSinal = { category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal' };
+  const propsAcess = { category: 'Acessibilidade (NBR 9050)', tipo_urbano: 'acessibilidade' };
+
+  return {
+    nome: 'faixa_elevada',
+    versao: 1,
+    descricao: 'Faixa elevada para travessia com platô, rampas veiculares, triângulos e piso tátil (NBR 9050 Fig. 92)',
+    unidade: 'm',
+    pontoBase: [0, 0],
+    guia: 'linha',
+    comportamento: { escalaUniforme: false, permitirExplodir: true },
+    parametros: [
+      { tipo: 'linear', id: 'compPlato', rotulo: 'Comprimento do platô (m)', padrao: 4.0, min: 2.5, max: 10, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: 'compRampa', rotulo: 'Comprimento da rampa veicular (m)', padrao: 1.5, min: 0.8, max: 3, passo: 0.1, unidade: 'm' },
+      { tipo: 'linear', id: 'compDirecional', rotulo: 'Piso direcional na calçada (m)', padrao: 2.0, min: 0.5, max: 5, passo: 0.5, unidade: 'm' },
+      { tipo: 'linear', id: '_deslocRampaPos', padrao: 2.75, formula: 'compPlato / 2 + compRampa / 2' },
+      { tipo: 'linear', id: '_deslocRampaNeg', padrao: -2.75, formula: '-(compPlato / 2 + compRampa / 2)' },
+      { tipo: 'linear', id: '_dyBarraPos', padrao: 0, formula: '(compPlato - 4.0) / 2' },
+      { tipo: 'linear', id: '_dyBarraNeg', padrao: 0, formula: '-(compPlato - 4.0) / 2' },
+      { tipo: 'linear', id: '_dyTriPos', padrao: 0, formula: '(compPlato - 4.0) / 2 + (compRampa - 1.5) / 2' },
+      { tipo: 'linear', id: '_dyTriNeg', padrao: 0, formula: '-((compPlato - 4.0) / 2 + (compRampa - 1.5) / 2)' },
+      { tipo: 'linear', id: '_dyTriAlturaPos', padrao: 0, formula: '(compRampa - 1.5) / 2' },
+      { tipo: 'linear', id: '_dyTriAlturaNeg', padrao: 0, formula: '-(compRampa - 1.5) / 2' },
+      { tipo: 'linear', id: '_dxDirEsq', padrao: 0, formula: '-(compDirecional - 2.0)' },
+      { tipo: 'linear', id: '_dxDirDir', padrao: 0, formula: 'compDirecional - 2.0' },
+      { tipo: 'linear', id: '_compVia', padrao: 0, formula: '@comprimento' }
+    ],
+    elementos: [
+      {
+        id: 'plato',
+        geometria: '@acao',
+        nome: 'Platô elevado',
+        estilo: platoStyle,
+        propriedades: { ...propsSinal, subtipo: 'faixa_elevada_plato' }
+      },
+      {
+        id: 'rampa_sup',
+        geometria: '@acao',
+        nome: 'Rampa veicular 1',
+        estilo: rampStyle,
+        propriedades: { ...propsSinal, subtipo: 'faixa_elevada_rampa' }
+      },
+      {
+        id: 'rampa_inf',
+        geometria: '@acao',
+        nome: 'Rampa veicular 2',
+        estilo: rampStyle,
+        propriedades: { ...propsSinal, subtipo: 'faixa_elevada_rampa' }
+      },
+      {
+        id: 'barra',
+        geometria: { tipo: 'Polygon', aneis: [[[0, -1.7], [0.45, -1.7], [0.45, 1.7], [0, 1.7]]] },
+        nome: 'Faixa elevada · Barra #{chave}',
+        estilo: whiteStyle,
+        propriedades: { ...propsSinal, subtipo: 'faixa_pedestres' }
+      },
+      {
+        id: 'tri_sup',
+        geometria: { tipo: 'Polygon', aneis: [[[0, 3.35], [0.7, 3.35], [0.35, 2.15]]] },
+        nome: 'Sinalização rampa 1 #{chave}',
+        estilo: whiteStyle,
+        propriedades: { ...propsSinal, subtipo: 'triangulo_rampa' }
+      },
+      {
+        id: 'tri_inf',
+        geometria: { tipo: 'Polygon', aneis: [[[0, -3.35], [0.7, -3.35], [0.35, -2.15]]] },
+        nome: 'Sinalização rampa 2 #{chave}',
+        estilo: whiteStyle,
+        propriedades: { ...propsSinal, subtipo: 'triangulo_rampa' }
+      },
+      {
+        id: 'tatil_alerta_esq',
+        geometria: { tipo: 'Polygon', aneis: [[[-0.75, -1.7], [-0.25, -1.7], [-0.25, 1.7], [-0.75, 1.7]]] },
+        nome: 'Piso tátil alerta (calçada 1)',
+        estilo: tactileStyle,
+        propriedades: { ...propsAcess, subtipo: 'piso_tatil_alerta' }
+      },
+      {
+        id: 'tatil_dir_esq',
+        geometria: { tipo: 'Polygon', aneis: [[[-2.75, -0.15], [-0.75, -0.15], [-0.75, 0.15], [-2.75, 0.15]]] },
+        nome: 'Piso tátil direcional (calçada 1)',
+        estilo: tactileStyle,
+        propriedades: { ...propsAcess, subtipo: 'piso_tatil_direcional' }
+      },
+      {
+        id: 'tatil_alerta_dir',
+        geometria: { tipo: 'Polygon', aneis: [[[0.25, -1.7], [0.75, -1.7], [0.75, 1.7], [0.25, 1.7]]] },
+        nome: 'Piso tátil alerta (calçada 2)',
+        estilo: tactileStyle,
+        propriedades: { ...propsAcess, subtipo: 'piso_tatil_alerta' }
+      },
+      {
+        id: 'tatil_dir_dir',
+        geometria: { tipo: 'Polygon', aneis: [[[0.75, -0.15], [2.75, -0.15], [2.75, 0.15], [0.75, 0.15]]] },
+        nome: 'Piso tátil direcional (calçada 2)',
+        estilo: tactileStyle,
+        propriedades: { ...propsAcess, subtipo: 'piso_tatil_direcional' }
+      }
+    ],
+    acoes: [
+      { tipo: 'corredor', de: '@guia', largura: 'compPlato', deslocamento: '0', gera: 'plato' },
+      { tipo: 'corredor', de: '@guia', largura: 'compRampa', deslocamento: '_deslocRampaPos', gera: 'rampa_sup' },
+      { tipo: 'corredor', de: '@guia', largura: 'compRampa', deslocamento: '_deslocRampaNeg', gera: 'rampa_inf' },
+      { tipo: 'esticar', elementos: ['barra', 'tatil_alerta_esq', 'tatil_alerta_dir'], janela: [-5, 1, 5, 5], dy: '_dyBarraPos' },
+      { tipo: 'esticar', elementos: ['barra', 'tatil_alerta_esq', 'tatil_alerta_dir'], janela: [-5, -5, 5, -1], dy: '_dyBarraNeg' },
+      { tipo: 'esticar', elementos: ['tri_sup'], janela: [-5, 3.0, 5, 5], dy: '_dyTriAlturaPos' },
+      { tipo: 'esticar', elementos: ['tri_sup'], janela: [-5, 1.5, 5, 2.5], dy: '_dyTriAlturaNeg' },
+      { tipo: 'mover', elementos: ['tri_sup'], parametro: '_dyTriPos', direcao: [0, 1] },
+      { tipo: 'esticar', elementos: ['tri_inf'], janela: [-5, -5, 5, -3.0], dy: '_dyTriAlturaNeg' },
+      { tipo: 'esticar', elementos: ['tri_inf'], janela: [-5, -2.5, 5, -1.5], dy: '_dyTriAlturaPos' },
+      { tipo: 'mover', elementos: ['tri_inf'], parametro: '_dyTriNeg', direcao: [0, 1] },
+      { tipo: 'esticar', elementos: ['tatil_dir_esq'], janela: [-10, -1, -2.0, 1], dx: '_dxDirEsq' },
+      { tipo: 'esticar', elementos: ['tatil_dir_dir'], janela: [2.0, -1, 10, 1], dx: '_dxDirDir' },
+      { tipo: 'matriz', elemento: 'tatil_alerta_esq', modo: 'ao-longo-da-guia', inicio: 0, passo: 9999, alinhar: true },
+      { tipo: 'matriz', elemento: 'tatil_dir_esq', modo: 'ao-longo-da-guia', inicio: 0, passo: 9999, alinhar: true },
+      { tipo: 'matriz', elemento: 'tatil_alerta_dir', modo: 'ao-longo-da-guia', inicio: '@comprimento', passo: 9999, alinhar: true },
+      { tipo: 'matriz', elemento: 'tatil_dir_dir', modo: 'ao-longo-da-guia', inicio: '@comprimento', passo: 9999, alinhar: true },
+      { tipo: 'matriz', elemento: 'barra', modo: 'ao-longo-da-guia', passo: 0.9, alinhar: true },
+      { tipo: 'matriz', elemento: 'tri_sup', modo: 'ao-longo-da-guia', passo: 1.1, alinhar: true },
+      { tipo: 'matriz', elemento: 'tri_inf', modo: 'ao-longo-da-guia', passo: 1.1, alinhar: true }
+    ],
+    tabela: [],
+    politicas: { selecao: 'grupo', exclusaoMembro: 'recusar' }
+  };
+}
+
+export const URBAN_BLOCK_DEFINITIONS = () => [
+  crosswalkDefinition(),
+  vegetationDefinition(),
+  streetDefinition(),
+  crossingReductionDefinition(),
+  raisedCrosswalkDefinition()
+];
 
 /**
  * Registra as definições no componente (antes de carregar os dados).

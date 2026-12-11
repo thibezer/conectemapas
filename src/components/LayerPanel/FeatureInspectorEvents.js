@@ -9,6 +9,7 @@
    ========================================================================== */
 
 import { FeaturePropertiesAdapter } from './FeaturePropertiesAdapter.js';
+import { readGroup } from '../../services/UrbanGenerator.js';
 import { CREATION_PROP_PREFIX } from '../../services/UrbanCreationParams.js';
 
 // O seletor de cor nativo dispara 'input' a cada movimento: só grava após uma pausa
@@ -27,21 +28,27 @@ export class FeatureInspectorEvents {
   static bind(panel, root = document) {
     if (!root) return;
     const multi = panel.getMultiSelectedFeatures();
+    let targetFeat = panel.selectedFeature;
     if (multi.length > 1) {
-      if (new Set(multi.map(f => f.type)).size === 1) this.bindMulti(panel, root, multi);
-      return;
+      const firstGroup = readGroup(multi[0])?.groupId;
+      if (firstGroup && multi.every(f => readGroup(f)?.groupId === firstGroup)) {
+        targetFeat = multi.find(f => readGroup(f)?.papel === 'mestre') || multi[0];
+      } else {
+        if (new Set(multi.map(f => f.type)).size === 1) this.bindMulti(panel, root, multi);
+        return;
+      }
     }
-    if (!panel.selectedFeature) {
+    if (!targetFeat) {
       this.bindUrbanDefaults(panel, root);
       return;
     }
     const q = (sel) => root.querySelector(sel);
-    const featId = panel.selectedFeature.id;
+    const featId = targetFeat.id;
 
     // 1. Paleta <ui-tabela-propriedades>
     const tabelaProps = q('[data-insp="properties"]');
     if (tabelaProps) {
-      const { tipos, categorias } = FeaturePropertiesAdapter.gerarConfiguracao(panel, panel.selectedFeature);
+      const { tipos, categorias } = FeaturePropertiesAdapter.gerarConfiguracao(panel, targetFeat);
       tabelaProps.tipos = tipos;
       tabelaProps.categorias = categorias;
       this.hideTableControls(tabelaProps);
@@ -86,7 +93,7 @@ export class FeatureInspectorEvents {
     // Nome editável no topo: grava ao sair do campo ou com Enter; Esc desfaz
     const nameInput = q('[data-insp="name"]');
     if (nameInput) {
-      const original = panel.selectedFeature.name || '';
+      const original = targetFeat.name || '';
       nameInput.addEventListener('change', () => {
         const value = String(nameInput.value ?? '').trim();
         if (value === original) return;

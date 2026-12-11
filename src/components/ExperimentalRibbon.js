@@ -18,6 +18,8 @@ const ICONES = {
   eixoRua: svg('<path d="M3 12h18"/><path d="M5 7h14"/><path d="M5 17h14"/>'),
   placa: svg('<polygon points="12 2 21 7 21 15 12 20 3 15 3 7 12 2"/><line x1="12" y1="20" x2="12" y2="23"/>'),
   faixa: svg('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="20" y2="18"/>'),
+  reducaoTravessia: svg('<path d="M2 7h4l3 4h6l3-4h4"/><line x1="12" y1="3" x2="12" y2="11"/><line x1="7" y1="15" x2="17" y2="15"/><line x1="7" y1="19" x2="17" y2="19"/>'),
+  faixaElevada: svg('<polygon points="2 16 6 10 18 10 22 16"/><line x1="8" y1="12" x2="8" y2="14"/><line x1="12" y1="12" x2="12" y2="14"/><line x1="16" y1="12" x2="16" y2="14"/>'),
   detectar: svg('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><circle cx="17" cy="17" r="3"/><path d="m19.2 19.2 2 2"/>'),
   planta: svg('<path d="M12 22V13"/><circle cx="12" cy="8" r="6"/><path d="M12 17c-2.5 0-4-1.5-4-1.5"/>'),
   camadas: svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>')
@@ -31,6 +33,8 @@ export const EXPERIMENTAL_ITEM_IDS = [
   'exp-convert-street',
   'exp-place-sign',
   'exp-place-crosswalk',
+  'exp-place-raised-crosswalk',
+  'exp-place-crossing-reduction',
   'exp-place-plant',
   'exp-ensure-layers'
 ];
@@ -115,6 +119,24 @@ export function buildExperimentalTab() {
             tipo: 'toggle',
             ativo: false,
             rotuloAcessivel: 'Desenhar linha transversal para gerar faixa de pedestres'
+          },
+          {
+            id: 'exp-place-raised-crosswalk',
+            rotulo: 'Faixa Elevada',
+            icone: ICONES.faixaElevada,
+            tamanho: 'grande',
+            tipo: 'toggle',
+            ativo: false,
+            rotuloAcessivel: 'Desenhar linha transversal para gerar faixa elevada (NBR 9050 Fig. 92)'
+          },
+          {
+            id: 'exp-place-crossing-reduction',
+            rotulo: 'Redução Travessia',
+            icone: ICONES.reducaoTravessia,
+            tamanho: 'grande',
+            tipo: 'toggle',
+            ativo: false,
+            rotuloAcessivel: 'Traçar linha no meio-fio para gerar redução do percurso de travessia (NBR 9050 Fig. 91)'
           }
         ]
       },
@@ -172,6 +194,8 @@ export function computeExperimentalState({
     'exp-convert-street': { disabled: !!readOnly || !hasLineSelected },
     'exp-place-sign': { ativo: activeMode === 'sign', disabled: !!readOnly },
     'exp-place-crosswalk': { ativo: activeMode === 'crosswalk', disabled: !!readOnly },
+    'exp-place-raised-crosswalk': { ativo: activeMode === 'raised_crosswalk', disabled: !!readOnly },
+    'exp-place-crossing-reduction': { ativo: activeMode === 'crossing_reduction', disabled: !!readOnly },
     'exp-place-plant': { ativo: activeMode === 'plant', disabled: !!readOnly },
     'exp-ensure-layers': { disabled: !!readOnly }
   };

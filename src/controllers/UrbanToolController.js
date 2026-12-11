@@ -23,6 +23,8 @@ const MODE_TO_MAP_TOOL = {
   street: 'line',
   sign: 'point',
   crosswalk: 'line',
+  raised_crosswalk: 'line',
+  crossing_reduction: 'line',
   plant: 'point',
   corner: 'point'
 };
@@ -33,6 +35,8 @@ const MODE_LAYER_KEYS = {
   street: ['streets', 'signage'],
   sign: ['signage'],
   crosswalk: ['signage'],
+  raised_crosswalk: ['signage'],
+  crossing_reduction: ['signage'],
   plant: ['vegetation'],
   corner: ['streets'],
   subdivide: ['lots'],
@@ -40,7 +44,10 @@ const MODE_LAYER_KEYS = {
 };
 
 /** Camada ativa de desenho de cada modo. */
-const MODE_ACTIVE_LAYER = { block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage', plant: 'vegetation', corner: 'streets' };
+const MODE_ACTIVE_LAYER = {
+  block: 'blocks', street: 'streets', sign: 'signage', crosswalk: 'signage',
+  raised_crosswalk: 'signage', crossing_reduction: 'signage', plant: 'vegetation', corner: 'streets'
+};
 
 /** Membro derivado de um grupo (pista, calçada, barra, lote): só o mestre se edita por parâmetros. */
 const isDerived = (f) => {
@@ -157,8 +164,10 @@ export class UrbanToolController {
   /** Valor de parâmetro de bloco do kit no tipo que o kit espera (o painel entrega texto). */
   static _kitParamValue(path, value) {
     if (path === 'crosswalkDepth') return nearestCrosswalkDepth(value);
-    if (['roadWidth', 'sidewalkWidth', 'bikeLeft', 'bikeRight', 'dashLength', 'dashGap', 'lineWidth', 'noPassLength'].includes(path)) return Number(value);
-    if (path === 'includeCenterline' || path === 'noPassDouble') return value === true || value === 'true';
+    if (['roadWidth', 'sidewalkWidth', 'bikeLeft', 'bikeRight', 'dashLength', 'dashGap', 'lineWidth', 'noPassLength',
+      'larguraRampa', 'avancoCalcada', 'chanfroAvanco', 'compRampa', 'abaLateral', 'larguraCalcada',
+      'compPlato', 'compDirecional'].includes(path)) return Number(value);
+    if (path === 'includeCenterline' || path === 'noPassDouble' || path === 'inverterLado') return value === true || value === 'true';
     if (path === 'streetName') return String(value ?? '').trim() || 'Rua Projetada';
     return value;
   }
@@ -418,6 +427,12 @@ export class UrbanToolController {
         break;
       case 'place-crosswalk':
         this.setMode(app, 'crosswalk');
+        break;
+      case 'place-raised-crosswalk':
+        this.setMode(app, 'raised_crosswalk');
+        break;
+      case 'place-crossing-reduction':
+        this.setMode(app, 'crossing_reduction');
         break;
       case 'place-plant':
         this.setMode(app, 'plant');
@@ -821,6 +836,72 @@ export class UrbanToolController {
         UIToast.notificar({ tipo: 'sucesso', titulo: 'Criar Faixa de Pedestres', mensagem: `Faixa com ${r.criadas - 1} barras gerada.`, duracao: 3500 });
       } else {
         this._warnNothingCreated('Criar Faixa de Pedestres', 'Não foi possível gerar a faixa com este traçado.');
+      }
+      return true;
+    }
+
+    if (mode === 'raised_crosswalk' && rawFeature.type === 'LineString') {
+      const coords = rawFeature.coordinates;
+      const a = coords[0];
+      const b = coords[coords.length - 1];
+      const widthM = Array.isArray(a) && Array.isArray(b)
+        ? Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180))
+        : 0;
+      if (widthM < 1) {
+        this._warnNothingCreated('Criar Faixa Elevada', 'A linha precisa atravessar a via (mínimo 1 m).');
+        return true;
+      }
+      const r = this._insertKitBlock(app, 'faixa_elevada', 'Criar Faixa Elevada', {
+        layerId: layerIds.signage,
+        groupId: makeId('grp_faixa_elev'),
+        guide: { tipo: 'LineString', coordenadas: [[a[0], a[1]], [b[0], b[1]]] },
+        params: {
+          compPlato: Number(params.raisedPlatoLength) || 4.0,
+          compRampa: Number(params.raisedRampLength) || 1.5,
+          compDirecional: Number(params.raisedDirectionalLength) || 2.0
+        },
+        properties: { name: 'Faixa Elevada (NBR 9050)', category: 'Sinalização Horizontal', tipo_urbano: 'sinalizacao_horizontal', subtipo: 'faixa_elevada' },
+        style: { corTraco: '#e2e8f0', espessuraTraco: 1, dashArray: '3, 4', mostrarRotulo: false }
+      });
+      if (r?.ok) {
+        UIToast.notificar({ tipo: 'sucesso', titulo: 'Criar Faixa Elevada', mensagem: `Faixa elevada (${r.criadas - 1} elementos) gerada.`, duracao: 3500 });
+      } else {
+        this._warnNothingCreated('Criar Faixa Elevada', 'Não foi possível gerar a faixa elevada com este traçado.');
+      }
+      return true;
+    }
+
+    if (mode === 'crossing_reduction' && rawFeature.type === 'LineString') {
+      const coords = rawFeature.coordinates;
+      const a = coords[0];
+      const b = coords[coords.length - 1];
+      const lenM = Array.isArray(a) && Array.isArray(b)
+        ? Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180))
+        : 0;
+      if (lenM < 0.5) {
+        this._warnNothingCreated('Redução de Travessia', 'Trace uma linha ao longo do meio-fio (mínimo 0,5 m).');
+        return true;
+      }
+      const r = this._insertKitBlock(app, 'reducao_travessia', 'Redução de Travessia', {
+        layerId: layerIds.signage,
+        groupId: makeId('grp_red_trav'),
+        guide: { tipo: 'LineString', coordenadas: [[a[0], a[1]], [b[0], b[1]]] },
+        params: {
+          larguraRampa: Number(params.crRampWidth) || 1.5,
+          avancoCalcada: Number(params.crCurbExtension) || 2.0,
+          chanfroAvanco: Number(params.crCurbChamfer) || 1.5,
+          compRampa: Number(params.crRampLength) || 1.8,
+          abaLateral: Number(params.crFlareWidth) || 1.5,
+          larguraCalcada: Number(params.crSidewalkWidth) || 3.0,
+          inverterLado: params.crFlipSide === true
+        },
+        properties: { name: 'Redução de Travessia (NBR 9050)', category: 'Acessibilidade (NBR 9050)', tipo_urbano: 'acessibilidade', subtipo: 'reducao_travessia' },
+        style: { corTraco: '#eab308', espessuraTraco: 1.2, dashArray: '3, 4', mostrarRotulo: false }
+      });
+      if (r?.ok) {
+        UIToast.notificar({ tipo: 'sucesso', titulo: 'Redução de Travessia', mensagem: `Travessia acessível (${r.criadas - 1} elementos) gerada.`, duracao: 3500 });
+      } else {
+        this._warnNothingCreated('Redução de Travessia', 'Não foi possível gerar a redução de travessia.');
       }
       return true;
     }

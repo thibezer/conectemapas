@@ -21,7 +21,7 @@ console.log('🧪 Iniciando testes dos blocos urbanos do kit...');
     const r = reg.registrar(def);
     assert.ok(r.ok, `${def.nome} é válida: ${r.erros}`);
   }
-  assert.ok(isKitBlockType('faixa') && isKitBlockType('vegetacao') && isKitBlockType('rua'));
+  assert.ok(isKitBlockType('faixa') && isKitBlockType('vegetacao') && isKitBlockType('rua') && isKitBlockType('reducao_travessia') && isKitBlockType('faixa_elevada'));
   assert.ok(!isKitBlockType('quadra') && !isKitBlockType('placa'), 'só o que tem definição');
   assert.strictEqual(nearestCrosswalkDepth(3.7), '3.5');
   assert.strictEqual(nearestCrosswalkDepth('abc'), '3');
@@ -282,6 +282,50 @@ const network = (app, papel) => app.features.filter(f => f.properties?.rede_viar
   assert.ok(!app2.features.some(f => f.id === 'old_pista'), 'pista antiga (membro v1) saiu');
   assert.strictEqual(network(app2, 'pista').length, 1, 'rede no lugar');
   console.log('✔ Rua: conversão e dados antigos passaram');
+}
+
+// ---- 8. Redução de travessia e Faixa elevada (NBR 9050) ----
+{
+  const ref = [-23.766, -53.32];
+  // Redução de travessia
+  const { app } = makeApp();
+  app._urbanMode = 'crossing_reduction';
+  const ok1 = UrbanToolController.handleDrawing(app, { type: 'LineString', coordinates: [ref, [ref[0], ref[1] + 8 / 102000]] });
+  assert.strictEqual(ok1, true);
+  const mestre1 = app.features.find(f => readGroup(f)?.tipo === 'reducao_travessia' && readGroup(f)?.papel === 'mestre');
+  assert.ok(mestre1, 'mestre da redução de travessia criado');
+  const membros1 = app.features.filter(f => readGroup(f)?.tipo === 'reducao_travessia' && readGroup(f)?.papel !== 'mestre');
+  assert.strictEqual(membros1.length, 10, '10 elementos gerados (avanço, rampa, 2 abas, 2 táteis, alinhamento, 3 faixas)');
+  const gid1 = readGroup(mestre1).groupId;
+  const rampaAntes = FeatureGeometryUtils.calculatePolygonArea(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
+  UrbanToolController.applyProperty(app, gid1, 'larguraRampa', '2.5');
+  const rampaDepois = FeatureGeometryUtils.calculatePolygonArea(app.features.find(f => f.properties.subtipo === 'rampa_acessivel').coordinates);
+  assert.ok(rampaDepois > rampaAntes * 1.4, `rampa cresceu ao editar largura (${rampaAntes.toFixed(2)} -> ${rampaDepois.toFixed(2)})`);
+  const avgLat = (coords) => coords.reduce((s, p) => s + p[0], 0) / coords.length;
+  const centroAntes = avgLat(app.features.find(f => f.properties.subtipo === 'avanco_calcada').coordinates);
+  UrbanToolController.applyProperty(app, gid1, 'inverterLado', true);
+  const centroDepois = avgLat(app.features.find(f => f.properties.subtipo === 'avanco_calcada').coordinates);
+  assert.ok(centroDepois > centroAntes, 'inverterLado espelhou o avanço para o outro lado da linha');
+
+  // Faixa elevada
+  const { app: app2 } = makeApp();
+  app2._urbanMode = 'raised_crosswalk';
+  const ok2 = UrbanToolController.handleDrawing(app2, { type: 'LineString', coordinates: [ref, [ref[0], ref[1] + 10 / 102000]] });
+  assert.strictEqual(ok2, true);
+  const mestre2 = app2.features.find(f => readGroup(f)?.tipo === 'faixa_elevada' && readGroup(f)?.papel === 'mestre');
+  assert.ok(mestre2, 'mestre da faixa elevada criado');
+  assert.ok(app2.features.some(f => f.properties.subtipo === 'faixa_elevada_plato'), 'platô elevado gerado');
+  assert.strictEqual(app2.features.filter(f => f.properties.subtipo === 'faixa_elevada_rampa').length, 2, 'duas rampas veiculares');
+  assert.ok(app2.features.filter(f => f.properties.subtipo === 'triangulo_rampa').length >= 10, 'triângulos de rampa gerados');
+  assert.ok(app2.features.filter(f => f.properties.subtipo === 'faixa_pedestres').length >= 8, 'barras da faixa geradas');
+  assert.strictEqual(app2.features.filter(f => f.properties.subtipo === 'piso_tatil_alerta').length, 2, 'piso tátil alerta nas 2 calçadas');
+  assert.strictEqual(app2.features.filter(f => f.properties.subtipo === 'piso_tatil_direcional').length, 2, 'piso tátil direcional nas 2 calçadas');
+  const gid2 = readGroup(mestre2).groupId;
+  const platoAntes = FeatureGeometryUtils.calculatePolygonArea(app2.features.find(f => f.properties.subtipo === 'faixa_elevada_plato').coordinates);
+  UrbanToolController.applyProperty(app2, gid2, 'compPlato', '6');
+  const platoDepois = FeatureGeometryUtils.calculatePolygonArea(app2.features.find(f => f.properties.subtipo === 'faixa_elevada_plato').coordinates);
+  assert.ok(platoDepois > platoAntes * 1.4, `platô cresceu ao editar compPlato (${platoAntes.toFixed(1)} -> ${platoDepois.toFixed(1)})`);
+  console.log('✔ Redução de travessia e Faixa elevada passaram');
 }
 
 console.log('🎉 Todos os testes dos blocos urbanos passaram!');

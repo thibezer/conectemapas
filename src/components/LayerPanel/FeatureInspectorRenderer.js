@@ -5,6 +5,7 @@
    ========================================================================== */
 
 import { FeatureGeometryUtils } from '../../services/MapEngine/FeatureGeometryUtils.js';
+import { readGroup } from '../../services/UrbanGenerator.js';
 
 export class FeatureInspectorRenderer {
   /**
@@ -24,9 +25,17 @@ export class FeatureInspectorRenderer {
     }
 
     const multi = panel.getMultiSelectedFeatures();
-    if (multi.length > 1) return this.renderMulti(panel, multi, context);
+    let feat = panel.selectedFeature;
+    if (multi.length > 1) {
+      const firstGroup = readGroup(multi[0])?.groupId;
+      if (firstGroup && multi.every(f => readGroup(f)?.groupId === firstGroup)) {
+        feat = multi.find(f => readGroup(f)?.papel === 'mestre') || multi[0];
+      } else {
+        return this.renderMulti(panel, multi, context);
+      }
+    }
 
-    if (!panel.selectedFeature && panel.app?.urbanInspector) {
+    if (!feat && panel.app?.urbanInspector) {
       return `
         <div class="cm-inspector-box">
           <div class="cm-inspector-empty-desc" style="padding:8px 10px">Nenhum elemento selecionado. Estes são os padrões usados ao criar novos elementos urbanos (aba Experimental).</div>
@@ -37,7 +46,7 @@ export class FeatureInspectorRenderer {
       `;
     }
 
-    if (!panel.selectedFeature) {
+    if (!feat) {
       return `
         <div class="cm-inspector-empty-state">
           <div class="cm-inspector-empty-icon">📐</div>
@@ -47,7 +56,6 @@ export class FeatureInspectorRenderer {
       `;
     }
 
-    const feat = panel.selectedFeature;
     const isLocked = feat.locked === true;
     const typeLabel = FeatureGeometryUtils.getTypeLabel(feat.type);
     const safeCategory = panel.escapeHtml(feat.category && feat.category !== feat.type ? feat.category : typeLabel);
