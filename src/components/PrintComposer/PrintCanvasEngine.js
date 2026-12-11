@@ -92,7 +92,7 @@ export class PrintCanvasEngine {
     }
 
     this.zoom = next;
-    this.composer.updatePaperSheetDOM();
+    this.composer.updatePaperSheetDOM({ deferVectors: true });
     this.updateZoomBadge();
 
     if (vp) {
@@ -488,9 +488,17 @@ export class PrintCanvasEngine {
         const sobreMapa = e.target.closest?.('.cm-item-map-frame');
         if (modoConteudo && sobreMapa && !(e.ctrlKey || e.metaKey || e.altKey)) return;
         e.preventDefault();
-        const anchor = { x: e.clientX, y: e.clientY };
-        if (e.deltaY < 0) this.zoomIn(anchor);
-        else this.zoomOut(anchor);
+        // Vários eventos da roda por quadro (trackpad) viram um único zoom por quadro
+        this._wheelAnchor = { x: e.clientX, y: e.clientY };
+        this._wheelFactor = (this._wheelFactor || 1) * (e.deltaY < 0 ? 1.2 : 1 / 1.2);
+        if (this._wheelFrame) return;
+        this._wheelFrame = requestAnimationFrame(() => {
+          const factor = this._wheelFactor;
+          const anchor = this._wheelAnchor;
+          this._wheelFrame = null;
+          this._wheelFactor = 1;
+          this.setZoom(this.zoom * factor, anchor);
+        });
       }, { passive: false });
 
       // Pan da prancheta com Botão do Meio ou arrasto fora dos itens (exceto no modo Desenho-Criação ou Shift+arraste de seleção)

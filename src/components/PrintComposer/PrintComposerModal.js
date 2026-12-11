@@ -877,7 +877,7 @@ export class PrintComposerModal {
     });
   }
 
-  updatePaperSheetDOM() {
+  updatePaperSheetDOM(opts = {}) {
     const sheet = document.getElementById('cm-print-paper-sheet');
     const marginsFrame = document.getElementById('cm-abnt-margins-frame');
     if (!sheet) return;
@@ -901,7 +901,7 @@ export class PrintComposerModal {
       }
     }
 
-    this.layoutItemsDOM();
+    this.layoutItemsDOM(opts);
     this.canvasEngine.renderRulers();
     PrintStatusBar.update(this);
   }
@@ -1633,12 +1633,23 @@ export class PrintComposerModal {
   }
 
   /** Reposiciona todos os itens após mudança de zoom (os mapas não mudam de tamanho: só o transform) */
-  layoutItemsDOM() {
+  layoutItemsDOM({ deferVectors = false } = {}) {
     this.items.forEach(item => {
       if (item.visible !== false) this.updateItemPositionDOM(item, false);
     });
-    // A nitidez das feições acompanha o zoom da prancheta
-    this.redrawMapVectors();
+    // A nitidez das feições acompanha o zoom da prancheta. Durante o zoom contínuo o redesenho de todas
+    // as feições é o item mais caro: o canvas antigo é só escalado pelo CSS e refeito quando o zoom para.
+    if (deferVectors) this.scheduleVectorRedraw();
+    else this.redrawMapVectors();
+  }
+
+  /** Redesenha as feições dos mapas depois que o zoom da prancheta ficar parado por um instante */
+  scheduleVectorRedraw(delay = 120) {
+    clearTimeout(this._vectorRedrawTimer);
+    this._vectorRedrawTimer = setTimeout(() => {
+      this._vectorRedrawTimer = null;
+      if (this.isOpen) this.redrawMapVectors();
+    }, delay);
   }
 
   /** Reaplica a ordem do vetor `items` como empilhamento (z-index) sem recriar os mapas */
