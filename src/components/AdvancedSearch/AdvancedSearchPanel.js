@@ -74,8 +74,36 @@ export class AdvancedSearchPanel {
   /** Chamado quando features/camadas mudam, para manter contagem e listas atualizadas. */
   refresh() {
     if (!this.isOpen) return;
+    // Várias mudanças seguidas (ações em lote, importações) viram um único redesenho.
+    clearTimeout(this._refreshTimer);
+    this._refreshTimer = setTimeout(() => {
+      if (!this.isOpen) return;
+      this._renderKeepingState();
+      this.runNow({ highlight: false });
+    }, 60);
+  }
+
+  /** Redesenha o painel sem perder foco, cursor nem rolagem do que o usuário estava editando. */
+  _renderKeepingState() {
+    const root = this.root;
+    if (!root) return this.render();
+    const fields = () => [...root.querySelectorAll('input, select, textarea, button')];
+    const active = document.activeElement;
+    const idx = active && root.contains(active) ? fields().indexOf(active) : -1;
+    const caret = idx >= 0 && typeof active.selectionStart === 'number'
+      ? [active.selectionStart, active.selectionEnd] : null;
+    const body = root.querySelector('.cm-adv-body');
+    const scroll = body ? body.scrollTop : 0;
     this.render();
-    this.runNow({ highlight: false });
+    const nb = root.querySelector('.cm-adv-body');
+    if (nb) nb.scrollTop = scroll;
+    if (idx >= 0) {
+      const el = fields()[idx];
+      if (el) {
+        el.focus({ preventScroll: true });
+        if (caret) { try { el.setSelectionRange(caret[0], caret[1]); } catch (_) { /* tipo sem cursor */ } }
+      }
+    }
   }
 
   /** True se há ao menos um critério completo (senão a busca vazia selecionaria tudo). */

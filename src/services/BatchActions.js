@@ -27,6 +27,15 @@ function resolveTargets(app, ids) {
   return { targets, locked, missing };
 }
 
+/** Avisa os outros operadores em mensagens de lote (uma por 5.000 feições), não uma por feição. */
+function notifyUpdated(app, drafts) {
+  const hub = app.collabHub;
+  if (!hub || drafts.length === 0) return;
+  if (typeof hub.notifyFeaturesBatchUpdated !== 'function') { drafts.forEach(d => hub.notifyFeatureUpdated(d)); return; }
+  const CHUNK = 5000;
+  for (let i = 0; i < drafts.length; i += CHUNK) hub.notifyFeaturesBatchUpdated(drafts.slice(i, i + CHUNK));
+}
+
 function recordBatchAudit(app, action) {
   if (!app || !app.collabHub?.logAudit) return;
   const audit = app.collabHub.logAudit(action, 'Lote');
@@ -56,8 +65,8 @@ function commitBatch(app, ids, label, mutate, { localOnly = false } = {}) {
   const index = new Map(app.features.map((f, i) => [f.id, i]));
   for (const draft of drafts) {
     app.features[index.get(draft.id)] = draft;
-    if (!localOnly) app.collabHub?.notifyFeatureUpdated(draft);
   }
+  if (!localOnly) notifyUpdated(app, drafts);
   if (localOnly) {
     // Preferência individual (ex.: olhinho): grava só neste aparelho, sem nuvem, colaboração nem auditoria
     FeatureVisibility.record(app.projectId, drafts);
@@ -182,9 +191,9 @@ export class BatchActions {
       const draft = clone(app.features[idx]);
       draft.locked = false;
       app.features[idx] = draft;
-      app.collabHub?.notifyFeatureUpdated(draft);
       drafts.push(draft);
     }
+    notifyUpdated(app, drafts);
     app.saveFeaturesBulk(drafts);
     recordBatchAudit(app, `Desbloquear (${targets.length} feições)`);
     app.refreshMapAndTable(true);
