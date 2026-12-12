@@ -35,6 +35,9 @@ import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
 import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 
+/** Máximo de feições selecionadas de uma vez pela Busca Avançada (acima disso a página congela). */
+const MAX_SELECTION = 5000;
+
 export class AppComponentsBuilder {
   /** Feições atualmente selecionadas (HUD, painel de camadas ou seleção única). */
   static getSelectedFeatures(app) {
@@ -1110,6 +1113,14 @@ export class AppComponentsBuilder {
 
     return {
       select: (ids, mode = 'replace', { silent = false } = {}) => {
+        // Trava de segurança: selecionar dezenas de milhares de feições de uma vez congela a página.
+        // Recusa antes de qualquer trabalho pesado e orienta a refinar a busca (as ações em lote
+        // — mover, pintar, bloquear, ocultar, excluir — não dependem da seleção e seguem liberadas).
+        if (mode !== 'subtract' && ids.length > MAX_SELECTION) {
+          toast('alerta', 'Seleção muito grande',
+            `${ids.length.toLocaleString('pt-BR')} feições passam do limite de ${MAX_SELECTION.toLocaleString('pt-BR')} para selecionar de uma vez. Refine a busca ou use as ações em lote direto nos resultados.`);
+          return;
+        }
         const current = new Set(AppComponentsBuilder.getSelectedFeatures(app).map(f => f.id));
         const idSet = new Set(ids);
         let final;
