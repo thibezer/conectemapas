@@ -190,7 +190,7 @@ export class CanvasMapEngine {
     this.host = host;
     this.map = map;
 
-    this.map.setMaxZoom(22);
+    // Zoom máximo (28) vem do kit; não sobrescrever aqui
     this.map.setView(this.options.center, this.options.zoom, { animate: false });
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
