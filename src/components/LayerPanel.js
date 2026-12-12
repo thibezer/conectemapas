@@ -417,6 +417,25 @@ export class LayerPanel {
   }
 
   /**
+   * Versão em lote de getLatestFeature: uma única passada (O(n)) em vez de uma busca linear por id
+   * (O(n²), que congela a página com dezenas de milhares de feições selecionadas). Mantém a ordem de `ids`.
+   */
+  getLatestFeatures(ids) {
+    const source = (this.app && Array.isArray(this.app.features)) ? this.app.features : this.features;
+    const wanted = new Set(ids);
+    const found = new Map();
+    for (const f of source || []) {
+      if (f && wanted.has(f.id)) found.set(f.id, f);
+    }
+    const out = [];
+    for (const id of ids) {
+      const f = found.get(id);
+      if (f) out.push(f);
+    }
+    return out;
+  }
+
+  /**
    * Aplica uma edição do inspetor sobre a versão MAIS RECENTE da feição, nunca sobre a
    * cópia exibida no painel: assim só o campo alterado é gravado e alterações de
    * colaboradores recebidas nesse meio-tempo não são desfeitas.
@@ -477,7 +496,7 @@ export class LayerPanel {
    */
   getMultiSelectedFeatures() {
     if (this.selectedFeature || this.selectedFeatureIds.size < 2) return [];
-    return Array.from(this.selectedFeatureIds).map(id => this.getLatestFeature(id)).filter(Boolean);
+    return this.getLatestFeatures(Array.from(this.selectedFeatureIds));
   }
 
   /** A feição exibida foi excluída (localmente ou por um colaborador). */

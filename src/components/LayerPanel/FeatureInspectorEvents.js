@@ -155,7 +155,8 @@ export class FeatureInspectorEvents {
 
     const actions = panel.app?.batchActions;
     q('[data-insp="toggle-lock"]')?.addEventListener('click', () => {
-      const allLocked = ids.every(id => panel.getLatestFeature(id)?.locked === true);
+      const latest = panel.getLatestFeatures(ids);
+      const allLocked = latest.length === ids.length && latest.every(f => f.locked === true);
       actions?.setLocked(ids, !allLocked);
       panel.refreshInspector();
     });

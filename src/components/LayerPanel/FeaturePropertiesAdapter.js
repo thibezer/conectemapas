@@ -17,6 +17,8 @@ import { FeatureStyle, dashScaleOf, DASH_SCALE_MIN, DASH_SCALE_MAX } from '../..
 import { buildUrbanCategory, clampUrbanValue, URBAN_PROP_PREFIX, URBAN_ACTION_REVERSE, buildNetworkCategory, clampNetworkValue, NETWORK_PROP_PREFIX, CORNER_PROP_PREFIX, NETWORK_ACTIONS } from '../../services/UrbanInspectorFields.js';
 
 const COORD_DECIMALS = 8;
+/** Acima disso a seleção múltipla não monta a tabela de propriedades campo a campo (custo por feição). */
+const MULTI_EDIT_LIMIT = 1000;
 
 // Símbolos efetivamente desenhados pelo GeometryLayerBuilder ('pin' = marcador circular padrão)
 const MARKER_ICON_OPTIONS = [
@@ -462,7 +464,10 @@ export class FeaturePropertiesAdapter {
     const list = (feats || []).filter(Boolean);
     if (list.length === 0) return { tipos: [], categorias: [] };
 
-    const [first, ...rest] = list.map(f => this.gerarConfiguracao(panel, f, { multi: true }).categorias);
+    // Montar e comparar a tabela de cada feição custa ~0,2 ms por feição (e a comparação cresce
+    // com o tamanho do conjunto): acima do limite só entram totais e ações, sem edição campo a campo.
+    const tooBig = list.length > MULTI_EDIT_LIMIT;
+    const [first, ...rest] = tooBig ? [[]] : list.map(f => this.gerarConfiguracao(panel, f, { multi: true }).categorias);
     const categorias = [];
     for (const cat of first) {
       const peerCats = rest.map(cats => cats.find(c => c.id === cat.id));
@@ -486,6 +491,9 @@ export class FeaturePropertiesAdapter {
     const fmtLength = (m) => (m >= 1000 ? `${fmt(m, 2, 2)} m · ${fmt(m / 1000, 3, 3)} km` : `${fmt(m, 2, 2)} m`);
     const coordsOf = (f) => (Array.isArray(f.coordinates) ? f.coordinates : []);
     const totals = [{ id: 'multi_qtd', rotulo: 'Selecionadas', tipo: 'readonly', valor: `${list.length} feições` }];
+    if (tooBig) {
+      totals.push({ id: 'multi_limite', rotulo: 'Edição', tipo: 'readonly', valor: `Em conjunto só até ${MULTI_EDIT_LIMIT.toLocaleString('pt-BR')} feições` });
+    }
     if (type === 'Polygon' || type === 'Circle') {
       const area = list.reduce((acc, f) => acc + (type === 'Circle'
         ? Math.PI * Math.pow(Number(f.radius) || 0, 2)
@@ -996,7 +1004,7 @@ export class FeaturePropertiesAdapter {
   static executarAcaoMulti(panel, ids, acaoId) {
     const app = panel.app;
     if (!app) return;
-    const feats = ids.map(id => panel.getLatestFeature(id)).filter(Boolean);
+    const feats = panel.getLatestFeatures(ids);
     if (feats.length === 0) return;
 
     switch (acaoId) {

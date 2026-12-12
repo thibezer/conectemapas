@@ -63,6 +63,7 @@ const panel = {
   app,
   layers: app.layers,
   getLatestFeature(id) { return app.features.find(f => f.id === id) || null; },
+  getLatestFeatures(ids) { return ids.map(id => app.features.find(f => f.id === id)).filter(Boolean); },
   refreshInspector() { refreshes++; },
   calculatePolygonArea: (x) => U.calculatePolygonArea(x),
   calculatePolygonPerimeter: (x) => U.calculatePolygonPerimeter(x),

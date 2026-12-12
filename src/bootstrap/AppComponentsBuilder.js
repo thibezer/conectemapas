@@ -36,7 +36,7 @@ import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { UrbanParametricSync } from '../services/UrbanParametricSync.js';
 
 /** Máximo de feições selecionadas de uma vez pela Busca Avançada (acima disso a página congela). */
-const MAX_SELECTION = 5000;
+const MAX_SELECTION = 50000;
 
 export class AppComponentsBuilder {
   /** Feições atualmente selecionadas (HUD, painel de camadas ou seleção única). */
