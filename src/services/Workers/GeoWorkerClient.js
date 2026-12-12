@@ -59,25 +59,26 @@ export class GeoWorkerClient {
     });
   }
 
-  normalizeFeaturesAsync(features) {
-    if (!Array.isArray(features) || features.length === 0) {
-      return Promise.resolve([]);
-    }
+  /**
+   * Normaliza em fatias de tempo na thread principal. Não usa o Worker de propósito: normalizar
+   * 133 mil feições leva ~0,4 s, mas copiá-las para o Worker e de volta (clonagem estruturada)
+   * custava ~4 s e travava a thread nas duas pontas. A fatia de ~12 ms mantém a UI responsiva.
+   */
+  async normalizeFeaturesAsync(features) {
+    if (!Array.isArray(features) || features.length === 0) return [];
 
-    if (!this.worker) {
-      // Fallback síncrono resiliente caso Worker não esteja disponível
-      return Promise.resolve(
-        features
-          .map(f => normalizeFeature(f))
-          .filter(f => f && f.coordinates !== null)
-      );
+    const out = [];
+    const SLICE_MS = 12;
+    let sliceStart = performance.now();
+    for (let i = 0; i < features.length; i++) {
+      const f = normalizeFeature(features[i]);
+      if (f && f.coordinates !== null) out.push(f);
+      if ((i & 255) === 255 && performance.now() - sliceStart > SLICE_MS) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        sliceStart = performance.now();
+      }
     }
-
-    const id = ++this.callIdCounter;
-    return new Promise((resolve, reject) => {
-      this.pendingCalls.set(id, { resolve, reject });
-      this.worker.postMessage({ id, type: 'normalize_features', features });
-    });
+    return out;
   }
 
   destroy() {

@@ -35,6 +35,10 @@ export const ACI_COLORS = {
   250: '#333333', 251: '#555555', 252: '#777777', 253: '#999999', 254: '#BBBBBB', 255: '#FFFFFF'
 };
 
+// Conversores proj4 já montados, por código de projeção de origem
+const _converterCache = new Map();
+let _idSeq = 0;
+
 export class DwgDxfParser {
   /**
    * Converte índice de cor ACI do AutoCAD para código Hexadecimal
@@ -111,8 +115,14 @@ export class DwgDxfParser {
     }
 
     try {
-      // proj4 espera [easting, northing] e retorna [lng, lat]
-      const [lng, lat] = proj4(sourceProj, 'EPSG:4326', [x, y]);
+      // proj4 espera [easting, northing] e retorna [lng, lat]. O conversor é cacheado por projeção:
+      // proj4(a, b, pt) reinterpreta as definições a cada chamada (≈70% do tempo de um DXF grande).
+      let conv = _converterCache.get(sourceProj);
+      if (!conv) {
+        conv = proj4(sourceProj, 'EPSG:4326');
+        _converterCache.set(sourceProj, conv);
+      }
+      const [lng, lat] = conv.forward([x, y]);
       if (isNaN(lat) || isNaN(lng)) {
         return [y, x];
       }
@@ -129,6 +139,31 @@ export class DwgDxfParser {
    * @returns {Object} { layers, features }
    */
   static parseDxf(dxfText, options = {}) {
+    const steps = DwgDxfParser._parseDxfSteps(dxfText, options);
+    let r = steps.next();
+    while (!r.done) r = steps.next();
+    return r.value;
+  }
+
+  /**
+   * Mesmo parser, em fatias de ~12 ms que devolvem o controle ao navegador:
+   * um DXF com 130 mil polilinhas leva segundos e congelava a interface inteira.
+   */
+  static async parseDxfAsync(dxfText, options = {}) {
+    const steps = DwgDxfParser._parseDxfSteps(dxfText, options);
+    let sliceStart = performance.now();
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+      if (performance.now() - sliceStart > 12) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        sliceStart = performance.now();
+      }
+    }
+  }
+
+  /** Corpo do parser como gerador: cede (`yield`) a cada lote de entidades lidas. */
+  static *_parseDxfSteps(dxfText, options = {}) {
     const {
       sourceProjection = 'EPSG:31983', // Padrão: SIRGAS 2000 UTM 23S
       defaultColor = '#00E08A'
@@ -139,6 +174,7 @@ export class DwgDxfParser {
     const features = [];
 
     let currentSection = null;
+    let entityCount = 0;
     let i = 0;
     const totalLines = lines.length;
 
@@ -300,6 +336,7 @@ export class DwgDxfParser {
           if (parsedFeat) {
             features.push(parsedFeat);
           }
+          if ((++entityCount & 127) === 0) yield;
         }
       }
     }
@@ -431,7 +468,7 @@ export class DwgDxfParser {
     const layerObj = layersMap.get(entity.layer);
     const color = entity.color || (layerObj ? layerObj.color : defaultColor);
     const layerId = layerObj ? layerObj.id : 'layer-cad-padrao';
-    const id = 'cad-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+    const id = 'cad-' + Date.now() + '-' + (++_idSeq); // sequência: Math.random colidia com dezenas de milhares de feições
 
     // 1. POINT
     if (entity.type === 'POINT') {
@@ -653,7 +690,7 @@ export class DwgDxfParser {
 
     // Se for string ou arquivo .dxf
     if (typeof fileOrBuffer === 'string') {
-      return this.parseDxf(fileOrBuffer, options);
+      return this.parseDxfAsync(fileOrBuffer, options);
     }
 
     let buffer;
@@ -666,7 +703,7 @@ export class DwgDxfParser {
     }
 
     if (name.endsWith('.dxf')) {
-      return this.parseDxf(this.decodeText(buffer), options);
+      return this.parseDxfAsync(this.decodeText(buffer), options);
     }
 
     if (name.endsWith('.dwg')) {
@@ -678,7 +715,7 @@ export class DwgDxfParser {
     if (version.isDwg) {
       return this.parseDwg(buffer, options);
     } else {
-      return this.parseDxf(this.decodeText(buffer), options);
+      return this.parseDxfAsync(this.decodeText(buffer), options);
     }
   }
 }

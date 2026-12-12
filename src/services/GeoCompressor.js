@@ -17,6 +17,8 @@ export class GeoCompressor {
     if (coords == null) return coords;
 
     if (typeof coords === 'number') {
+      // Math.round é ~3× mais rápido que Number(toFixed); a diferença só existe em empates exatos
+      if (precision === 6 && Math.abs(coords) < 1e9) return Math.round(coords * 1e6) / 1e6;
       return Number(coords.toFixed(precision));
     }
 

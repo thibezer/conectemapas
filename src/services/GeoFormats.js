@@ -151,7 +151,7 @@ export class GeoFormats {
     // Detecção de DXF em texto plano
     if (content.includes('ENTITIES') && content.includes('SECTION')) {
       const DwgDxfParser = await getDwgDxfParser();
-      return DwgDxfParser.parseDxf(content, options);
+      return DwgDxfParser.parseDxfAsync(content, options);
     }
 
     // GeoJSON ou Projeto ConecteMapas JSON
