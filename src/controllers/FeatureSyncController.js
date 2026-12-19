@@ -1181,7 +1181,7 @@ export class FeatureSyncController {
     }
     if (updatedFeats.length > 0) {
       app.mapEngine?.renderFeatures?.(app.features, app.layers);
-      app.attributeTable?.setData?.(app.features);
+      app.attributeTable?.updateData?.(app.features, app.layers);
       if (typeof app.saveFeaturesBulk === 'function') {
         app.saveFeaturesBulk(updatedFeats);
       } else {

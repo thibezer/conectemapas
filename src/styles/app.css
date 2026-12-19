@@ -649,6 +649,86 @@ body > .cm-selection-hud {
   background: #111115;
 }
 
+.cm-bottom-table-bar:focus-visible {
+  outline: 2px solid var(--cm-primary);
+  outline-offset: -2px;
+}
+
+.cm-table-bar-left,
+.cm-table-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-table-bar-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cm-text);
+  line-height: 1;
+}
+
+.cm-table-bar-subtitle {
+  font-size: 10.5px;
+  color: var(--cm-text-muted);
+  line-height: 1;
+}
+
+.cm-table-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 4px 3px 8px;
+  border-radius: 10px;
+  background: rgba(0, 224, 138, 0.14);
+  border: 1px solid rgba(0, 224, 138, 0.4);
+  color: var(--cm-primary);
+}
+
+.cm-table-filter-chip[hidden] {
+  display: none;
+}
+
+.cm-table-filter-chip button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 3px;
+}
+
+.cm-table-toggle-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: var(--cm-text);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Visual da tabela via tokens oficiais do kit (sem injetar CSS no Shadow DOM) */
+#cm-attribute-ui-table {
+  --ui-tabela-fundo: #111115;
+  --ui-tabela-cabecalho-fundo: #16161c;
+  --ui-tabela-zebra: rgba(255, 255, 255, 0.015);
+  --ui-tabela-hover: rgba(255, 255, 255, 0.05);
+  --ui-tabela-selecionada: rgba(0, 224, 138, 0.14);
+  --ui-tabela-fonte-tamanho: 11px;
+  --ui-tabela-th-fonte-tamanho: 10.5px;
+  --ui-tabela-padding-compacta: 0 8px;
+  --ui-tabela-max-height: 100%;
+}
+
 /* --------------------------------------------------------------------------
    Live Remote Cursors on Map
    -------------------------------------------------------------------------- */
