@@ -64,7 +64,7 @@ export class BufferModal {
   render(container) {
     this.container = container;
     container.innerHTML = `
-      <ui-modal id="modal-buffer" titulo="◎ Gerar Zona de Amortecimento (Buffer)">
+      <ui-modal id="modal-buffer" titulo="Gerar buffer">
         <div class="cm-buffer-modal-content">
           <!-- Card de Resumo dos Alvos Selecionados -->
           <div class="cm-buffer-summary-card">

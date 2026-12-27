@@ -39,12 +39,12 @@
 }
 
 .cm-vv-modal::part(cabecalho) {
-  padding: 6px 14px;
+  padding: 8px 14px;
 }
 
 .cm-vv-modal::part(titulo) {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13.5px;
+  line-height: 1.3;
 }
 
 .cm-vv-modal::part(corpo) {

@@ -3,6 +3,11 @@
    Design moderno alinhado ao sistema de tokens e Componentes-UI
    ========================================================================== */
 
+#modal-new-layer::part(painel) {
+  max-width: 440px;
+  border-radius: 10px;
+}
+
 .cm-new-layer-palette {
   display: flex;
   align-items: center;

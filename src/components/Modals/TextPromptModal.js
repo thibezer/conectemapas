@@ -49,7 +49,7 @@ export class TextPromptModal {
 
   render(container) {
     container.innerHTML = `
-      <ui-modal id="modal-text-prompt" titulo="🔤 Inserir Texto / Rótulo no Mapa">
+      <ui-modal id="modal-text-prompt" titulo="Inserir texto">
         <div class="cm-text-modal-content">
           <ui-campo-texto 
             id="text-feat-input" 

@@ -80,10 +80,10 @@ export class AuthModal {
     if (!body || !modal) return;
 
     const titles = {
-      login: 'Entrar na Conta',
-      register: 'Criar Conta com Convite',
-      account: 'Minha Conta',
-      accept: 'Aceitar Convite para Projeto'
+      login: 'Entrar',
+      register: 'Criar conta',
+      account: 'Conta',
+      accept: 'Aceitar convite'
     };
 
     modal.setAttribute('titulo', titles[view] || 'Conta');

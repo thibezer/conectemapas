@@ -18,7 +18,7 @@ export class ShortcutsModal {
   render(container) {
     this.container = container;
     this.container.innerHTML = `
-      <ui-modal id="modal-shortcuts" titulo="⌨️ Atalhos de Teclado & Comandos CAD">
+      <ui-modal id="modal-shortcuts" titulo="Atalhos">
         <div class="cm-shortcuts-container">
           <p class="cm-shortcuts-subtitle">
             Aumente sua produtividade cartográfica com os comandos de teclado rápidos do ConecteMapas:

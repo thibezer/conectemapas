@@ -16,7 +16,7 @@ export class ImportExportModal {
 
   render(container) {
     container.innerHTML = `
-      <ui-modal id="modal-import-export" titulo="⇄ Importar / Exportar Dados Cartográficos & GIS">
+      <ui-modal id="modal-import-export" titulo="Importar e exportar">
         <div style="display: flex; flex-direction: column; gap: 16px;">
           <!-- Seção de Exportação de Vetores & Tabelas -->
           <div>

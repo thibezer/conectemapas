@@ -28,7 +28,7 @@ export class NewLayerModal {
   render(container) {
     this.container = container;
     this.container.innerHTML = `
-      <ui-modal id="modal-new-layer" titulo="📁 Nova Camada Vetorial">
+      <ui-modal id="modal-new-layer" titulo="Nova camada">
         <form id="form-new-layer" style="display: flex; flex-direction: column; gap: 16px;">
           <ui-campo-texto 
             id="new-layer-name" 
@@ -76,7 +76,6 @@ export class NewLayerModal {
     `;
 
     this.bindEvents();
-    this.applyCompactModalStyles();
   }
 
   open(defaultName = '', options = {}) {
@@ -94,8 +93,8 @@ export class NewLayerModal {
 
     if (modal) {
       const titulo = this.pendingOptions.isGroup
-        ? '📂 Novo Grupo de Camadas'
-        : (this.pendingOptions.parentId ? '📁 Nova Subcamada' : '📁 Nova Camada Vetorial');
+        ? 'Novo grupo'
+        : (this.pendingOptions.parentId ? 'Nova subcamada' : 'Nova camada');
       modal.setAttribute('titulo', titulo);
     }
 
@@ -185,32 +184,5 @@ export class NewLayerModal {
 
     if (btnSave) btnSave.addEventListener('click', handleSave);
     if (form) form.addEventListener('submit', handleSave);
-  }
-
-  applyCompactModalStyles() {
-    const modal = this.container.querySelector('#modal-new-layer');
-    if (modal && modal.shadowRoot) {
-      const style = document.createElement('style');
-      style.textContent = `
-        .ui-modal__dialog {
-          max-width: 440px !important;
-          border-radius: 10px !important;
-        }
-        .ui-modal__header {
-          padding: 10px 16px !important;
-        }
-        .ui-modal__titulo {
-          font-size: 14px !important;
-          font-weight: 600 !important;
-        }
-        .ui-modal__body {
-          padding: 14px 16px !important;
-        }
-        .ui-modal__footer {
-          padding: 8px 16px !important;
-        }
-      `;
-      modal.shadowRoot.appendChild(style);
-    }
   }
 }

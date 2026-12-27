@@ -13,6 +13,10 @@
   max-height: min(720px, calc(100vh - 48px));
 }
 
+.cm-psc-modal::part(cabecalho) {
+  padding: 8px 14px;
+}
+
 .cm-psc-modal::part(corpo) {
   padding: 0;
   display: flex;

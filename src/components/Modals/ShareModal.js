@@ -418,7 +418,7 @@ export class ShareModal {
     const projectName = this.getProjectName();
 
     this.container.innerHTML = `
-      <ui-modal id="modal-share" titulo="Compartilhar Projeto em Nuvem" largura="580px">
+      <ui-modal id="modal-share" titulo="Compartilhar" largura="580px">
         <div class="cm-share-container">
 
           <!-- Barra de Contexto: Nome do Projeto & Status de Conexão -->

@@ -46,6 +46,10 @@ Este documento registra as decisões de engenharia, arquitetura e salvaguardas c
   - Cada modal, toolbar, header e painel possui seu respectivo arquivo `.js` e `.css` isolados (ex: `HeaderBar.js` + `HeaderBar.css`, `LayerPanel.js` + `LayerPanel.css`).
 - **Botões e Modais**:
   - Em barras, tabelas e cabeçalhos, sempre usar `<ui-botao-primario inline>`.
+- **Cabeçalhos de Cards e Modais**:
+  - Definidos globalmente em `src/styles/theme.css` via `::part(cabecalho)`, `::part(titulo)`, `::part(fechar)`, `::part(corpo)` e `::part(rodape)` (sem injetar `<style>` no Shadow DOM).
+  - Baixos (`min-height: 36px`, `padding: 8px 16px`, título `13.5px`), alinhados exatamente às margens horizontais do conteúdo (`16px`; em janelas com `corpo` sem padding, usar o mesmo recuo lateral do miolo).
+  - Títulos curtos, claros e em texto simples — proibido emojis, ícones decorativos ou termos supérfluos no título.
 - **Acessibilidade**:
   - Evitar `<label>` solto sem vínculo `for="id"`. Usar `<span class="...">` ou os atributos embutidos dos Web Components (`label="..."`).
 

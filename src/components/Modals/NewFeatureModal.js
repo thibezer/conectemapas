@@ -35,7 +35,7 @@ export class NewFeatureModal {
 
   render(container) {
     container.innerHTML = `
-      <ui-modal id="modal-new-feature" titulo="✨ Nova Feição no Mapa">
+      <ui-modal id="modal-new-feature" titulo="Nova feição">
         <form id="form-new-feature" style="display: flex; flex-direction: column; gap: 14px;">
           <ui-campo-texto 
             id="new-feat-name" 

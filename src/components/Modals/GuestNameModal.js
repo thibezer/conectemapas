@@ -21,7 +21,7 @@ export class GuestNameModal {
   render(container) {
     this.container = container;
     this.container.innerHTML = `
-      <ui-modal id="modal-guest-name" titulo="Como podemos te chamar?" largura="400px" bloquear-fechamento>
+      <ui-modal id="modal-guest-name" titulo="Seu nome" largura="400px" bloquear-fechamento>
         <form id="cm-guest-form" class="cm-auth-single-form" novalidate>
           <p style="margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: var(--ui-cor-texto-secundario, #888899);">
             Você está no mapa como convidado. Seu nome aparece para os outros operadores
