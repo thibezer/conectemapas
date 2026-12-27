@@ -373,7 +373,7 @@
 }
 
 .cm-ps-card-content {
-  padding: 12px 14px;
+  padding: 14px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -399,6 +399,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -414,8 +415,9 @@
 
 .cm-ps-meta {
   font-size: 12px;
+  line-height: 16px;
   color: var(--cm-text-2, #8b949e);
-  margin-top: 4px;
+  margin-top: 5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -432,8 +434,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px 0 0;
   border-radius: 8px;
   border: none;
   background: transparent;
@@ -604,7 +607,11 @@
 
 .cm-ps-grid.is-list .cm-ps-card-content {
   align-items: center;
-  padding: 10px 14px;
+  padding: 12px 14px;
+}
+
+.cm-ps-grid.is-list .cm-ps-act-btn {
+  margin: 0 -4px 0 0;
 }
 
 .cm-ps-grid.is-list .cm-ps-confirm-box {
