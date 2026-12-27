@@ -273,10 +273,11 @@
 }
 
 .cm-ps-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
   border: none;
   background: var(--cm-bg-1, #12171e);
   color: inherit;
@@ -302,6 +303,7 @@
   height: 112px;
   width: 100%;
   border: none;
+  border-radius: 12px 12px 0 0;
   padding: 0;
   cursor: pointer;
   background: linear-gradient(135deg, var(--cm-card-a), var(--cm-card-b));
@@ -420,26 +422,19 @@
 }
 
 .cm-ps-card-actions {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
   flex-shrink: 0;
-  opacity: 0.72;
-  transition: opacity 0.12s;
-}
-
-.cm-ps-card:hover .cm-ps-card-actions,
-.cm-ps-card:focus-within .cm-ps-card-actions {
-  opacity: 1;
 }
 
 .cm-ps-act-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   border: none;
   background: transparent;
   color: var(--cm-text-2, #8b949e);
@@ -448,14 +443,76 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.cm-ps-act-btn:hover {
+.cm-ps-act-btn:hover,
+.cm-ps-act-btn.is-open {
   background: rgba(255, 255, 255, 0.08);
   color: var(--cm-text-0, #f0f6fc);
 }
 
-.cm-ps-act-btn.is-danger:hover {
-  background: rgba(239, 68, 68, 0.16);
+.cm-ps-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 186px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #1a212b;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.cm-ps-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cm-text-0, #f0f6fc);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.cm-ps-menu-item svg {
+  color: var(--cm-text-2, #8b949e);
+  flex-shrink: 0;
+}
+
+.cm-ps-menu-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cm-ps-menu-item:hover svg {
+  color: var(--cm-text-0, #f0f6fc);
+}
+
+.cm-ps-menu-item.is-danger {
   color: #f87171;
+}
+
+.cm-ps-menu-item.is-danger svg {
+  color: #f87171;
+}
+
+.cm-ps-menu-item.is-danger:hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.cm-ps-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .cm-ps-inline-rename {
@@ -526,6 +583,7 @@
 .cm-ps-grid.is-list .cm-ps-thumb {
   height: auto;
   min-height: 62px;
+  border-radius: 12px 0 0 12px;
   grid-row: 1;
 }
 

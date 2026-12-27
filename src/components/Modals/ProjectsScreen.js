@@ -51,11 +51,12 @@ const ICONS = {
   invite: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>`,
   grid: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`,
   list: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>`,
-  copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
-  external: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>`,
-  edit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
-  trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
-  leave: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+  link: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+  more: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`,
+  external: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>`,
+  edit: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+  trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+  leave: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
   folderEmpty: `<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
 };
 
@@ -99,6 +100,7 @@ export class ProjectsScreen {
     this.loading = false;
     this.creating = false;
     this.busyId = '';
+    this.openMenuId = '';
     this.editingId = '';
     this.editingName = '';
     this.confirmingDeleteId = '';
@@ -267,7 +269,8 @@ export class ProjectsScreen {
     this.root.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') {
-        if (this.editingId || this.confirmingDeleteId || this.confirmingLeaveId) {
+        if (this.openMenuId || this.editingId || this.confirmingDeleteId || this.confirmingLeaveId) {
+          this.openMenuId = '';
           this.editingId = '';
           this.confirmingDeleteId = '';
           this.confirmDeleteTyped = '';
@@ -276,6 +279,12 @@ export class ProjectsScreen {
         } else {
           this.close();
         }
+      }
+    });
+    this.root.addEventListener('click', (e) => {
+      if (this.openMenuId && !e.target.closest?.('[data-menu-id], .cm-ps-menu')) {
+        this.openMenuId = '';
+        this._renderListSlot();
       }
     });
     container.appendChild(this.root);
@@ -292,6 +301,7 @@ export class ProjectsScreen {
 
   close() {
     this.isOpen = false;
+    this.openMenuId = '';
     this.editingId = '';
     this.confirmingDeleteId = '';
     this.confirmDeleteTyped = '';
@@ -516,6 +526,7 @@ export class ProjectsScreen {
     const canDelete = ProjectLifecycle.canDelete(p.id, isOwner ? 'owner' : (p.role || 'viewer')).allowed && Boolean(this.onDelete);
     const canLeave = !isOwner && Boolean(p.role) && Boolean(this.onLeave);
     const isBusy = this.busyId === p.id;
+    const isMenuOpen = this.openMenuId === p.id;
     const isEditing = this.editingId === p.id;
     const isDeleting = this.confirmingDeleteId === p.id;
     const isLeaving = this.confirmingLeaveId === p.id;
@@ -562,16 +573,39 @@ export class ProjectsScreen {
           </div>
 
           <div class="cm-ps-card-actions" aria-label="Ações do projeto">
-            <button type="button" class="cm-ps-act-btn" data-copy-id="${safeId}" title="Copiar link do projeto">${ICONS.copy}</button>
-            <a class="cm-ps-act-btn" href="${safeUrl}" target="_blank" rel="noopener" title="Abrir em nova aba">${ICONS.external}</a>
-            ${canEdit && this.onRename ? `
-              <button type="button" class="cm-ps-act-btn" data-rename-id="${safeId}" title="Renomear projeto" ${isBusy ? 'disabled' : ''}>${ICONS.edit}</button>
-            ` : ''}
-            ${canDelete ? `
-              <button type="button" class="cm-ps-act-btn is-danger" data-delete-id="${safeId}" title="Excluir projeto" ${isBusy ? 'disabled' : ''}>${ICONS.trash}</button>
-            ` : ''}
-            ${canLeave ? `
-              <button type="button" class="cm-ps-act-btn is-danger" data-leave-id="${safeId}" title="Sair do projeto compartilhado" ${isBusy ? 'disabled' : ''}>${ICONS.leave}</button>
+            <button type="button"
+                    class="cm-ps-act-btn ${isMenuOpen ? 'is-open' : ''}"
+                    data-menu-id="${safeId}"
+                    title="Mais ações"
+                    aria-label="Mais ações do projeto ${this.esc(p.name)}"
+                    aria-haspopup="menu"
+                    aria-expanded="${isMenuOpen}"
+                    ${isBusy ? 'disabled' : ''}>${ICONS.more}</button>
+            ${isMenuOpen ? `
+              <div class="cm-ps-menu" role="menu">
+                <button type="button" class="cm-ps-menu-item" role="menuitem" data-copy-id="${safeId}">
+                  ${ICONS.link}<span>Copiar link</span>
+                </button>
+                <a class="cm-ps-menu-item" role="menuitem" href="${safeUrl}" target="_blank" rel="noopener" data-external-link>
+                  ${ICONS.external}<span>Abrir em nova aba</span>
+                </a>
+                ${canEdit && this.onRename ? `
+                  <button type="button" class="cm-ps-menu-item" role="menuitem" data-rename-id="${safeId}">
+                    ${ICONS.edit}<span>Renomear</span>
+                  </button>
+                ` : ''}
+                ${(canDelete || canLeave) ? '<div class="cm-ps-menu-sep" role="separator"></div>' : ''}
+                ${canDelete ? `
+                  <button type="button" class="cm-ps-menu-item is-danger" role="menuitem" data-delete-id="${safeId}">
+                    ${ICONS.trash}<span>Excluir projeto</span>
+                  </button>
+                ` : ''}
+                ${canLeave ? `
+                  <button type="button" class="cm-ps-menu-item is-danger" role="menuitem" data-leave-id="${safeId}">
+                    ${ICONS.leave}<span>Sair do projeto</span>
+                  </button>
+                ` : ''}
+              </div>
             ` : ''}
           </div>
         </div>
@@ -694,12 +728,31 @@ export class ProjectsScreen {
       });
     });
 
+    slot.querySelectorAll('[data-menu-id]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = el.dataset.menuId;
+        this.openMenuId = this.openMenuId === id ? '' : id;
+        this._renderListSlot();
+      });
+    });
+
+    slot.querySelectorAll('[data-external-link]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openMenuId = '';
+        this._renderListSlot();
+      });
+    });
+
     slot.querySelectorAll('[data-copy-id]').forEach((el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const id = el.dataset.copyId;
         if (!id) return;
+        this.openMenuId = '';
         copyToClipboardWithToast(AccessManager.buildShareUrl(id), 'Link do projeto copiado!');
+        this._renderListSlot();
       });
     });
 
@@ -709,6 +762,7 @@ export class ProjectsScreen {
         const id = el.dataset.renameId;
         const proj = this.projects.find(p => p.id === id);
         if (!proj) return;
+        this.openMenuId = '';
         this.confirmingDeleteId = '';
         this.confirmingLeaveId = '';
         this.editingId = id;
@@ -745,6 +799,7 @@ export class ProjectsScreen {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const id = el.dataset.deleteId;
+        this.openMenuId = '';
         this.editingId = '';
         this.confirmingLeaveId = '';
         this.confirmingDeleteId = this.confirmingDeleteId === id ? '' : id;
@@ -776,6 +831,7 @@ export class ProjectsScreen {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const id = el.dataset.leaveId;
+        this.openMenuId = '';
         this.editingId = '';
         this.confirmingDeleteId = '';
         this.confirmingLeaveId = this.confirmingLeaveId === id ? '' : id;
