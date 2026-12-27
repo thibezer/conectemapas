@@ -14,7 +14,7 @@
 }
 
 .cm-psc-modal::part(cabecalho) {
-  padding: 8px 14px;
+  padding: 4px 14px;
 }
 
 .cm-psc-modal::part(corpo) {

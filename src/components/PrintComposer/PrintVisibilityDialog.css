@@ -39,7 +39,7 @@
 }
 
 .cm-vv-modal::part(cabecalho) {
-  padding: 8px 14px;
+  padding: 4px 14px;
 }
 
 .cm-vv-modal::part(titulo) {
