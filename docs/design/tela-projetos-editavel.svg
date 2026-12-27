@@ -153,25 +153,20 @@
   <g id="barra-controles">
     <!-- Campo de busca -->
     <g id="campo-busca">
-      <rect x="394" y="226" width="908" height="34" rx="8" fill="#161b22" fill-opacity="0.7" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
-      <text x="408" y="248" font-size="12.5" fill="#6e7681">Buscar por nome ou ID...</text>
-    </g>
-
-    <!-- Espaço onde o controle de abas (Todos/Meus/Compartilhados) está colapsado hoje -->
-    <g id="slot-filtro-abas">
-      <rect x="1312" y="226" width="4" height="34" rx="2" fill="#12171e" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+      <rect x="394" y="226" width="922" height="34" rx="8" fill="#12171e"/>
+      <text x="408" y="248" font-size="12.5" fill="#8b949e">Buscar por nome ou ID...</text>
     </g>
 
     <!-- Dropdown de ordenação -->
     <g id="select-ordenacao">
-      <rect x="1328" y="226" width="124" height="34" rx="8" fill="#12171e" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
+      <rect x="1328" y="226" width="124" height="34" rx="8" fill="#12171e"/>
       <text x="1342" y="247" font-size="12" font-weight="500" fill="#f0f6fc">Mais recentes</text>
       <path d="M1432 241l4 4 4-4" fill="none" stroke="#c9d1d9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
 
     <!-- Alternador Grade / Lista -->
     <g id="toggle-visualizacao">
-      <rect x="1464" y="226" width="62" height="34" rx="8" fill="#12171e" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+      <rect x="1464" y="226" width="62" height="34" rx="8" fill="#12171e"/>
       <!-- Botão Grade (ativo) -->
       <rect x="1467" y="229" width="27" height="28" rx="6" fill="#10b981" fill-opacity="0.18"/>
       <g transform="translate(1473.5, 236)" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">

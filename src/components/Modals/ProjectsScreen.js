@@ -457,7 +457,6 @@ export class ProjectsScreen {
             <ui-campo-texto id="cm-ps-search" label="" placeholder="Buscar por nome ou ID..." valor="${this.esc(this.query)}"></ui-campo-texto>
           </div>
           <div class="cm-ps-controls-right">
-            <ui-segmented id="cm-ps-filter" valor="${this.filter}" opcoes='${this.esc(JSON.stringify(filterOpts))}'></ui-segmented>
             <select id="cm-ps-sort" class="cm-ps-select" aria-label="Ordenar projetos">
               <option value="recent" ${this.sort === 'recent' ? 'selected' : ''}>Mais recentes</option>
               <option value="name" ${this.sort === 'name' ? 'selected' : ''}>Nome (A–Z)</option>
