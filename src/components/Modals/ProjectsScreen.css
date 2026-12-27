@@ -129,7 +129,7 @@
     radial-gradient(620px 240px at 14% 0%, rgba(16, 185, 129, 0.18), transparent 70%),
     radial-gradient(520px 220px at 90% 100%, rgba(56, 189, 248, 0.12), transparent 70%),
     linear-gradient(135deg, #0b261d 0%, #0f1b24 52%, #131c29 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: none;
   display: flex;
   align-items: center;
   justify-content: space-between;

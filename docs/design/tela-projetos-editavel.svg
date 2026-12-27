@@ -128,7 +128,6 @@
     <rect x="394" y="78" width="1132" height="124" rx="16" fill="url(#hero-bg)"/>
     <rect x="394" y="78" width="1132" height="124" rx="16" fill="url(#hero-glow-green)"/>
     <rect x="394" y="78" width="1132" height="124" rx="16" fill="url(#hero-glow-blue)"/>
-    <rect x="394" y="78" width="1132" height="124" rx="16" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
 
     <!-- Textos da esquerda -->
     <g id="hero-textos">
