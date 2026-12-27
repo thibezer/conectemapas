@@ -55,12 +55,12 @@
 
   <!-- ==================== FUNDO DA TELA ==================== -->
   <g id="fundo-tela">
-    <rect x="0" y="0" width="1920" height="920" fill="#0d1117"/>
+    <rect x="0" y="0" width="1920" height="920" fill="#111214"/>
   </g>
 
   <!-- ==================== BARRA SUPERIOR ==================== -->
   <g id="barra-superior">
-    <rect x="0" y="0" width="1920" height="52" fill="#12171e"/>
+    <rect x="0" y="0" width="1920" height="52" fill="#1a1b1e"/>
     <line x1="0" y1="52" x2="1920" y2="52" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
 
     <!-- Lado esquerdo -->
@@ -78,17 +78,17 @@
 
       <!-- Voltar ao mapa -->
       <g id="btn-voltar-mapa">
-        <text x="174" y="31" font-size="12.5" font-weight="500" fill="#c9d1d9">&#8592; Voltar ao mapa</text>
+        <text x="174" y="31" font-size="12.5" font-weight="500" fill="#d4d4d8">&#8592; Voltar ao mapa</text>
       </g>
 
       <!-- Título -->
-      <text x="298" y="31" font-size="14" font-weight="700" fill="#f0f6fc">Projetos</text>
+      <text x="298" y="31" font-size="14" font-weight="700" fill="#f4f4f5">Projetos</text>
 
       <!-- KPI -->
       <g id="pill-kpi">
         <rect x="368" y="14" width="170" height="24" rx="12" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
-        <text x="380" y="30" font-size="12" fill="#8b949e">
-          <tspan font-weight="600" fill="#f0f6fc">4</tspan> projetos &#183; <tspan font-weight="600" fill="#f0f6fc">79.864</tspan> feições
+        <text x="380" y="30" font-size="12" fill="#a1a1aa">
+          <tspan font-weight="600" fill="#f4f4f5">4</tspan> projetos &#183; <tspan font-weight="600" fill="#f4f4f5">79.864</tspan> feições
         </text>
       </g>
     </g>
@@ -98,7 +98,7 @@
       <!-- Botão Código de convite -->
       <g id="btn-convite">
         <rect x="1520" y="10" width="154" height="32" rx="8" fill="#1a2029" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
-        <g transform="translate(1534, 19)" fill="none" stroke="#c9d1d9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(1534, 19)" fill="none" stroke="#d4d4d8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12.25 1.17L11.08 2.33M6.64 6.77a3.2 3.2 0 1 1-4.53 4.53 3.2 3.2 0 0 1 4.53-4.53zm0 0L9.04 4.38m0 0l1.75 1.75 1.46-1.46-1.75-1.75m-2.04 2.04L11.08 2.33"/>
         </g>
         <text x="1555" y="30" font-size="12.5" font-weight="500" fill="#e6edf3">Código de convite</text>
@@ -106,11 +106,11 @@
 
       <!-- Botão Atualizar -->
       <g id="btn-atualizar">
-        <g transform="translate(1692, 19)" fill="none" stroke="#c9d1d9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(1692, 19)" fill="none" stroke="#d4d4d8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12.25 7a5.25 5.25 0 1 1-1.54-3.71"/>
           <path d="M12.25 1.75v3.5h-3.5"/>
         </g>
-        <text x="1712" y="30" font-size="12.5" font-weight="500" fill="#c9d1d9">Atualizar</text>
+        <text x="1712" y="30" font-size="12.5" font-weight="500" fill="#d4d4d8">Atualizar</text>
       </g>
 
       <!-- Pill do usuário -->
@@ -118,7 +118,7 @@
         <rect x="1786" y="10" width="110" height="32" rx="16" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
         <circle cx="1804" cy="26" r="12" fill="#21262d" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
         <text x="1804" y="30" text-anchor="middle" font-size="10" font-weight="700" fill="#e6edf3">TB</text>
-        <text x="1824" y="30" font-size="12" font-weight="600" fill="#f0f6fc">Thiago B.</text>
+        <text x="1824" y="30" font-size="12" font-weight="600" fill="#f4f4f5">Thiago B.</text>
       </g>
     </g>
   </g>
@@ -131,7 +131,7 @@
 
     <!-- Textos da esquerda -->
     <g id="hero-textos">
-      <text x="424" y="131" font-size="24" font-weight="700" letter-spacing="-0.4" fill="#f0f6fc">O que vamos mapear hoje?</text>
+      <text x="424" y="131" font-size="24" font-weight="700" letter-spacing="-0.4" fill="#f4f4f5">O que vamos mapear hoje?</text>
       <text x="424" y="158" font-size="13" fill="#9ba7b4">Crie um mapa novo ou retome seus levantamentos e projetos compartilhados.</text>
     </g>
 
@@ -153,20 +153,20 @@
   <g id="barra-controles">
     <!-- Campo de busca -->
     <g id="campo-busca">
-      <rect x="394" y="226" width="922" height="34" rx="8" fill="#12171e"/>
-      <text x="408" y="248" font-size="12.5" fill="#8b949e">Buscar por nome ou ID...</text>
+      <rect x="394" y="226" width="922" height="34" rx="8" fill="#232428"/>
+      <text x="408" y="248" font-size="12.5" fill="#a1a1aa">Buscar por nome ou ID...</text>
     </g>
 
     <!-- Dropdown de ordenação -->
     <g id="select-ordenacao">
-      <rect x="1328" y="226" width="124" height="34" rx="8" fill="#12171e"/>
-      <text x="1342" y="247" font-size="12" font-weight="500" fill="#f0f6fc">Mais recentes</text>
-      <path d="M1432 241l4 4 4-4" fill="none" stroke="#c9d1d9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="1328" y="226" width="124" height="34" rx="8" fill="#232428"/>
+      <text x="1342" y="247" font-size="12" font-weight="500" fill="#f4f4f5">Mais recentes</text>
+      <path d="M1432 241l4 4 4-4" fill="none" stroke="#d4d4d8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
 
     <!-- Alternador Grade / Lista -->
     <g id="toggle-visualizacao">
-      <rect x="1464" y="226" width="62" height="34" rx="8" fill="#12171e"/>
+      <rect x="1464" y="226" width="62" height="34" rx="8" fill="#232428"/>
       <!-- Botão Grade (ativo) -->
       <rect x="1467" y="229" width="27" height="28" rx="6" fill="#10b981" fill-opacity="0.18"/>
       <g transform="translate(1473.5, 236)" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -176,7 +176,7 @@
         <rect x="8" y="8" width="5" height="5" rx="0.8"/>
       </g>
       <!-- Botão Lista -->
-      <g transform="translate(1502.5, 236)" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linecap="round">
+      <g transform="translate(1502.5, 236)" fill="none" stroke="#a1a1aa" stroke-width="1.6" stroke-linecap="round">
         <path d="M5 2.5h7M5 7h7M5 11.5h7M1.5 2.5h.01M1.5 7h.01M1.5 11.5h.01"/>
       </g>
     </g>
@@ -187,25 +187,25 @@
 
     <!-- CARD 1: Projeto de Paisagismo (Aberto) -->
     <g id="card-projeto-1">
-      <rect x="394" y="282" width="271" height="178" rx="12" fill="#12171e"/>
+      <rect x="394" y="282" width="271" height="178" rx="12" fill="#1a1b1e"/>
       <g clip-path="url(#clip-thumb-1)">
         <rect x="394" y="282" width="271" height="112" fill="url(#thumb-purple)"/>
         <rect x="394" y="282" width="271" height="112" fill="url(#thumb-grid)"/>
-        <rect x="394" y="382" width="271" height="12" fill="#12171e"/>
+        <rect x="394" y="382" width="271" height="12" fill="#1a1b1e"/>
       </g>
       <!-- Badge Aberto -->
       <rect x="404" y="292" width="56" height="18" rx="9" fill="#4ade80"/>
       <text x="432" y="304.5" text-anchor="middle" font-size="10" font-weight="700" fill="#052e16">ABERTO</text>
       <!-- Badge Dono -->
-      <rect x="612" y="292" width="43" height="18" rx="9" fill="#0d1117" fill-opacity="0.65"/>
+      <rect x="612" y="292" width="43" height="18" rx="9" fill="#111214" fill-opacity="0.65"/>
       <text x="633.5" y="304.5" text-anchor="middle" font-size="10" font-weight="700" fill="#e6edf3">Dono</text>
       <!-- Iniciais -->
       <text x="529.5" y="346" text-anchor="middle" font-size="30" font-weight="800" letter-spacing="1.8" fill="#ffffff" fill-opacity="0.94">P2</text>
       <!-- Rodapé -->
-      <text x="408" y="421" font-size="14" font-weight="600" fill="#f0f6fc">Projeto de Paisagismo</text>
-      <text x="408" y="442" font-size="12" fill="#8b949e">13.593 feições &#183; 10/12/2026</text>
+      <text x="408" y="421" font-size="14" font-weight="600" fill="#f4f4f5">Projeto de Paisagismo</text>
+      <text x="408" y="442" font-size="12" fill="#a1a1aa">13.593 feições &#183; 10/12/2026</text>
       <!-- Ações: menu (⋮) -->
-      <g transform="translate(646, 407)" fill="#8b949e">
+      <g transform="translate(646, 407)" fill="#a1a1aa">
         <circle cx="4" cy="4" r="1.4"/>
         <circle cx="4" cy="9" r="1.4"/>
         <circle cx="4" cy="14" r="1.4"/>
@@ -214,19 +214,19 @@
 
     <!-- CARD 2: TCC -->
     <g id="card-projeto-2">
-      <rect x="681" y="282" width="271" height="178" rx="12" fill="#12171e"/>
+      <rect x="681" y="282" width="271" height="178" rx="12" fill="#1a1b1e"/>
       <g clip-path="url(#clip-thumb-2)">
         <rect x="681" y="282" width="271" height="112" fill="url(#thumb-green)"/>
         <rect x="681" y="282" width="271" height="112" fill="url(#thumb-grid)"/>
-        <rect x="681" y="382" width="271" height="12" fill="#12171e"/>
+        <rect x="681" y="382" width="271" height="12" fill="#1a1b1e"/>
       </g>
-      <rect x="899" y="292" width="43" height="18" rx="9" fill="#0d1117" fill-opacity="0.65"/>
+      <rect x="899" y="292" width="43" height="18" rx="9" fill="#111214" fill-opacity="0.65"/>
       <text x="920.5" y="304.5" text-anchor="middle" font-size="10" font-weight="700" fill="#e6edf3">Dono</text>
       <text x="816.5" y="346" text-anchor="middle" font-size="30" font-weight="800" letter-spacing="1.8" fill="#ffffff" fill-opacity="0.94">TC</text>
-      <text x="695" y="421" font-size="14" font-weight="600" fill="#f0f6fc">TCC</text>
-      <text x="695" y="442" font-size="12" fill="#8b949e">34 feições &#183; 20/12/2026</text>
+      <text x="695" y="421" font-size="14" font-weight="600" fill="#f4f4f5">TCC</text>
+      <text x="695" y="442" font-size="12" fill="#a1a1aa">34 feições &#183; 20/12/2026</text>
       <!-- Ações: menu (⋮) -->
-      <g transform="translate(933, 407)" fill="#8b949e">
+      <g transform="translate(933, 407)" fill="#a1a1aa">
         <circle cx="4" cy="4" r="1.4"/>
         <circle cx="4" cy="9" r="1.4"/>
         <circle cx="4" cy="14" r="1.4"/>
@@ -235,18 +235,18 @@
 
     <!-- CARD 3: Projeto Loteamento -->
     <g id="card-projeto-3">
-      <rect x="968" y="282" width="271" height="178" rx="12" fill="#12171e"/>
+      <rect x="968" y="282" width="271" height="178" rx="12" fill="#1a1b1e"/>
       <g clip-path="url(#clip-thumb-3)">
         <rect x="968" y="282" width="271" height="112" fill="url(#thumb-olive)"/>
         <rect x="968" y="282" width="271" height="112" fill="url(#thumb-grid)"/>
-        <rect x="968" y="382" width="271" height="12" fill="#12171e"/>
+        <rect x="968" y="382" width="271" height="12" fill="#1a1b1e"/>
       </g>
-      <rect x="1186" y="292" width="43" height="18" rx="9" fill="#0d1117" fill-opacity="0.65"/>
+      <rect x="1186" y="292" width="43" height="18" rx="9" fill="#111214" fill-opacity="0.65"/>
       <text x="1207.5" y="304.5" text-anchor="middle" font-size="10" font-weight="700" fill="#e6edf3">Dono</text>
       <text x="1103.5" y="346" text-anchor="middle" font-size="30" font-weight="800" letter-spacing="1.8" fill="#ffffff" fill-opacity="0.94">LU</text>
-      <text x="982" y="421" font-size="14" font-weight="600" fill="#f0f6fc">Projeto Loteamento</text>
-      <text x="982" y="442" font-size="12" fill="#8b949e">66.237 feições &#183; 12/12/2026</text>
-      <g transform="translate(1220, 407)" fill="#8b949e">
+      <text x="982" y="421" font-size="14" font-weight="600" fill="#f4f4f5">Projeto Loteamento</text>
+      <text x="982" y="442" font-size="12" fill="#a1a1aa">66.237 feições &#183; 12/12/2026</text>
+      <g transform="translate(1220, 407)" fill="#a1a1aa">
         <circle cx="4" cy="4" r="1.4"/>
         <circle cx="4" cy="9" r="1.4"/>
         <circle cx="4" cy="14" r="1.4"/>
@@ -255,18 +255,18 @@
 
     <!-- CARD 4: Novo Projeto -->
     <g id="card-projeto-4">
-      <rect x="1255" y="282" width="271" height="178" rx="12" fill="#12171e"/>
+      <rect x="1255" y="282" width="271" height="178" rx="12" fill="#1a1b1e"/>
       <g clip-path="url(#clip-thumb-4)">
         <rect x="1255" y="282" width="271" height="112" fill="url(#thumb-olive)"/>
         <rect x="1255" y="282" width="271" height="112" fill="url(#thumb-grid)"/>
-        <rect x="1255" y="382" width="271" height="12" fill="#12171e"/>
+        <rect x="1255" y="382" width="271" height="12" fill="#1a1b1e"/>
       </g>
-      <rect x="1473" y="292" width="43" height="18" rx="9" fill="#0d1117" fill-opacity="0.65"/>
+      <rect x="1473" y="292" width="43" height="18" rx="9" fill="#111214" fill-opacity="0.65"/>
       <text x="1494.5" y="304.5" text-anchor="middle" font-size="10" font-weight="700" fill="#e6edf3">Dono</text>
       <text x="1390.5" y="346" text-anchor="middle" font-size="30" font-weight="800" letter-spacing="1.8" fill="#ffffff" fill-opacity="0.94">NP</text>
-      <text x="1269" y="421" font-size="14" font-weight="600" fill="#f0f6fc">Novo Projeto</text>
-      <text x="1269" y="442" font-size="12" fill="#8b949e">0 feições &#183; 11/12/2026</text>
-      <g transform="translate(1507, 407)" fill="#8b949e">
+      <text x="1269" y="421" font-size="14" font-weight="600" fill="#f4f4f5">Novo Projeto</text>
+      <text x="1269" y="442" font-size="12" fill="#a1a1aa">0 feições &#183; 11/12/2026</text>
+      <g transform="translate(1507, 407)" fill="#a1a1aa">
         <circle cx="4" cy="4" r="1.4"/>
         <circle cx="4" cy="9" r="1.4"/>
         <circle cx="4" cy="14" r="1.4"/>
