@@ -60,6 +60,7 @@
   --ui-altura-minima: 34px;
   --ui-touch-target-min: 36px;
   --ui-raio-borda: 6px;
+  --ui-z-toast: 10000;
   
   /* Transições suaves */
   --cm-trans-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
