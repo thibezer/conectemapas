@@ -385,7 +385,7 @@ console.log('  3. LayerTreeTab e ProjectActionsController (traçado, hierarquia,
   };
   nlm.bindEvents();
   nlm.open('Grupo Drenagem', { isGroup: true });
-  assert.strictEqual(modalMock.getAttribute('titulo'), '📂 Novo Grupo de Camadas');
+  assert.strictEqual(modalMock.getAttribute('titulo'), 'Novo grupo');
   nameMock.value = 'Grupo Drenagem';
   saveBtnMock.dispatchEvent({ type: 'click', preventDefault: noop });
   assert.strictEqual(savedModalLayer.isGroup, true);

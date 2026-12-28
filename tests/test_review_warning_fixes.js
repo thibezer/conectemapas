@@ -399,10 +399,13 @@ const pt = (id, name = id) => ({
 // ---------------------------------------------------------------------------
 {
   const builderSrc = fs.readFileSync(path.join(ROOT, 'src/bootstrap/AppComponentsBuilder.js'), 'utf8');
-  assert.ok(builderSrc.includes("await StorageService.commitDeltas(pid, { waitForCloud: true })"));
-  assert.ok(builderSrc.includes('syncMetadataToCloud('));
-  assert.ok(builderSrc.includes('waitForCloudPushIdle()'));
+  assert.ok(builderSrc.includes('SaveController.save(app)'));
   assert.ok(!/onFeaturesReorder:[\s\S]{0,160}queueFeaturesBulkUpsert/.test(builderSrc), 'onFeaturesReorder não deve enfileirar bulk upsert nem duplicar metadata');
+
+  const saveCtrlSrc = fs.readFileSync(path.join(ROOT, 'src/controllers/SaveController.js'), 'utf8');
+  assert.ok(saveCtrlSrc.includes('await storage.commitDeltas(pid, { waitForCloud: true })'));
+  assert.ok(saveCtrlSrc.includes('syncMetadataToCloud('));
+  assert.ok(saveCtrlSrc.includes('waitForCloudPushIdle()'));
 
   const projActionsSrc = fs.readFileSync(path.join(ROOT, 'src/controllers/ProjectActionsController.js'), 'utf8');
   assert.ok(!projActionsSrc.includes('syncProjectToCloudDebounced('), 'handleImport não deve disparar save_all completo redundante');
