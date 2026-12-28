@@ -32,22 +32,25 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--cm-type-body-size);
+  line-height: var(--cm-type-body-lh);
   overflow: hidden;
 }
 
 .cm-buffer-summary-title {
-  font-weight: 600;
-  color: var(--cm-text, #f8fafc);
+  font-size: var(--cm-type-heading-size);
+  font-weight: var(--cm-type-heading-weight);
+  line-height: var(--cm-type-heading-lh);
+  color: var(--cm-type-heading-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .cm-buffer-summary-desc {
-  font-size: 11px;
-  color: var(--cm-text-muted, #94a3b8);
+  font-size: var(--cm-type-meta-size);
+  line-height: var(--cm-type-meta-lh);
+  color: var(--cm-type-meta-color);
 }
 
 .cm-buffer-radius-group {
@@ -66,8 +69,8 @@
 .cm-buffer-quick-chips .cm-chip-btn {
   background: var(--cm-bg-button, rgba(255, 255, 255, 0.06));
   border: 1px solid var(--cm-border, rgba(255, 255, 255, 0.12));
-  color: var(--cm-text-muted, #94a3b8);
-  font-size: 11px;
+  color: var(--cm-type-meta-color);
+  font-size: var(--cm-type-meta-size);
   font-weight: 500;
   padding: 4px 10px;
   border-radius: 14px;

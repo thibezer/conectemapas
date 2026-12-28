@@ -23,12 +23,12 @@ export class GuestNameModal {
     this.container.innerHTML = `
       <ui-modal id="modal-guest-name" titulo="Seu nome" largura="400px" bloquear-fechamento>
         <form id="cm-guest-form" class="cm-auth-single-form" novalidate>
-          <p style="margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: var(--ui-cor-texto-secundario, #888899);">
+          <p class="cm-type-body" style="margin: 0 0 8px;">
             Você está no mapa como convidado. Seu nome aparece para os outros operadores
             e fica salvo neste dispositivo até você entrar numa conta.
           </p>
           <ui-campo-texto name="guest-name" label="Seu nome" maxlength="${GUEST_NAME_MAX}" obrigatorio></ui-campo-texto>
-          <div id="cm-guest-error" role="alert" style="min-height: 16px; font-size: 11.5px; color: var(--ui-cor-erro, #ef4444);"></div>
+          <div id="cm-guest-error" role="alert" class="cm-type-meta" style="min-height: 16px; color: var(--ui-cor-erro, #ef4444);"></div>
           <ui-botao-primario inline type="submit" variante="primary" style="height: 34px; font-weight: 600;">Continuar</ui-botao-primario>
           <div class="cm-auth-form-footer">Já tem conta? <a href="#" id="cm-guest-login">Entrar</a>.</div>
         </form>

@@ -39,7 +39,7 @@ export class NewLayerModal {
           </ui-campo-texto>
 
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <span style="font-size: 12px; color: var(--cm-text-muted, #94a3b8); font-weight: 500;">
+            <span class="cm-type-section" style="display: block;">
               Cor Padrão e Simbologia
             </span>
             
@@ -57,7 +57,7 @@ export class NewLayerModal {
             <div class="cm-new-layer-color-custom">
               <input type="color" id="new-layer-color" class="cm-new-layer-color-input" value="#00E08A" title="Personalizar cor" />
               <div style="display: flex; flex-direction: column;">
-                <span style="font-size: 11px; color: var(--cm-text-muted, #94a3b8);">Cor Hexadecimal:</span>
+                <span class="cm-type-meta">Cor Hexadecimal:</span>
                 <span id="new-layer-hex" class="cm-new-layer-hex-badge">#00E08A</span>
               </div>
             </div>

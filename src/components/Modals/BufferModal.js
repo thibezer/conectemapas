@@ -95,7 +95,7 @@ export class BufferModal {
 
             <!-- Chips de Distância Rápida -->
             <div class="cm-buffer-quick-chips" id="buffer-quick-chips">
-              <span style="font-size: 11px; color: var(--cm-text-muted, #94a3b8); margin-right: 4px;">Atalhos:</span>
+              <span class="cm-type-meta" style="margin-right: 4px;">Atalhos:</span>
               <button type="button" class="cm-chip-btn" data-radius="5">5 m</button>
               <button type="button" class="cm-chip-btn" data-radius="10">10 m</button>
               <button type="button" class="cm-chip-btn" data-radius="20">20 m</button>

@@ -76,7 +76,7 @@ export class TextPromptModal {
           </div>
 
           <div>
-            <span style="font-size: 12px; color: var(--cm-text-muted, #94a3b8); font-weight: 500; display: block; margin-bottom: 4px;">
+            <span class="cm-type-section" style="display: block; margin-bottom: 4px;">
               Cor do Texto
             </span>
             <div class="cm-color-presets-row" id="text-color-presets">
@@ -97,7 +97,7 @@ export class TextPromptModal {
           </ui-lista-flutuante>
 
           <div>
-            <span style="font-size: 11px; color: var(--cm-text-muted, #94a3b8); display: block; margin-bottom: 4px;">
+            <span class="cm-type-meta" style="display: block; margin-bottom: 4px;">
               Pré-visualização no mapa:
             </span>
             <div class="cm-text-preview-box">

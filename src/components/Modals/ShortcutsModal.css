@@ -11,9 +11,9 @@
 }
 
 .cm-shortcuts-subtitle {
-  font-size: 12px;
-  color: var(--cm-text-muted, #888899);
-  line-height: 1.4;
+  font-size: var(--cm-type-meta-size);
+  color: var(--cm-type-meta-color);
+  line-height: var(--cm-type-meta-lh);
   margin: 0;
 }
 
@@ -52,9 +52,11 @@
 }
 
 .cm-shortcuts-card-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cm-text, #e1e1e6);
+  font-size: var(--cm-type-section-size);
+  font-weight: var(--cm-type-section-weight);
+  letter-spacing: var(--cm-type-section-ls);
+  text-transform: uppercase;
+  color: var(--cm-type-section-color);
 }
 
 .cm-shortcuts-list {
@@ -71,12 +73,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--cm-type-body-size);
+  line-height: var(--cm-type-body-lh);
   padding: 2px 0;
 }
 
 .cm-shortcut-desc {
-  color: var(--cm-text-muted, #a0a0b2);
+  color: var(--cm-type-body-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -84,8 +87,9 @@
 
 .cm-shortcuts-list kbd {
   font-family: var(--cm-fonte-mono, 'Fira Code', monospace);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--cm-type-caption-size);
+  font-weight: var(--cm-type-caption-weight);
+  letter-spacing: var(--cm-type-caption-ls);
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 4px;
@@ -105,7 +109,7 @@
 }
 
 .cm-shortcuts-hint {
-  font-size: 10.5px;
+  font-size: var(--cm-type-meta-size);
   color: var(--cm-text-dim, #626270);
   font-style: italic;
 }

@@ -70,8 +70,9 @@
 }
 
 .cm-new-layer-hex-badge {
-  font-family: 'Fira Code', monospace;
-  font-size: 13px;
-  color: var(--cm-text-main, #ffffff);
-  letter-spacing: 0.5px;
+  font-family: var(--cm-fonte-mono);
+  font-size: var(--cm-type-mono-size);
+  font-weight: var(--cm-type-mono-weight);
+  color: var(--cm-type-mono-color);
+  letter-spacing: 0.04em;
 }

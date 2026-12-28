@@ -36,8 +36,9 @@
 .cm-psc-sub {
   margin: 0;
   padding: 10px 14px 8px;
-  color: #9a9aa6;
-  font-size: 11px;
+  color: var(--cm-type-meta-color);
+  font-size: var(--cm-type-meta-size);
+  line-height: var(--cm-type-meta-lh);
 }
 
 .cm-psc-toolbar {
@@ -94,11 +95,11 @@
 
 .cm-psc-group h3 {
   margin: 12px 0 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: var(--cm-type-section-size);
+  font-weight: var(--cm-type-section-weight);
+  letter-spacing: var(--cm-type-section-ls);
   text-transform: uppercase;
-  color: #9a9aa6;
+  color: var(--cm-type-section-color);
 }
 
 .cm-psc-row {

@@ -7,8 +7,8 @@
 import './AuthModal.css';
 import { AuthService } from '../../services/Storage/AuthService.js';
 
-const ERROR_STYLE = 'min-height: 16px; font-size: 11.5px; color: var(--ui-cor-erro, #ef4444);';
-const HINT_STYLE = 'font-size: 11.5px; color: var(--ui-cor-texto-secundario, #888899); line-height: 1.4;';
+const ERROR_STYLE = 'min-height: 16px; font-size: var(--cm-type-meta-size); line-height: var(--cm-type-meta-lh); color: var(--ui-cor-erro, #ef4444);';
+const HINT_STYLE = 'font-size: var(--cm-type-meta-size); color: var(--cm-type-meta-color); line-height: var(--cm-type-meta-lh);';
 
 export class AuthModal {
   /**

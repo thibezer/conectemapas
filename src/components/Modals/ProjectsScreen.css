@@ -371,10 +371,10 @@
   border-radius: 999px;
   background: var(--ui-cor-primaria, #10b981);
   color: #052e16;
-  font-size: 10px;
+  font-size: var(--cm-type-caption-size);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--cm-type-caption-ls);
 }
 
 .cm-ps-role-badge {
@@ -383,8 +383,9 @@
   right: 10px;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--cm-type-caption-size);
   font-weight: 700;
+  letter-spacing: var(--cm-type-caption-ls);
   background: rgba(17, 18, 20, 0.72);
   border: none;
   color: rgba(255, 255, 255, 0.9);
@@ -424,11 +425,11 @@
   background: none;
   border: none;
   padding: 0;
-  color: var(--cm-text-0, #f4f4f5);
+  color: var(--cm-type-heading-color);
   font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
+  font-size: var(--cm-type-title-size);
+  font-weight: var(--cm-type-heading-weight);
+  line-height: var(--cm-type-heading-lh);
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -443,10 +444,10 @@
 }
 
 .cm-ps-meta {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--cm-text-2, #a1a1aa);
-  margin-top: 5px;
+  font-size: var(--cm-type-meta-size);
+  line-height: var(--cm-type-meta-lh);
+  color: var(--cm-type-meta-color);
+  margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -596,9 +597,9 @@
 }
 
 .cm-ps-confirm-text {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--cm-text-1, #d4d4d8);
+  font-size: var(--cm-type-body-size);
+  line-height: var(--cm-type-body-lh);
+  color: var(--cm-type-body-color);
 }
 
 /* Modo lista */

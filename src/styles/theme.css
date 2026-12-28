@@ -61,10 +61,101 @@
   --ui-touch-target-min: 36px;
   --ui-raio-borda: 6px;
   --ui-z-toast: 10000;
-  
+
+  /* Hierarquia tipográfica unificada para cards, modais e painéis */
+  --cm-type-title-size: 14px;        /* Nível 1: Título do card/modal */
+  --cm-type-title-weight: 700;
+  --cm-type-title-color: var(--cm-text-0);
+  --cm-type-title-lh: 1.25;
+
+  --cm-type-section-size: 10.5px;    /* Nível 2: Cabeçalho de seção/grupo */
+  --cm-type-section-weight: 600;
+  --cm-type-section-color: var(--cm-text-2);
+  --cm-type-section-lh: 1.3;
+  --cm-type-section-ls: 0.06em;
+
+  --cm-type-heading-size: 12.5px;    /* Nível 3: Destaque / título de item */
+  --cm-type-heading-weight: 600;
+  --cm-type-heading-color: var(--cm-text-0);
+  --cm-type-heading-lh: 1.35;
+
+  --cm-type-body-size: 12px;         /* Nível 4: Texto principal / leitura */
+  --cm-type-body-weight: 400;
+  --cm-type-body-color: var(--cm-text-1);
+  --cm-type-body-lh: 1.45;
+
+  --cm-type-meta-size: 11px;         /* Nível 5: Apoio / legenda / dica */
+  --cm-type-meta-weight: 400;
+  --cm-type-meta-color: var(--cm-text-2);
+  --cm-type-meta-lh: 1.4;
+
+  --cm-type-caption-size: 10px;      /* Nível 6: Micro / selo / etiqueta */
+  --cm-type-caption-weight: 600;
+  --cm-type-caption-color: var(--cm-text-2);
+  --cm-type-caption-lh: 1.2;
+  --cm-type-caption-ls: 0.03em;
+
+  --cm-type-mono-size: 11px;         /* Valor técnico / código / atalho */
+  --cm-type-mono-weight: 500;
+  --cm-type-mono-color: var(--cm-text-0);
+
   /* Transições suaves */
   --cm-trans-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   --cm-trans-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Classes utilitárias da hierarquia tipográfica de cards */
+.cm-type-title {
+  font-size: var(--cm-type-title-size);
+  font-weight: var(--cm-type-title-weight);
+  color: var(--cm-type-title-color);
+  line-height: var(--cm-type-title-lh);
+  letter-spacing: -0.01em;
+}
+
+.cm-type-section {
+  font-size: var(--cm-type-section-size);
+  font-weight: var(--cm-type-section-weight);
+  color: var(--cm-type-section-color);
+  line-height: var(--cm-type-section-lh);
+  letter-spacing: var(--cm-type-section-ls);
+  text-transform: uppercase;
+}
+
+.cm-type-heading {
+  font-size: var(--cm-type-heading-size);
+  font-weight: var(--cm-type-heading-weight);
+  color: var(--cm-type-heading-color);
+  line-height: var(--cm-type-heading-lh);
+}
+
+.cm-type-body {
+  font-size: var(--cm-type-body-size);
+  font-weight: var(--cm-type-body-weight);
+  color: var(--cm-type-body-color);
+  line-height: var(--cm-type-body-lh);
+}
+
+.cm-type-meta {
+  font-size: var(--cm-type-meta-size);
+  font-weight: var(--cm-type-meta-weight);
+  color: var(--cm-type-meta-color);
+  line-height: var(--cm-type-meta-lh);
+}
+
+.cm-type-caption {
+  font-size: var(--cm-type-caption-size);
+  font-weight: var(--cm-type-caption-weight);
+  color: var(--cm-type-caption-color);
+  line-height: var(--cm-type-caption-lh);
+  letter-spacing: var(--cm-type-caption-ls);
+}
+
+.cm-type-mono {
+  font-family: var(--cm-fonte-mono);
+  font-size: var(--cm-type-mono-size);
+  font-weight: var(--cm-type-mono-weight);
+  color: var(--cm-type-mono-color);
 }
 
 /* Customização e Normalização dos Campos de Texto e Seleção */
@@ -88,9 +179,11 @@ ui-dialog::part(cabecalho) {
 
 ui-modal::part(titulo),
 ui-dialog::part(titulo) {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--cm-type-title-size);
+  font-weight: var(--cm-type-title-weight);
+  color: var(--cm-type-title-color);
+  line-height: var(--cm-type-title-lh);
+  letter-spacing: -0.01em;
   margin: 0;
   white-space: nowrap;
   overflow: hidden;

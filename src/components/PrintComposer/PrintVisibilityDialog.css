@@ -43,8 +43,9 @@
 }
 
 .cm-vv-modal::part(titulo) {
-  font-size: 13.5px;
-  line-height: 1.3;
+  font-size: var(--cm-type-title-size);
+  font-weight: var(--cm-type-title-weight);
+  line-height: var(--cm-type-title-lh);
 }
 
 .cm-vv-modal::part(corpo) {
@@ -360,9 +361,11 @@
 
 .cm-vv-section-title {
   margin: 14px 0 6px;
-  color: var(--ui-cor-texto, #e1e1e6);
-  font-size: 11.5px;
-  font-weight: 600;
+  color: var(--cm-type-section-color);
+  font-size: var(--cm-type-section-size);
+  font-weight: var(--cm-type-section-weight);
+  letter-spacing: var(--cm-type-section-ls);
+  text-transform: uppercase;
 }
 
 .cm-vv-chips {
@@ -560,11 +563,11 @@ label.cm-vv-chip {
   margin-top: 6px;
   padding-bottom: 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--ui-cor-texto, #e1e1e6) 10%, transparent);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--cm-type-section-size);
+  font-weight: var(--cm-type-section-weight);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
+  letter-spacing: var(--cm-type-section-ls);
+  color: var(--cm-type-section-color);
 }
 
 .cm-vv-adv-title:first-child { margin-top: 0; }
