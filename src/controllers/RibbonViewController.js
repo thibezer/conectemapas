@@ -5,12 +5,12 @@
    ações da barra de desenho e os painéis; aqui só roteia e espelha o estado.
    ========================================================================== */
 
+import { UIToast } from '@thibezer/ui-components-kit';
 import { computeViewState } from '../components/ViewRibbon.js';
 import { HistoryController } from './HistoryController.js';
 
 /** Botões que são só um atalho para uma ação da barra de desenho (fonte única do comportamento). */
 const TOOLBAR_ACTIONS = {
-  'btn-fit': 'fit',
   'btn-toggle-snap': 'snap',
   'btn-toggle-autozoom': 'auto-zoom'
 };
@@ -22,6 +22,24 @@ const HISTORY_ACTIONS = {
 };
 
 export class RibbonViewController {
+  /**
+   * Enquadra todas as feições visíveis no mapa (fonte única para ribbon, barra,
+   * menu de contexto e atalho Z). Avisa o usuário quando não há nada visível.
+   */
+  static fitAll(app) {
+    if (!app?.mapEngine?.fitAllFeatures) return false;
+    const fitted = app.mapEngine.fitAllFeatures();
+    if (fitted === false) {
+      UIToast.notificar({
+        tipo: 'info',
+        titulo: 'Nada para enquadrar',
+        mensagem: 'Não há feições visíveis no mapa.',
+        duracao: 2000
+      });
+    }
+    return Boolean(fitted);
+  }
+
   /** Estado atual dos botões de vista, lido direto do app. */
   static getState(app) {
     return computeViewState({
@@ -41,6 +59,10 @@ export class RibbonViewController {
   static run(app, id) {
     if (HISTORY_ACTIONS[id]) {
       HistoryController[HISTORY_ACTIONS[id]](app);
+      return;
+    }
+    if (id === 'btn-fit') {
+      this.fitAll(app);
       return;
     }
     if (TOOLBAR_ACTIONS[id]) {

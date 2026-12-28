@@ -377,7 +377,7 @@ export class AppComponentsBuilder {
         if (action === 'locate') {
           ProjectActionsController.locateUser(app);
         } else if (action === 'fit') {
-          app.mapEngine.fitAllFeatures();
+          RibbonViewController.fitAll(app);
         } else if (action === 'snap') {
           const isEnabled = app.mapEngine.toggleSnapping();
           app.drawingToolbar.setSnappingEnabled(isEnabled);

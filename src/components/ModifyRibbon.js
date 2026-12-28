@@ -73,7 +73,8 @@ export function buildModifyTab() {
           { id: 'mod-select-all', rotulo: 'Selecionar tudo', icone: ICONES.selecionarTudo, tamanho: 'grande', atalho: 'Ctrl+A' },
           { id: 'mod-lasso', rotulo: 'Laço', icone: ICONES.laco, tamanho: 'pequeno', tipo: 'ferramenta', atalho: 'Q' },
           { id: 'mod-clear', rotulo: 'Limpar', icone: ICONES.limpar, tamanho: 'pequeno', atalho: 'Esc' },
-          { id: 'mod-zoom', rotulo: 'Zoom seleção', icone: ICONES.zoom, tamanho: 'pequeno', rotuloAcessivel: 'Enquadrar a seleção no mapa' }
+          { id: 'mod-zoom', rotulo: 'Zoom seleção', icone: ICONES.zoom, tamanho: 'pequeno', rotuloAcessivel: 'Enquadrar a seleção no mapa' },
+          { id: 'mod-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'pequeno', atalho: 'Z' }
         ]
       },
       {
@@ -145,8 +146,7 @@ export function buildModifyTab() {
         rotulo: 'Histórico',
         itens: [
           { id: 'mod-undo', rotulo: 'Desfazer', icone: ICONES.desfazer, tamanho: 'pequeno', atalho: 'Ctrl+Z' },
-          { id: 'mod-redo', rotulo: 'Refazer', icone: ICONES.refazer, tamanho: 'pequeno', atalho: 'Ctrl+Y' },
-          { id: 'mod-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'pequeno', atalho: 'Z' }
+          { id: 'mod-redo', rotulo: 'Refazer', icone: ICONES.refazer, tamanho: 'pequeno', atalho: 'Ctrl+Y' }
         ]
       }
     ]

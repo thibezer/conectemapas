@@ -412,7 +412,7 @@ console.log('\n--- 5. Validação de Roteamento de Comandos (Zoom, Popup, Inspet
 
   // 5.6 Enquadrar Tudo
   ModifyActionsController.run(mockApp, 'mod-fit');
-  assert.strictEqual(fitCalled, true, 'mod-fit deve rotear para toolbar fit');
+  assert.strictEqual(fitCalled, true, 'mod-fit deve acionar fitAllFeatures via RibbonViewController.fitAll');
 
   // 5.7 Fallbacks resilientes quando app.selectionHUD for NULO
   let sidebarCollapsedSet = null;

@@ -8,6 +8,7 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { HistoryController } from './HistoryController.js';
+import { RibbonViewController } from './RibbonViewController.js';
 import { SaveController } from './SaveController.js';
 
 export class ShortcutsController {
@@ -239,6 +240,12 @@ export class ShortcutsController {
           if (app.drawingToolbar && typeof app.drawingToolbar.resetDefaultColors === 'function') {
             app.drawingToolbar.resetDefaultColors();
           }
+          return;
+        }
+
+        if (key === 'z') {
+          e.preventDefault();
+          RibbonViewController.fitAll(app);
           return;
         }
 

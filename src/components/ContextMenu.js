@@ -8,6 +8,7 @@ import { SpatialAlgorithms } from '../services/SpatialAlgorithms.js';
 import { GeometryVersionManager } from '../services/GeometryVersionManager.js';
 import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
 import { ModifyActionsController } from '../controllers/ModifyActionsController.js';
+import { RibbonViewController } from '../controllers/RibbonViewController.js';
 import { copyToClipboardWithToast } from '../utils/toastHelpers.js';
 import { nextFeatureName } from '../utils/featureNaming.js';
 import { UIToast } from '@thibezer/ui-components-kit';
@@ -434,7 +435,7 @@ export class ContextMenu {
         } else if (action === 'measure-from-here' && latlng) {
           this.app.mapEngine.startTool('measure', latlng);
         } else if (action === 'fit-all') {
-          this.app.mapEngine.fitAllFeatures();
+          RibbonViewController.fitAll(this.app);
         } else if (action === 'clear-selection') {
           this.app.mapEngine.clearSelection();
           if (this.app.layerPanel) this.app.layerPanel.setSelectedFeatures([]);

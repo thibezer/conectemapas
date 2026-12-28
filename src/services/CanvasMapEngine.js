@@ -1666,7 +1666,7 @@ export class CanvasMapEngine {
     if (refs.length) this.host.zoomParaFeicoes(refs);
   }
 
-  fitAllFeatures() { this.host.ajustarTudo(); }
+  fitAllFeatures() { return Boolean(this.host?.ajustarTudo?.()); }
 
   fitLayer(layerId) {
     const layer = this._layerMap.get(layerId);

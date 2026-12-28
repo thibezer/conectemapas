@@ -13,6 +13,7 @@ import { GeoFormats } from '../services/GeoFormats.js';
 import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
 import { HistoryController } from './HistoryController.js';
+import { RibbonViewController } from './RibbonViewController.js';
 import { SelectionStyleController } from './SelectionStyleController.js';
 import { ShortcutsController } from './ShortcutsController.js';
 import { stripGroupMarks } from '../services/UrbanBlocks.js';
@@ -23,8 +24,7 @@ const TOOLBAR_ACTIONS = {
   'mod-clear': 'clear-selection',
   'mod-join': 'join',
   'mod-join-bridge': 'join-bridge',
-  'mod-delete': 'delete-feature',
-  'mod-fit': 'fit'
+  'mod-delete': 'delete-feature'
 };
 
 /** Comandos de histórico roteados diretamente ao HistoryController (SRP). */
@@ -73,6 +73,10 @@ export class ModifyActionsController {
   static run(app, id, ctx = {}) {
     if (HISTORY_ACTIONS[id]) {
       HistoryController[HISTORY_ACTIONS[id]](app);
+      return;
+    }
+    if (id === 'mod-fit') {
+      RibbonViewController.fitAll(app);
       return;
     }
     if (TOOLBAR_ACTIONS[id]) {
