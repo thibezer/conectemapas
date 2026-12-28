@@ -315,8 +315,31 @@ export const PrintViewResolver = {
     if (hidden && !ctx.reveal) return null;
     if (!hidden && this.hiddenByTemp(feat, ctx.temp)) return null;
     const layer = ctx.layersById.get(feat.layerId);
+    const atlas = ctx.atlasHighlight;
+    const matchAtlasLayer = Boolean(atlas && !hidden && String(feat.layerId) === String(atlas.layerId));
+    const isAtlasActive = matchAtlasLayer && String(feat.id) === String(atlas.featureId);
+
+    if (matchAtlasLayer && atlas.mode === 'isolate_active' && !isAtlasActive) {
+      return null;
+    }
+
     const g = this.graphicsOf(feat, layer, this.overridesFor(feat, ctx), this.labelOverride(ctx.view, feat.layerId));
-    return hidden ? this.revealGraphics(g) : g;
+    if (hidden) return this.revealGraphics(g);
+
+    if (matchAtlasLayer) {
+      if ((atlas.mode === 'dim_others' || atlas.mode === 'highlight_active') && !isAtlasActive) {
+        if (!g.halftone) this.applyHalftone(g);
+        g.halftone = true;
+        g.opacity = Math.min(g.opacity, 0.45);
+      } else if (atlas.mode === 'highlight_active' && isAtlasActive) {
+        g.halftone = false;
+        g.stroke.color = '#ef4444';
+        g.stroke.widthMm = Math.max(0.55, g.stroke.widthMm * 1.6);
+        g.stroke.dashMm = null;
+        g.opacity = 1;
+      }
+    }
+    return g;
   },
 
   /** Rótulo da camada: padrão de todos os rótulos + o da camada */

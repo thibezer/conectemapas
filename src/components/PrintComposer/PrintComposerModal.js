@@ -581,6 +581,7 @@ export class PrintComposerModal {
   /** Temporários valem só para a prancha aberta */
   clearTempStates() {
     this.cancelPick();
+    if (this.atlas?.enabled) this.atlas.setEnabled(false);
     this.tempViews.clear();
     this.revealHidden.clear();
   }
@@ -593,6 +594,8 @@ export class PrintComposerModal {
 
   close() {
     if (this.presentationMode) return;
+    this.atlas?.cancelExport?.();
+    if (this.atlas?.enabled) this.atlas.setEnabled(false);
     this.clearTempStates();
     this.visibilityDialog?.close();
     this.shortcutsDialog?.close();
@@ -958,22 +961,21 @@ export class PrintComposerModal {
     } else if (item.type === 'title_block') {
       return PrintItemsManager.renderItemCanvas(item);
     } else if (item.type === 'table_vertices') {
-      const targetId = item.targetFeatureId || (this.atlas?.enabled ? this.atlas.getCurrentFeature()?.id : null);
+      const targetId = item.targetFeatureId || (this.atlas?.isActive?.() ? this.atlas.getCurrentFeature()?.id : null);
       return PrintItemsManager.renderVerticesTable({ ...item, targetFeatureId: targetId }, this.features, this.layers, {
         items: this.items,
-        atlasFeatureId: this.atlas?.enabled ? this.atlas.getCurrentFeature()?.id : null
+        atlasFeatureId: this.atlas?.isActive?.() ? this.atlas.getCurrentFeature()?.id : null
       });
     } else if (item.type === 'text_block') {
-      const evalText = this.atlas?.enabled ? this.atlas.evaluateExpressions(item.text) : item.text;
-      const evalTitle = this.atlas?.enabled ? this.atlas.evaluateExpressions(item.title) : item.title;
+      const evalText = this.atlas?.isActive?.() ? this.atlas.evaluateExpressions(item.text) : item.text;
+      const evalTitle = this.atlas?.isActive?.() ? this.atlas.evaluateExpressions(item.title) : item.title;
       return PrintItemsManager.renderTextBlock({ ...item, text: evalText, title: evalTitle });
     } else if (item.type === 'drawing') {
       return PrintItemsManager.renderItemCanvas(item);
     } else if (item.type === 'image') {
       return PrintItemsManager.renderImage(item);
     } else if (item.type === 'label') {
-      const evalText = this.atlas?.enabled ? this.atlas.evaluateExpressions(item.text) : item.text;
-      return PrintItemsManager.renderLabel({ ...item, text: evalText });
+      return PrintItemsManager.renderLabel({ ...item, text: this.atlas?.isActive?.() ? this.atlas.evaluateExpressions(item.text) : item.text });
     }
     return '';
   }
@@ -1185,6 +1187,7 @@ export class PrintComposerModal {
               || Math.abs((prev.center?.[1] ?? 0) - c.lng) > 1e-8
               || Math.abs((prev.zoom ?? 0) - z) > 1e-6;
             item.view = { center: [c.lat, c.lng], zoom: z };
+            if (this.atlas?.isApplying) return;
             if (changed && !this._isRestoringHistory && this.interactionMode === 'content_pan') {
               this.pushHistoryState('Mover/Zoom no Mapa', { coalesceKey: `map-view:${item.id}` });
             } else {
@@ -1252,7 +1255,8 @@ export class PrintComposerModal {
         view,
         scale,
         temp: forExport ? null : (this.tempViews.get(item.id) || null),
-        reveal: !forExport && this.revealHidden.has(item.id)
+        reveal: !forExport && this.revealHidden.has(item.id),
+        atlasHighlight: this.atlas?.highlightContextFor?.(item.id) || null
       },
       pxPerMm: PrintCanvasEngine.BASE_PX_PER_MM
     };
@@ -1620,7 +1624,7 @@ export class PrintComposerModal {
         wMm: item.width,
         hMm: item.height,
         pxPerMm,
-        evaluator: (txt) => (this.atlas?.enabled ? this.atlas.evaluateExpressions(txt) : txt)
+        evaluator: (txt) => (this.atlas?.isActive?.() ? this.atlas.evaluateExpressions(txt) : txt)
       });
     }
   }

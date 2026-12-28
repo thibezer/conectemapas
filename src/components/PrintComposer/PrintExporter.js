@@ -654,12 +654,12 @@ export class PrintExporter {
     const T = PrintItemsManager.VERT_TABLE;
     const k = scaleFactor / T.PX_PER_MM;
     const isAreas = item.tableMode === 'areas';
-    const targetId = item.targetFeatureId || (composer?.atlas?.enabled ? composer.atlas.getCurrentFeature()?.id : null);
+    const targetId = item.targetFeatureId || ((composer?.atlas?.isActive ? composer.atlas.isActive() : composer?.atlas?.enabled) ? composer.atlas.getCurrentFeature()?.id : null);
     const data = PrintItemsManager.verticesTableData({ ...item, targetFeatureId: targetId }, {
       features: composer?.features || [],
       layers: composer?.layers || [],
       items: composer?.items || [],
-      atlasFeatureId: composer?.atlas?.enabled ? composer.atlas.getCurrentFeature()?.id : null
+      atlasFeatureId: (composer?.atlas?.isActive ? composer.atlas.isActive() : composer?.atlas?.enabled) ? composer.atlas.getCurrentFeature()?.id : null
     });
     const baseCols = PrintItemsManager.resolveVerticesTableColumns(item);
     const showFooter = item.showFooter !== false;
@@ -836,7 +836,7 @@ export class PrintExporter {
     }
     const k = scaleFactor / PrintCanvasEngine.BASE_PX_PER_MM;
     const fs = (Number(item.fontSize) || 7.5) * k;
-    const evalAtlas = (t) => (composer?.atlas?.enabled ? composer.atlas.evaluateExpressions(t) : t);
+    const evalAtlas = (t) => ((composer?.atlas?.isActive ? composer.atlas.isActive() : composer?.atlas?.enabled) ? composer.atlas.evaluateExpressions(t) : t);
     const hasCustomStroke = item.strokeWidth != null && item.strokeWidth !== '';
     const border = item.showBorder === false ? 0 : (hasCustomStroke ? (Number(item.strokeWidth) || 0) : 1.5) * k;
 
@@ -1107,7 +1107,7 @@ export class PrintExporter {
     const pad = 3 * k;
     const textX = align === 'center' ? x + w / 2 : (align === 'right' ? x + w - pad : x + pad);
     const rawBase = item.text || PrintItemsManager.LABEL_DEFAULT_TEXT;
-    const rawEval = composer?.atlas?.enabled ? composer.atlas.evaluateExpressions(rawBase) : rawBase;
+    const rawEval = (composer?.atlas?.isActive ? composer.atlas.isActive() : composer?.atlas?.enabled) ? composer.atlas.evaluateExpressions(rawBase) : rawBase;
     const evaluatedText = item.textTransform === 'uppercase'
       ? rawEval.toUpperCase()
       : (item.textTransform === 'lowercase' ? rawEval.toLowerCase() : rawEval);

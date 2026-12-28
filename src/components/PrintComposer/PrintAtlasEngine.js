@@ -1,150 +1,191 @@
 /* ==========================================================================
    ConecteMapas - PrintAtlasEngine
-   Responsabilidade Única: Motor de Automação de Pranchas em Lote (Gerador de Atlas),
-   enquadramento paramétrico por feição, interpolação de expressões dinâmicas e
-   exportação sequencial de cadernos de mapas em PDF multipáginas.
+   Responsabilidade Única: coordenador do Gerador de Atlas. Orquestra os
+   módulos SRP (Config, Coverage, Framing, Expressions, Exporter) e sincroniza
+   a interface (PrintAtlasBar, PrintSideToolbox, PrintAtlasPanel).
    ========================================================================== */
 
-import { FeatureGeometryUtils } from '../../services/MapEngine/FeatureGeometryUtils.js';
-import { PrintItemsManager } from './PrintItemsManager.js';
-import { PrintExporter } from './PrintExporter.js';
-import { jsPDF } from 'jspdf';
-import { UIToast } from '@thibezer/ui-components-kit';
-import { notifyProgress } from '../../utils/toastHelpers.js';
+import { PrintAtlasConfig } from './PrintAtlasConfig.js';
+import { PrintAtlasCoverage } from './PrintAtlasCoverage.js';
+import { PrintAtlasFraming } from './PrintAtlasFraming.js';
+import { PrintAtlasExpressions } from './PrintAtlasExpressions.js';
+import { PrintAtlasExporter } from './PrintAtlasExporter.js';
+import { PrintAtlasBar } from './PrintAtlasBar.js';
+import { PrintAtlasPanel } from './PrintAtlasPanel.js';
+import { PrintSideToolbox } from './PrintSideToolbox.js';
 
 export class PrintAtlasEngine {
   constructor(composer) {
     this.composer = composer;
+    this.config = PrintAtlasConfig.normalize();
     this.enabled = false;
-    this.layerId = '';
     this.currentIndex = 0;
-    this.marginPct = 15; // 15% de respiro ao redor do polígono
-    this.mapItemId = 'item-map-main';
     this._savedMapStates = null;
+    this._exportingSession = false;
+    this._exportAbort = null;
+    this.exportProgress = null;
+    this.isApplying = false;
   }
 
-  /**
-   * Retorna a lista de feições da camada de cobertura configurada
-   */
+  get layerId() {
+    return this.config.layerId;
+  }
+
+  set layerId(val) {
+    this.config = PrintAtlasConfig.normalize({ ...this.config, layerId: typeof val === 'string' ? val : '' });
+  }
+
+  get marginPct() {
+    return this.config.marginPct;
+  }
+
+  set marginPct(val) {
+    this.config = PrintAtlasConfig.normalize({ ...this.config, marginPct: val });
+  }
+
+  get mapItemId() {
+    return this.config.mapItemId;
+  }
+
+  set mapItemId(val) {
+    this.config = PrintAtlasConfig.normalize({ ...this.config, mapItemId: typeof val === 'string' ? val : '' });
+  }
+
+  get isExporting() {
+    return Boolean(this._exportingSession);
+  }
+
+  /** Ativo na tela ou temporariamente durante a exportação em lote */
+  isActive() {
+    return Boolean(this.enabled || this._exportingSession);
+  }
+
+  /** Alias estático preservado para compatibilidade com chamadores e testes */
+  static computeFeatureBounds(feature) {
+    return PrintAtlasFraming.computeFeatureBounds(feature);
+  }
+
+  /** Lista filtrada e ordenada das feições da camada de cobertura */
   getCoverageFeatures() {
-    if (!this.layerId) return [];
-    return (this.composer.features || []).filter(f => f.layerId === this.layerId);
+    return PrintAtlasCoverage.selectFeatures(this.composer.features || [], this.config);
   }
 
-  /**
-   * Retorna a feição ativa do Atlas
-   */
+  /** Feição ativa do Atlas (funciona também durante exportação com Atlas desligado) */
   getCurrentFeature() {
-    if (!this.enabled) return null;
+    if (!this.isActive()) return null;
     const features = this.getCoverageFeatures();
     if (!features.length) return null;
-    const idx = Math.max(0, Math.min(features.length - 1, this.currentIndex));
+    const idx = PrintAtlasCoverage.clampIndex(this.currentIndex, features.length);
     return features[idx] || null;
   }
 
-  /**
-   * Salva um snapshot leve do enquadramento original (view e scale) dos itens de mapa
-   */
-  _saveMapStates() {
+  _captureMapStates() {
     if (this._savedMapStates) return;
-    const states = new Map();
-    (this.composer.items || []).forEach(it => {
-      if (it.type !== 'map') return;
-      states.set(it.id, {
-        view: it.view ? {
-          center: Array.isArray(it.view.center) ? [...it.view.center] : it.view.center,
-          zoom: it.view.zoom
-        } : null,
-        hadView: 'view' in it,
-        scale: it.scale,
-        hadScale: 'scale' in it
-      });
-    });
-    this._savedMapStates = states;
+    this._savedMapStates = PrintAtlasFraming.captureMapStates(this.composer.items);
   }
 
-  /**
-   * Restaura o enquadramento original salvo dos itens de mapa e do Leaflet
-   */
   _restoreMapStates() {
     if (!this._savedMapStates) return;
-    (this.composer.items || []).forEach(it => {
-      if (it.type !== 'map') return;
-      const saved = this._savedMapStates.get(it.id);
-      if (!saved) return;
-      if (saved.view) {
-        it.view = {
-          center: Array.isArray(saved.view.center) ? [...saved.view.center] : saved.view.center,
-          zoom: saved.view.zoom
-        };
-      } else if (!saved.hadView) {
-        delete it.view;
-      } else {
-        it.view = saved.view;
-      }
-      if (saved.hadScale) {
-        it.scale = saved.scale;
-      } else {
-        delete it.scale;
-      }
-      const leafletMap = this.composer.leafletMaps?.get(it.id);
-      if (leafletMap && typeof leafletMap.setView === 'function' && saved.view && Array.isArray(saved.view.center) && Number.isFinite(saved.view.zoom)) {
-        leafletMap.setView(saved.view.center, saved.view.zoom, { animate: false });
-      }
-    });
+    PrintAtlasFraming.restoreMapStates(this.composer.items, this._savedMapStates, this.composer.leafletMaps);
     this._savedMapStates = null;
   }
 
+  /** Configuração serializada para persistir junto da prancha */
+  getPersistedConfig() {
+    return PrintAtlasConfig.serialize(this.config);
+  }
+
   /**
-   * Ativa ou desativa o gerador de Atlas
+   * Retorna `items` com o enquadramento original restaurado caso o Atlas esteja
+   * ativo, impedindo que o zoom temporário seja gravado na prancha.
    */
-  setEnabled(enabled) {
-    const next = !!enabled;
-    const wasEnabled = this.enabled;
-    this.enabled = next;
+  getCleanItemsForSave(items = []) {
+    if (!this._savedMapStates) return items;
+    return PrintAtlasFraming.applySavedStatesToClone(items, this._savedMapStates);
+  }
+
+  /** Carrega a configuração salva da prancha ativa (desligando o Atlas com segurança antes) */
+  loadFromSheet(sheet) {
     if (this.enabled) {
-      if (!wasEnabled) {
-        this._saveMapStates();
-      }
-      if (!this.layerId) {
-        // Seleciona por padrão a primeira camada que contém polígonos
-        const polyLayer = (this.composer.layers || []).find(l => {
-          return (this.composer.features || []).some(f => f.layerId === l.id && (f.type === 'Polygon' || f.type === 'MultiPolygon'));
-        });
-        if (polyLayer) this.layerId = polyLayer.id;
-      }
-      this.currentIndex = 0;
-      this.applyCurrentFeature();
-    } else {
       this._restoreMapStates();
-      this.refreshComposerVisuals();
+      this.enabled = false;
+    }
+    this.config = PrintAtlasConfig.normalize(sheet?.atlasConfig);
+    this.currentIndex = 0;
+    this.exportProgress = null;
+    this.updateAtlasUI();
+  }
+
+  /** Atualiza um ou mais campos da configuração do Atlas */
+  setConfig(patch = {}, { persist = true, resetIndex = false } = {}) {
+    const prevLayerId = this.config.layerId;
+    this.config = PrintAtlasConfig.normalize({ ...this.config, ...patch });
+    if (resetIndex || this.config.layerId !== prevLayerId) {
+      this.currentIndex = 0;
+    }
+    const total = this.getCoverageFeatures().length;
+    this.currentIndex = PrintAtlasCoverage.clampIndex(this.currentIndex, total);
+
+    if (persist) {
+      this.composer.sheetsManager?.saveAtlasConfig?.(this.getPersistedConfig());
+    }
+
+    if (this.enabled) {
+      if (total > 0) this.applyCurrentFeature();
+      else {
+        this.composer.redrawMapVectors?.();
+        this.refreshComposerVisuals();
+      }
     }
     this.updateAtlasUI();
   }
 
-  /**
-   * Reseta o Atlas desativando-o e restaurando o enquadramento original
-   */
+  /** Ativa ou desativa o gerador de Atlas */
+  setEnabled(enabled) {
+    const next = Boolean(enabled);
+    const wasEnabled = this.enabled;
+    this.enabled = next;
+
+    if (this.enabled) {
+      if (!wasEnabled) {
+        this._captureMapStates();
+      }
+      if (!this.config.layerId) {
+        const autoLayer = PrintAtlasCoverage.defaultLayerId(this.composer.layers, this.composer.features);
+        if (autoLayer) {
+          this.config = PrintAtlasConfig.normalize({ ...this.config, layerId: autoLayer });
+        }
+      }
+      const total = this.getCoverageFeatures().length;
+      this.currentIndex = PrintAtlasCoverage.clampIndex(0, total);
+      if (total > 0) this.applyCurrentFeature();
+      else this.refreshComposerVisuals();
+    } else {
+      this._restoreMapStates();
+      const mapItem = PrintAtlasFraming.resolveTargetMapItem(this.composer.items, this.config.mapItemId);
+      if (mapItem) this.composer.mapRefreshers?.get(mapItem.id)?.();
+      this.composer.updateInsetMapExtent?.();
+      this.composer.redrawMapVectors?.();
+      this.refreshComposerVisuals();
+    }
+
+    this.updateAtlasUI();
+  }
+
+  /** Desativa o Atlas, restaura enquadramento original e limpa a camada selecionada */
   reset() {
     this.setEnabled(false);
-    this.layerId = '';
+    this.config = PrintAtlasConfig.normalize();
     this.currentIndex = 0;
+    this.updateAtlasUI();
   }
 
   setLayerId(layerId) {
-    this.layerId = layerId;
-    this.currentIndex = 0;
-    if (this.enabled) {
-      this.applyCurrentFeature();
-    }
-    this.updateAtlasUI();
+    this.setConfig({ layerId: typeof layerId === 'string' ? layerId : '' }, { resetIndex: true });
   }
 
   setMarginPct(pct) {
-    this.marginPct = Math.max(0, Math.min(100, Number(pct) || 15));
-    if (this.enabled) {
-      this.applyCurrentFeature();
-    }
+    this.setConfig({ marginPct: pct });
   }
 
   next() {
@@ -168,285 +209,126 @@ export class PrintAtlasEngine {
   goTo(index) {
     const features = this.getCoverageFeatures();
     if (!features.length) return;
-    this.currentIndex = Math.max(0, Math.min(features.length - 1, Number(index) || 0));
+    this.currentIndex = PrintAtlasCoverage.clampIndex(index, features.length);
     this.applyCurrentFeature();
     this.updateAtlasUI();
   }
 
-  /**
-   * Calcula o Bounding Box [ [minLat, minLng], [maxLat, maxLng] ] de qualquer geometria
-   */
-  static computeFeatureBounds(feature) {
-    if (!feature || !feature.coordinates) return null;
-
-    let minLat = Infinity, maxLat = -Infinity;
-    let minLng = Infinity, maxLng = -Infinity;
-
-    const scan = (coords) => {
-      if (!Array.isArray(coords)) return;
-      if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
-        const lat = coords[0];
-        const lng = coords[1];
-        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-          if (lat < minLat) minLat = lat;
-          if (lat > maxLat) maxLat = lat;
-          if (lng < minLng) minLng = lng;
-          if (lng > maxLng) maxLng = lng;
-        }
-        return;
-      }
-      coords.forEach(scan);
-    };
-
-    scan(feature.coordinates);
-
-    if (!Number.isFinite(minLat) || !Number.isFinite(maxLat)) return null;
-    return { minLat, maxLat, minLng, maxLng };
+  goToFeatureId(featureId) {
+    const features = this.getCoverageFeatures();
+    const idx = features.findIndex((f) => String(f.id) === String(featureId));
+    if (idx >= 0) this.goTo(idx);
   }
 
   /**
-   * Enquadra o mapa da prancha na feição ativa com a margem percentual configurada
+   * Contexto de destaque/isolamento da feição ativa para o PrintViewResolver.
+   * Vale tanto na prévia da tela quanto na exportação do PDF/PNG.
+   */
+  highlightContextFor(mapItemId) {
+    if (!this.isActive() || this.config.highlightMode === 'none') return null;
+    const target = PrintAtlasFraming.resolveTargetMapItem(this.composer.items, this.config.mapItemId);
+    if (!target || target.id !== mapItemId) return null;
+    const feat = this.getCurrentFeature();
+    if (!feat) return null;
+    return {
+      featureId: String(feat.id),
+      layerId: String(this.config.layerId),
+      mode: this.config.highlightMode
+    };
+  }
+
+  /**
+   * Enquadra o mapa alvo na feição ativa e sincroniza todos os dependentes
+   * (barra de escala, grade, inset map, vetores destacados, textos e carimbo).
    */
   applyCurrentFeature() {
     const feat = this.getCurrentFeature();
     if (!feat) return;
 
-    const mapItem = this.composer.items.find(i => i.id === this.mapItemId && i.type === 'map')
-      || this.composer.items.find(i => i.type === 'map');
+    const mapItem = PrintAtlasFraming.resolveTargetMapItem(this.composer.items, this.config.mapItemId);
     if (!mapItem) return;
 
     const leafletMap = this.composer.leafletMaps?.get(mapItem.id);
     if (!leafletMap) return;
 
-    const bounds = PrintAtlasEngine.computeFeatureBounds(feat);
-    if (!bounds) return;
+    this.isApplying = true;
+    try {
+      const framed = PrintAtlasFraming.frameMapForFeature(leafletMap, mapItem, feat, this.config);
+      if (!framed) return;
 
-    const latSpan = bounds.maxLat - bounds.minLat;
-    const lngSpan = bounds.maxLng - bounds.minLng;
-    const pad = (this.marginPct / 100);
+      // Sincroniza todas as barras de escala com a nova escala do mapa
+      (this.composer.items || []).forEach((it) => {
+        if (it.type === 'scale_bar') {
+          it.scale = mapItem.scale;
+        }
+      });
 
-    // Bounding box expandido pela margem
-    const padLat = Math.max(0.0001, latSpan * pad);
-    const padLng = Math.max(0.0001, lngSpan * pad);
-
-    const southWest = [
-      Math.max(-90, bounds.minLat - padLat),
-      Math.max(-180, bounds.minLng - padLng)
-    ];
-    const northEast = [
-      Math.min(90, bounds.maxLat + padLat),
-      Math.min(180, bounds.maxLng + padLng)
-    ];
-
-    leafletMap.fitBounds([southWest, northEast], { animate: false });
-
-    // Salva a nova vista do mapa no item
-    const center = leafletMap.getCenter();
-    mapItem.view = {
-      center: [center.lat, center.lng],
-      zoom: leafletMap.getZoom()
-    };
-    mapItem.scale = PrintItemsManager.calculateScale(leafletMap.getZoom(), center.lat);
-
-    this.refreshComposerVisuals();
+      this.composer.mapRefreshers?.get(mapItem.id)?.();
+      this.composer.updateInsetMapExtent?.();
+      this.composer.redrawMapVectors?.(mapItem.id);
+      this.refreshComposerVisuals();
+    } finally {
+      this.isApplying = false;
+    }
   }
 
   /**
-   * Atualiza textos, carimbo e tabela de vértices com os dados da feição ativa
+   * Atualiza textos, carimbo, barras de escala e tabela de vértices na prancheta.
    */
   refreshComposerVisuals() {
     this.composer.layoutItemsDOM?.();
     this.composer.refreshLegends?.();
     this.composer.updatePropertiesPanel?.();
 
-    // Redesenha os elementos na prancheta que dependem de expressões
-    this.composer.items.forEach(it => {
-      if (it.type === 'label' || it.type === 'text_block' || it.type === 'title_block' || it.type === 'table_vertices') {
+    const dynamicTypes = new Set(['label', 'text_block', 'title_block', 'table_vertices', 'scale_bar']);
+    (this.composer.items || []).forEach((it) => {
+      if (dynamicTypes.has(it.type)) {
         this.composer.refreshItemContent?.(it);
       }
     });
   }
 
-  /**
-   * Avalia expressões dinâmicas substituindo variáveis em tempo real
-   * Suporta: [% nome %], [@feature.name], {nome}, etc.
-   */
+  /** Avalia expressões dinâmicas usando o contexto atual do Atlas */
   evaluateExpressions(text) {
-    if (typeof text !== 'string' || !text) return text;
-
-    const feat = this.getCurrentFeature();
-    const props = feat?.properties || {};
-    const featName = feat?.name || props.nome || props.name || feat?.id || '';
-
-    let areaHa = '';
-    let areaM2 = '';
-    let perimeter = props['Perímetro'] || '';
-
-    const featType = String(feat?.type || '').toLowerCase();
-    const isPoly = featType === 'polygon' || featType === 'multipolygon';
-    if (feat && feat.coordinates && isPoly) {
-      const m2 = FeatureGeometryUtils.calculatePolygonArea?.(feat.coordinates) || 0;
-      if (m2 > 0) {
-        areaM2 = `${Math.round(m2).toLocaleString('pt-BR')} m²`;
-        areaHa = `${(m2 / 10000).toFixed(4)} ha`;
-      }
-    }
-
-    const curSheet = this.composer.sheetsManager?.getCurrentSheet?.();
-    const mainMap = this.composer.items.find(i => i.type === 'map');
-    const scaleFormatted = mainMap?.scale ? `1:${Math.round(mainMap.scale).toLocaleString('pt-BR')}` : 'Indicada';
-
-    const vars = {
-      'feature.name': featName,
-      'feicao.nome': featName,
-      'nome': featName,
-      'feature.id': feat?.id || '',
-      'id': feat?.id || '',
-      'feature.area_ha': areaHa,
-      'area_ha': areaHa,
-      'feature.area_m2': areaM2,
-      'area_m2': areaM2,
-      'feature.perimeter': perimeter,
-      'perimetro': perimeter,
-      'project.name': this.composer.projectName || 'Projeto',
-      'projeto': this.composer.projectName || 'Projeto',
-      'sheet.name': curSheet?.name || 'Prancha',
-      'prancha': curSheet?.name || 'Prancha',
-      'scale': scaleFormatted,
-      'escala': scaleFormatted,
-      'date': new Date().toLocaleDateString('pt-BR'),
-      'data': new Date().toLocaleDateString('pt-BR'),
-      'atlas.index': String((this.currentIndex || 0) + 1),
-      'atlas.total': String(this.getCoverageFeatures().length)
-    };
-
-    const hasOwn = Object.prototype.hasOwnProperty;
-    // Mescla propriedades customizadas da feição (ignora chaves internas iniciadas por '_')
-    Object.keys(props).forEach(k => {
-      if (k.startsWith('_')) return;
-      vars[`prop.${k}`] = props[k];
-      if (!hasOwn.call(vars, k)) vars[k] = props[k];
-    });
-
-    return text.replace(/\[%\s*([^%]+?)\s*%\]|\{\s*([^}]+?)\s*\}|\[@\s*([^\]]+?)\s*\]/g, (match, p1, p2, p3) => {
-      const key = (p1 || p2 || p3 || '').trim();
-      if (!key || key.startsWith('_') || key.startsWith('prop._')) return match;
-      if (hasOwn.call(vars, key) && vars[key] !== undefined) return vars[key];
-      if (hasOwn.call(props, key) && props[key] !== undefined) return props[key];
-      return match;
-    });
-  }
-
-  /**
-   * Exporta todo o Atlas em um único PDF Multipáginas (1 página por feição)
-   */
-  async exportAtlasPDF(dpi = 300) {
     const features = this.getCoverageFeatures();
-    if (!features.length) {
-      UIToast.notificar({
-        tipo: 'alerta',
-        titulo: 'Atlas Vazio',
-        mensagem: 'Nenhuma feição encontrada na camada de cobertura para exportar.',
-        duracao: 3500
-      });
-      return;
-    }
+    const feat = this.getCurrentFeature();
+    const curSheet = this.composer.sheetsManager?.getCurrentSheet?.();
+    const mapItem = PrintAtlasFraming.resolveTargetMapItem(this.composer.items, this.config.mapItemId);
+    const layerName = feat
+      ? ((this.composer.layers || []).find((l) => l.id === feat.layerId)?.name || '')
+      : '';
 
-    const progress = notifyProgress({
-      titulo: 'Exportando Atlas em Lote',
-      mensagem: `Gerando ${features.length} pranchas em PDF (${dpi} DPI)...`
+    return PrintAtlasExpressions.evaluate(text, {
+      feature: feat,
+      index: this.currentIndex,
+      total: features.length,
+      projectName: this.composer.projectName || 'Projeto',
+      sheetName: curSheet?.name || 'Prancha',
+      mapScale: mapItem?.scale,
+      layerName
     });
-
-    const wasEnabled = this.enabled;
-    const originalIndex = this.currentIndex;
-    if (!wasEnabled) {
-      this._saveMapStates();
-    }
-    this.composer.exporting = true;
-
-    try {
-      const wMm = this.composer.paperSize.width;
-      const hMm = this.composer.paperSize.height;
-      const isLandscape = wMm > hMm;
-
-      const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'mm',
-        format: [wMm, hMm],
-        compress: true
-      });
-
-      for (let i = 0; i < features.length; i++) {
-        this.currentIndex = i;
-        this.applyCurrentFeature();
-
-        // Aguarda renderização dos tiles do mapa
-        await this.composer.waitForMapsReady?.(3000);
-
-        if (i > 0) {
-          pdf.addPage([wMm, hMm], isLandscape ? 'landscape' : 'portrait');
-        }
-        await PrintExporter.renderSheetToPdfPage(pdf, this.composer, dpi);
-      }
-
-      const cleanProject = (this.composer.projectName || 'projeto').toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '_');
-      const fileName = `atlas_${cleanProject}_${features.length}_pranchas.pdf`;
-      pdf.save(fileName);
-
-      UIToast.notificar({
-        tipo: 'sucesso',
-        titulo: 'Atlas Concluído com Sucesso',
-        mensagem: `${features.length} pranchas exportadas no arquivo ${fileName}.`,
-        duracao: 5000
-      });
-    } catch (err) {
-      console.error('[PrintAtlasEngine] Erro na exportação do Atlas:', err);
-      UIToast.notificar({
-        tipo: 'erro',
-        titulo: 'Falha no Atlas',
-        mensagem: err.message || 'Erro ao processar as pranchas do Atlas.',
-        duracao: 4500
-      });
-    } finally {
-      this.composer.exporting = false;
-      this.currentIndex = originalIndex;
-      if (!wasEnabled) {
-        this._restoreMapStates();
-        this.refreshComposerVisuals();
-      } else {
-        this.applyCurrentFeature();
-      }
-      progress.done();
-    }
   }
 
+  /** Exporta todo o Atlas em PDF multipáginas (delegado ao PrintAtlasExporter) */
+  exportAtlasPDF(dpi = 300, opts = {}) {
+    return PrintAtlasExporter.exportPDF(this, { dpi, ...opts });
+  }
+
+  /** Solicita cancelamento imediato da exportação em andamento */
+  cancelExport() {
+    this._exportAbort?.abort();
+  }
+
+  setExportProgress(progress) {
+    this.exportProgress = progress;
+    this.updateAtlasUI();
+  }
+
+  /** Atualiza barra superior, paleta lateral e painel de propriedades do Atlas */
   updateAtlasUI() {
     if (typeof document === 'undefined') return;
-    const bar = document.getElementById('cm-print-atlas-bar');
-    if (bar) {
-      bar.classList.toggle('hidden', !this.enabled);
-      const features = this.getCoverageFeatures();
-      const feat = this.getCurrentFeature();
-      const currentLbl = bar.querySelector('[data-atlas-cur]');
-      const totalLbl = bar.querySelector('[data-atlas-total]');
-      const nameLbl = bar.querySelector('[data-atlas-name]');
-      if (currentLbl) currentLbl.textContent = features.length ? String(this.currentIndex + 1) : '0';
-      if (totalLbl) totalLbl.textContent = String(features.length);
-      if (nameLbl) nameLbl.textContent = feat ? (feat.name || feat.id) : '(Nenhuma feição)';
-
-      const firstBtn = bar.querySelector('[data-atlas-nav="first"]');
-      const prevBtn = bar.querySelector('[data-atlas-nav="prev"]');
-      const nextBtn = bar.querySelector('[data-atlas-nav="next"]');
-      const lastBtn = bar.querySelector('[data-atlas-nav="last"]');
-      const atStart = this.currentIndex <= 0;
-      const atEnd = this.currentIndex >= features.length - 1;
-      if (firstBtn) firstBtn.disabled = atStart;
-      if (prevBtn) prevBtn.disabled = atStart;
-      if (nextBtn) nextBtn.disabled = atEnd;
-      if (lastBtn) lastBtn.disabled = atEnd;
-    }
-
-    // Botão do Atlas na paleta lateral (<ui-paleta-ferramentas> do kit)
-    document.querySelector('#cm-print-side-toolbox ui-paleta-ferramentas')?.atualizarItem?.('action:atlas', { ativo: Boolean(this.enabled) });
+    PrintAtlasBar.sync(this.composer);
+    PrintSideToolbox.updateAtlas(this.enabled);
+    PrintAtlasPanel.sync(document.getElementById('print-atlas-props-panel'), this.composer);
   }
 }

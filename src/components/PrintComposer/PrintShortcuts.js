@@ -80,6 +80,8 @@ export const SHORTCUT_ACTIONS = [
 
   { id: 'prevSheet', group: 'sheet', label: 'Prancha anterior', keys: ['PageUp'] },
   { id: 'nextSheet', group: 'sheet', label: 'Próxima prancha', keys: ['PageDown'] },
+  { id: 'atlasPrev', group: 'sheet', label: 'Atlas: feição anterior', keys: ['Alt+PageUp'] },
+  { id: 'atlasNext', group: 'sheet', label: 'Atlas: próxima feição', keys: ['Alt+PageDown'] },
   { id: 'exportPdf', group: 'sheet', label: 'Exportar PDF desta prancha', keys: ['Ctrl+P'] },
   { id: 'exportPng', group: 'sheet', label: 'Exportar PNG desta prancha', keys: ['Ctrl+Shift+E'] }
 ];

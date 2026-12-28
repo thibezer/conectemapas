@@ -99,6 +99,8 @@ export class PrintShortcutActions {
       case 'propertiesPanel': composer.togglePropertiesPanel(); return true;
       case 'openShortcuts': composer.openShortcutsDialog?.(); return true;
       case 'atlas': composer.atlas?.setEnabled(!composer.atlas.enabled); return true;
+      case 'atlasPrev': if (composer.atlas?.enabled) composer.atlas.prev(); return Boolean(composer.atlas?.enabled);
+      case 'atlasNext': if (composer.atlas?.enabled) composer.atlas.next(); return Boolean(composer.atlas?.enabled);
 
       case 'strokeUp': return this.changeStroke(composer, 1);
       case 'strokeDown': return this.changeStroke(composer, -1);

@@ -207,9 +207,8 @@ test('Fase 3: UI - Renderização da Barra e Controles do Atlas', () => {
   // 3. Seção do Atlas no Painel de Propriedades
   const atlasSectionHtml = PrintPropertiesPanel.renderAtlasSection(mockComposer, () => 'open');
   assert.ok(atlasSectionHtml.includes('data-section="atlas"'), 'Painel de propriedades deve conter seção do Atlas');
-  assert.ok(atlasSectionHtml.includes('id="prop-atlas-enable"'), 'Deve conter checkbox de ativação do Atlas');
-  assert.ok(atlasSectionHtml.includes('id="prop-atlas-layer"'), 'Deve conter seleção da camada de cobertura');
-  assert.ok(atlasSectionHtml.includes('id="prop-atlas-margin"'), 'Deve conter campo de margem percentual');
+  assert.ok(atlasSectionHtml.includes('id="print-atlas-props-panel"'), 'Deve usar <ui-tabela-propriedades> do kit');
+  assert.ok(atlasSectionHtml.includes('data-atlas-copy-expr='), 'Deve exibir chips copiáveis de expressões');
 });
 
 test('Fase 3: PrintAtlasEngine - Enquadramento real com Leaflet Map (applyCurrentFeature)', () => {

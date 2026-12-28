@@ -67,6 +67,7 @@ export class PrintSheetsManager {
         this.composer.items = PrintDrawing.cloneItems(cur.items);
       }
       this.composer.manualGuides = cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] };
+      this.composer.atlas?.loadFromSheet?.(cur);
     }
     return cur;
   }
@@ -91,11 +92,26 @@ export class PrintSheetsManager {
 
     cur.paperSize = { ...this.composer.paperSize };
     cur.showAbntMargins = this.composer.showAbntMargins;
-    cur.items = JSON.parse(JSON.stringify(this.composer.items || []));
+    const rawItems = this.composer.items || [];
+    const cleanItems = this.composer.atlas?.getCleanItemsForSave?.(rawItems) || rawItems;
+    cur.items = JSON.parse(JSON.stringify(cleanItems));
     cur.manualGuides = JSON.parse(JSON.stringify(this.composer.manualGuides || { x: [], y: [] }));
+    if (this.composer.atlas?.getPersistedConfig) {
+      cur.atlasConfig = this.composer.atlas.getPersistedConfig();
+    }
     cur.updatedAt = new Date().toISOString();
     this.updateSheetNumbersInTitleBlocks();
     this.saveToStorage();
+  }
+
+  /** Grava apenas a configuração do Atlas na prancha ativa (com debounce) */
+  saveAtlasConfig(atlasConfig) {
+    if (this.composer.readOnly || this.composer.exporting) return;
+    const cur = this.getCurrentSheet();
+    if (!cur) return;
+    cur.atlasConfig = atlasConfig ? JSON.parse(JSON.stringify(atlasConfig)) : null;
+    cur.updatedAt = new Date().toISOString();
+    this.scheduleSave();
   }
 
   /**
@@ -127,7 +143,8 @@ export class PrintSheetsManager {
   switchToSheet(sheetId) {
     if (this.activeSheetId === sheetId) return;
 
-    // Salva a prancha atual antes de trocar
+    // Salva a prancha atual antes de trocar (desativando Atlas para preservar o enquadramento original)
+    if (this.composer.atlas?.enabled) this.composer.atlas.setEnabled(false);
     this.saveCurrentStateFromComposer();
 
     const target = this.sheets.find(s => s.id === sheetId);
@@ -143,6 +160,7 @@ export class PrintSheetsManager {
     this.composer.showAbntMargins = target.showAbntMargins !== false;
     this.composer.items = PrintDrawing.cloneItems(target.items);
     this.composer.manualGuides = target.manualGuides ? JSON.parse(JSON.stringify(target.manualGuides)) : { x: [], y: [] };
+    this.composer.atlas?.loadFromSheet?.(target);
     this.composer.selectedItemId = (this.composer.items.find(i => i.type === 'map') || this.composer.items[0])?.id || null;
     // O histórico é de cada prancha: desfazer não pode trazer itens da prancha anterior
     this.composer.resetHistory?.();
@@ -261,6 +279,7 @@ export class PrintSheetsManager {
       showAbntMargins: cur.showAbntMargins,
       items: clonedItems,
       manualGuides: cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] },
+      ...(cur.atlasConfig ? { atlasConfig: JSON.parse(JSON.stringify(cur.atlasConfig)) } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -289,7 +308,8 @@ export class PrintSheetsManager {
       paperSize: JSON.parse(JSON.stringify(cur.paperSize)),
       showAbntMargins: cur.showAbntMargins !== false,
       items: JSON.parse(JSON.stringify(cur.items || [])),
-      manualGuides: cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] }
+      manualGuides: cur.manualGuides ? JSON.parse(JSON.stringify(cur.manualGuides)) : { x: [], y: [] },
+      ...(cur.atlasConfig ? { atlasConfig: JSON.parse(JSON.stringify(cur.atlasConfig)) } : {})
     };
   }
 
@@ -326,6 +346,7 @@ export class PrintSheetsManager {
       items,
       manualGuides: data.manualGuides && Array.isArray(data.manualGuides.x) && Array.isArray(data.manualGuides.y)
         ? JSON.parse(JSON.stringify(data.manualGuides)) : { x: [], y: [] },
+      ...(data.atlasConfig && typeof data.atlasConfig === 'object' ? { atlasConfig: JSON.parse(JSON.stringify(data.atlasConfig)) } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
