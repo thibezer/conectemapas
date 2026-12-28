@@ -133,6 +133,8 @@ const state = (features, extra = {}) => computeModifyState({ features, layers, .
   assert.strictEqual(state([], { history: { undo: 0, redo: 0 } })['mod-undo'].disabled, true);
   assert.strictEqual(state([], { history: { undo: 2, redo: 1 } })['mod-undo'].disabled, false);
   assert.strictEqual(state([], { history: { undo: 2, redo: 1 } })['mod-redo'].disabled, false);
+  assert.strictEqual(state([], { history: { undo: 0, redo: 1 }, isDrawing: true })['mod-undo'].disabled, false, 'desenhando: desfazer vértice fica habilitado');
+  assert.strictEqual(state([], { history: { undo: 0, redo: 1 }, isDrawing: true })['mod-redo'].disabled, true, 'desenhando: refazer do projeto fica bloqueado');
   console.log('✔ Visibilidade, camada, ferramenta e histórico passaram');
 }
 

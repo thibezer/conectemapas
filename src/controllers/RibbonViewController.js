@@ -6,14 +6,19 @@
    ========================================================================== */
 
 import { computeViewState } from '../components/ViewRibbon.js';
+import { HistoryController } from './HistoryController.js';
 
 /** Botões que são só um atalho para uma ação da barra de desenho (fonte única do comportamento). */
 const TOOLBAR_ACTIONS = {
-  'btn-undo': 'undo',
-  'btn-redo': 'redo',
   'btn-fit': 'fit',
   'btn-toggle-snap': 'snap',
   'btn-toggle-autozoom': 'auto-zoom'
+};
+
+/** Comandos de histórico roteados diretamente ao HistoryController (SRP). */
+const HISTORY_ACTIONS = {
+  'btn-undo': 'undo',
+  'btn-redo': 'redo'
 };
 
 export class RibbonViewController {
@@ -24,7 +29,8 @@ export class RibbonViewController {
       snap: app.mapEngine?.snappingEnabled,
       autoZoom: app.mapEngine?.autoZoomEnabled,
       layersOpen: app.layerPanel ? !app.layerPanel.isSidebarCollapsed() : false,
-      tableOpen: app.attributeTable ? !app.attributeTable.isCollapsed : false
+      tableOpen: app.attributeTable ? !app.attributeTable.isCollapsed : false,
+      isDrawing: HistoryController.isDrawing(app)
     });
   }
 
@@ -33,6 +39,10 @@ export class RibbonViewController {
   }
 
   static run(app, id) {
+    if (HISTORY_ACTIONS[id]) {
+      HistoryController[HISTORY_ACTIONS[id]](app);
+      return;
+    }
     if (TOOLBAR_ACTIONS[id]) {
       app.drawingToolbar?.onAction?.(TOOLBAR_ACTIONS[id]);
     } else if (id === 'btn-toggle-layers') {

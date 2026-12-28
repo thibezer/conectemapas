@@ -162,9 +162,10 @@ export function buildModifyTab() {
  * @param {Array<Object>} [ctx.layers] Camadas do projeto
  * @param {{undo?: number, redo?: number}} [ctx.history] Passos disponíveis no histórico
  * @param {string} [ctx.activeTool] Ferramenta ativa do mapa
+ * @param {boolean} [ctx.isDrawing] Indica se há desenho em andamento (habilita desfazer vértice e bloqueia refazer)
  * @returns {Record<string, Object>} id do item → propriedades parciais (disabled, rotulo, icone, ativo, filhos)
  */
-export function computeModifyState({ features = [], layers = [], history = {}, activeTool = 'select' } = {}) {
+export function computeModifyState({ features = [], layers = [], history = {}, activeTool = 'select', isDrawing = false } = {}) {
   const sel = features.filter(Boolean);
   const n = sel.length;
   const unlocked = sel.filter(f => f.locked !== true);
@@ -229,8 +230,8 @@ export function computeModifyState({ features = [], layers = [], history = {}, a
 
     'mod-measure': { disabled: false, ativo: activeTool === 'measure' || activeTool === 'measure-area' || activeTool === 'measure-line' },
 
-    'mod-undo': { disabled: !(history.undo > 0) },
-    'mod-redo': { disabled: !(history.redo > 0) },
+    'mod-undo': { disabled: !(history.undo > 0 || isDrawing) },
+    'mod-redo': { disabled: !(history.redo > 0 && !isDrawing) },
     'mod-fit': { disabled: false }
   };
 }

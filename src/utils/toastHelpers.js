@@ -4,7 +4,7 @@
    ========================================================================== */
 
 import { UIToast } from '@thibezer/ui-components-kit';
-import { ShortcutsController } from '../controllers/ShortcutsController.js';
+import { HistoryController } from '../controllers/HistoryController.js';
 
 /**
  * Toast de progresso para operações longas. O resultado final deve chamar
@@ -48,7 +48,7 @@ export function notifyUndoable(app, { titulo, mensagem, duracao = 5000 }) {
       rotulo: 'Desfazer',
       tipo: 'primario',
       onClick: () => {
-        ShortcutsController.undo(app);
+        HistoryController.undo(app);
         try { toast?.fechar?.(); } catch (_) { /* já fechado */ }
       }
     }

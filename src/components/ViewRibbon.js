@@ -123,12 +123,13 @@ export function buildDataTab() {
  * @param {boolean} [ctx.autoZoom] Zoom automático ligado
  * @param {boolean} [ctx.layersOpen] Painel de camadas visível
  * @param {boolean} [ctx.tableOpen] Tabela de atributos expandida
+ * @param {boolean} [ctx.isDrawing] Desenho em andamento (habilita desfazer vértice e bloqueia refazer)
  * @returns {Record<string, Object>} id do item → propriedades parciais
  */
-export function computeViewState({ history = {}, snap = false, autoZoom = false, layersOpen = false, tableOpen = false } = {}) {
+export function computeViewState({ history = {}, snap = false, autoZoom = false, layersOpen = false, tableOpen = false, isDrawing = false } = {}) {
   return {
-    'btn-undo': { disabled: !(history.undo > 0) },
-    'btn-redo': { disabled: !(history.redo > 0) },
+    'btn-undo': { disabled: !(history.undo > 0 || isDrawing) },
+    'btn-redo': { disabled: !(history.redo > 0 && !isDrawing) },
     'btn-fit': { disabled: false },
     'btn-toggle-snap': { ativo: !!snap },
     'btn-toggle-autozoom': { ativo: !!autoZoom },

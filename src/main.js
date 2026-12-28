@@ -17,6 +17,7 @@ import { allowAutoReload } from './services/Storage/ReloadGuard.js';
 
 import { FeatureSyncController } from './controllers/FeatureSyncController.js';
 import { ShortcutsController } from './controllers/ShortcutsController.js';
+import { HistoryController } from './controllers/HistoryController.js';
 import { ModifyActionsController } from './controllers/ModifyActionsController.js';
 import { RibbonViewController } from './controllers/RibbonViewController.js';
 import { UrbanToolController } from './controllers/UrbanToolController.js';
@@ -403,7 +404,7 @@ class ConecteMapasApp {
   }
 
   pushHistory(description = '') {
-    ShortcutsController.pushHistory(this, description);
+    HistoryController.pushHistory(this, description);
   }
 
   /**

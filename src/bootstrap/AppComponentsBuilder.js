@@ -26,6 +26,7 @@ import { MeasureHUD } from '../components/MeasureHUD.js';
 import { ProjectActionsController } from '../controllers/ProjectActionsController.js';
 import { SaveController } from '../controllers/SaveController.js';
 import { ShortcutsController } from '../controllers/ShortcutsController.js';
+import { HistoryController } from '../controllers/HistoryController.js';
 import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
 import { AppModalsBuilder } from './AppModalsBuilder.js';
 import { SelectionStyleController } from '../controllers/SelectionStyleController.js';
@@ -397,13 +398,9 @@ export class AppComponentsBuilder {
           });
           app.syncRibbon?.();
         } else if (action === 'undo') {
-          if (app.mapEngine && (app.mapEngine.isDrawing || (app.mapEngine.drawingEngine && app.mapEngine.drawingEngine.drawingPoints?.length > 0))) {
-            app.mapEngine.undoLastVertex();
-          } else {
-            ShortcutsController.undo(app);
-          }
+          HistoryController.undo(app);
         } else if (action === 'redo') {
-          ShortcutsController.redo(app);
+          HistoryController.redo(app);
         } else if (action === 'clear-selection') {
           if (app.contextMenu) app.contextMenu.close();
           if (app.mapEngine) app.mapEngine.clearSelection();
@@ -1053,7 +1050,7 @@ export class AppComponentsBuilder {
         rotulo: 'Desfazer',
         tipo: 'primario',
         onClick: () => {
-          ShortcutsController.undo(app);
+          HistoryController.undo(app);
           try { t?.fechar?.(); } catch (_) { /* já fechado */ }
         }
       });
