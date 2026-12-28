@@ -26,10 +26,10 @@ export class RibbonViewController {
    * Enquadra todas as feições visíveis no mapa (fonte única para ribbon, barra,
    * menu de contexto e atalho Z). Avisa o usuário quando não há nada visível.
    */
-  static fitAll(app) {
+  static fitAll(app, { silent = false } = {}) {
     if (!app?.mapEngine?.fitAllFeatures) return false;
     const fitted = app.mapEngine.fitAllFeatures();
-    if (fitted === false) {
+    if (fitted === false && !silent) {
       UIToast.notificar({
         tipo: 'info',
         titulo: 'Nada para enquadrar',

@@ -18,6 +18,7 @@ import { BasemapCatalog } from '../services/BasemapCatalog.js';
 import { allowAutoReload } from '../services/Storage/ReloadGuard.js';
 import { AccessManager } from '../services/Storage/AccessManager.js';
 import { geoWorkerClient } from '../services/Workers/GeoWorkerClient.js';
+import { RibbonViewController } from '../controllers/RibbonViewController.js';
 
 const WORKER_NORMALIZE_THRESHOLD = 2000;
 
@@ -412,7 +413,7 @@ export class AppBootstrapSync {
         if (app.attributeTable) app.attributeTable.updateData(app.features, app.layers);
         if (RoadNetworkController.touchesStreets(app.features)) RoadNetworkController.schedule(app);
         if (app.mapEngine && app.mapEngine.autoZoomEnabled !== false && app.features.length > 0) {
-          setTimeout(() => app.mapEngine.fitAllFeatures?.(), 300);
+          setTimeout(() => RibbonViewController.fitAll(app, { silent: true }), 300);
         }
 
         StorageService.saveMetadata({

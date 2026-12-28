@@ -1642,7 +1642,111 @@ export class CanvasMapEngine {
     if (refs.length) this.host.zoomParaFeicoes(refs);
   }
 
-  fitAllFeatures() { return Boolean(this.host?.ajustarTudo?.()); }
+  _computeFitPadding() {
+    const BASE = 48;
+    const GAP = 20;
+    const MIN_VIEW = 80;
+    const fallback = { paddingTopLeft: [BASE, BASE], paddingBottomRight: [BASE, BASE] };
+    if (!this.map || typeof document === 'undefined') return fallback;
+
+    const container = this.map.getContainer?.();
+    if (!container || typeof container.getBoundingClientRect !== 'function') return fallback;
+    const mapRect = container.getBoundingClientRect();
+    if (!mapRect.width || !mapRect.height) return fallback;
+
+    let left = BASE;
+    let top = BASE;
+    let right = BASE;
+    let bottom = BASE;
+
+    const isVisible = (el) => {
+      if (!el || el.hidden || el.classList?.contains('collapsed')) return false;
+      const r = el.getBoundingClientRect?.();
+      return Boolean(r && r.width > 0 && r.height > 0);
+    };
+
+    const toolbar = document.querySelector('.cm-drawing-toolbar-wrapper');
+    if (isVisible(toolbar)) {
+      const r = toolbar.getBoundingClientRect();
+      if (r.right > mapRect.left && r.left < mapRect.left + mapRect.width * 0.45) {
+        left = Math.max(left, Math.round(r.right - mapRect.left + GAP));
+      }
+    }
+
+    const sidebar = document.getElementById('cm-sidebar-panel');
+    if (isVisible(sidebar)) {
+      const r = sidebar.getBoundingClientRect();
+      if (r.left < mapRect.right && r.right > mapRect.right - mapRect.width * 0.55) {
+        right = Math.max(right, Math.round(mapRect.right - r.left + GAP));
+      }
+    }
+
+    const table = document.getElementById('cm-bottom-table-wrapper');
+    if (table && !table.hidden && typeof table.getBoundingClientRect === 'function') {
+      const r = table.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.top < mapRect.bottom && r.bottom > mapRect.top) {
+        bottom = Math.max(bottom, Math.round(mapRect.bottom - r.top + GAP));
+      }
+    }
+
+    const maxX = Math.max(0, mapRect.width - MIN_VIEW);
+    if (left + right > maxX) {
+      const scale = maxX / (left + right);
+      left = Math.floor(left * scale);
+      right = Math.floor(right * scale);
+    }
+
+    const maxY = Math.max(0, mapRect.height - MIN_VIEW);
+    if (top + bottom > maxY) {
+      const scale = maxY / (top + bottom);
+      top = Math.floor(top * scale);
+      bottom = Math.floor(bottom * scale);
+    }
+
+    return {
+      paddingTopLeft: [left, top],
+      paddingBottomRight: [right, bottom]
+    };
+  }
+
+  _computeVisibleBounds() {
+    let minLat = Infinity;
+    let minLng = Infinity;
+    let maxLat = -Infinity;
+    let maxLng = -Infinity;
+
+    for (const feat of this._featureMap.values()) {
+      if (!feat || feat.is_deleted || feat._deleted || feat.deleted_at) continue;
+      if (feat.visible === false) continue;
+      const layerId = feat.layerId || feat.layer_id;
+      const layer = layerId ? this._layerMap.get(layerId) : null;
+      if (layer && layer.visible === false) continue;
+      const b = SpatialIndex.computeBounds(feat);
+      if (!b) continue;
+      if (b.minLat < minLat) minLat = b.minLat;
+      if (b.minLng < minLng) minLng = b.minLng;
+      if (b.maxLat > maxLat) maxLat = b.maxLat;
+      if (b.maxLng > maxLng) maxLng = b.maxLng;
+    }
+
+    if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return null;
+    return [[minLat, minLng], [maxLat, maxLng]];
+  }
+
+  fitAllFeatures() {
+    if (!this.map) return Boolean(this.host?.ajustarTudo?.());
+    const bounds = this._computeVisibleBounds();
+    if (!bounds) return false;
+    const [[minLat, minLng], [maxLat, maxLng]] = bounds;
+    const { paddingTopLeft, paddingBottomRight } = this._computeFitPadding();
+    const isSinglePoint = minLat === maxLat && minLng === maxLng;
+    this.map.fitBounds(bounds, {
+      paddingTopLeft,
+      paddingBottomRight,
+      maxZoom: isSinglePoint ? Math.max(this.map.getZoom(), 17) : 18
+    });
+    return true;
+  }
 
   fitLayer(layerId) {
     const layer = this._layerMap.get(layerId);
