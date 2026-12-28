@@ -20,6 +20,7 @@ import { NewLayerModal } from '../components/Modals/NewLayerModal.js';
 import { TextPromptModal } from '../components/Modals/TextPromptModal.js';
 import { BufferModal } from '../components/Modals/BufferModal.js';
 import { ShortcutsModal } from '../components/Modals/ShortcutsModal.js';
+import { PreferencesModal } from '../components/Modals/PreferencesModal.js';
 
 import { ProjectActionsController } from '../controllers/ProjectActionsController.js';
 import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
@@ -132,6 +133,33 @@ export class AppModalsBuilder {
 
     app.shortcutsModal = new ShortcutsModal();
     app.shortcutsModal.render(document.getElementById('shortcuts-modal-mount'));
+
+    app.preferencesModal = new PreferencesModal({
+      getState: () => ({
+        autoZoom: app.mapEngine?.autoZoomEnabled ?? false,
+        popupEnabled: app.mapEngine?.isFeaturePopupEnabled?.() ?? false,
+        labelsVisible: app.mapEngine?.isLabelsVisible?.() ?? true,
+        quality: app.mapEngine?.getQuality?.() || 'alta'
+      }),
+      onAutoZoomChange: (enabled) => {
+        const isEnabled = app.mapEngine?.setAutoZoomEnabled?.(enabled);
+        app.drawingToolbar?.setAutoZoomEnabled?.(isEnabled);
+        app.syncRibbon?.();
+      },
+      onPopupChange: (enabled) => {
+        app.mapEngine?.setFeaturePopupEnabled?.(enabled);
+        app.syncRibbon?.();
+      },
+      onLabelsChange: (visible) => {
+        const isVisible = app.mapEngine?.setLabelsVisible?.(visible);
+        app.headerBar?.updateLabelsVisible?.(isVisible);
+      },
+      onQualityChange: (quality) => {
+        const applied = app.mapEngine?.setQuality?.(quality);
+        app.headerBar?.updateCanvasQuality?.(applied);
+      }
+    });
+    app.preferencesModal.render(document.getElementById('preferences-modal-mount'));
   }
 
   /**

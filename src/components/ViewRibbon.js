@@ -22,7 +22,8 @@ const ICONES = {
   conta: svg('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   compartilhar: svg('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
   rotulos: svg('<path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42Z"/><circle cx="7" cy="7" r="1.5"/>'),
-  qualidade: svg('<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>')
+  qualidade: svg('<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'),
+  preferencias: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')
 };
 
 /** Botões das abas Projeto e Dados cujo estado vem do app (ver computeViewState). */
@@ -31,7 +32,6 @@ export const VIEW_ITEM_IDS = [
   'btn-redo',
   'btn-fit',
   'btn-toggle-snap',
-  'btn-toggle-autozoom',
   'btn-toggle-popup',
   'btn-toggle-layers',
   'btn-toggle-table'
@@ -60,10 +60,10 @@ export function buildProjectTab({ accountName = '' } = {}) {
           { id: 'btn-open-adv-search', rotulo: 'Buscar', icone: ICONES.buscar, tamanho: 'grande', atalho: 'Ctrl+Shift+F' },
           { id: 'btn-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'grande', atalho: 'Z' },
           { id: 'btn-toggle-snap', rotulo: 'Snap', icone: ICONES.snap, tamanho: 'pequeno', tipo: 'toggle', ativo: false, atalho: 'S', rotuloAcessivel: 'Snap magnético a vértices' },
-          { id: 'btn-toggle-autozoom', rotulo: 'Zoom auto', icone: ICONES.zoomAuto, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Zoom automático ao importar ou selecionar' },
           { id: 'btn-toggle-popup', rotulo: 'Balão: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Ativar ou desativar o balão de detalhes ao clicar nas formas' },
           { id: 'btn-toggle-labels', rotulo: 'Rótulos: On', icone: ICONES.rotulos, tamanho: 'pequeno', tipo: 'toggle', ativo: true, rotuloAcessivel: 'Mostrar ou ocultar os rótulos das feições no mapa' },
-          { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' }
+          { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' },
+          { id: 'btn-open-preferences', rotulo: 'Preferências', icone: ICONES.preferencias, tamanho: 'pequeno', rotuloAcessivel: 'Abrir preferências do mapa' }
         ]
       },
       {
@@ -121,21 +121,19 @@ export function buildDataTab() {
  * @param {Object} ctx
  * @param {{undo?: number, redo?: number}} [ctx.history] Passos disponíveis no histórico
  * @param {boolean} [ctx.snap] Snap ligado
- * @param {boolean} [ctx.autoZoom] Zoom automático ligado
  * @param {boolean} [ctx.popupEnabled] Balão de detalhes automático ao clicar ligado
  * @param {boolean} [ctx.layersOpen] Painel de camadas visível
  * @param {boolean} [ctx.tableOpen] Tabela de atributos expandida
  * @param {boolean} [ctx.isDrawing] Desenho em andamento (habilita desfazer vértice e bloqueia refazer)
  * @returns {Record<string, Object>} id do item → propriedades parciais
  */
-export function computeViewState({ history = {}, snap = false, autoZoom = false, popupEnabled = false, layersOpen = false, tableOpen = false, isDrawing = false } = {}) {
+export function computeViewState({ history = {}, snap = false, popupEnabled = false, layersOpen = false, tableOpen = false, isDrawing = false } = {}) {
   const popupOn = !!popupEnabled;
   return {
     'btn-undo': { disabled: !(history.undo > 0 || isDrawing) },
     'btn-redo': { disabled: !(history.redo > 0 && !isDrawing) },
     'btn-fit': { disabled: false },
     'btn-toggle-snap': { ativo: !!snap },
-    'btn-toggle-autozoom': { ativo: !!autoZoom },
     'btn-toggle-popup': { ativo: popupOn, rotulo: popupOn ? 'Balão: On' : 'Balão: Off' },
     'btn-toggle-layers': { ativo: !!layersOpen },
     'btn-toggle-table': { ativo: !!tableOpen }

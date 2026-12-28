@@ -11,8 +11,7 @@ import { HistoryController } from './HistoryController.js';
 
 /** Botões que são só um atalho para uma ação da barra de desenho (fonte única do comportamento). */
 const TOOLBAR_ACTIONS = {
-  'btn-toggle-snap': 'snap',
-  'btn-toggle-autozoom': 'auto-zoom'
+  'btn-toggle-snap': 'snap'
 };
 
 /** Comandos de histórico roteados diretamente ao HistoryController (SRP). */
@@ -62,7 +61,6 @@ export class RibbonViewController {
     return computeViewState({
       history: { undo: app.historyUndo?.length || 0, redo: app.historyRedo?.length || 0 },
       snap: app.mapEngine?.snappingEnabled,
-      autoZoom: app.mapEngine?.autoZoomEnabled,
       popupEnabled: app.mapEngine?.isFeaturePopupEnabled?.(),
       layersOpen: app.layerPanel ? !app.layerPanel.isSidebarCollapsed() : false,
       tableOpen: app.attributeTable ? !app.attributeTable.isCollapsed : false,

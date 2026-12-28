@@ -24,8 +24,8 @@ const flat = (tab) => tab.grupos.flatMap(g => g.itens.flatMap(i => [i, ...(i.fil
 // ---- Conteúdo reorganizado ------------------------------------------------
 {
   const projeto = flat(buildProjectTab()).map(i => i.id);
-  for (const id of ['btn-manual-save', 'btn-undo', 'btn-redo', 'btn-fit', 'btn-toggle-snap', 'btn-toggle-autozoom',
-    'btn-toggle-popup', 'btn-open-adv-search', 'btn-open-account']) {
+  for (const id of ['btn-manual-save', 'btn-undo', 'btn-redo', 'btn-fit', 'btn-toggle-snap',
+    'btn-toggle-popup', 'btn-open-preferences', 'btn-open-adv-search', 'btn-open-account']) {
     assert(projeto.includes(id), `${id} na aba Projeto`);
   }
   const dados = flat(buildDataTab()).map(i => i.id);
@@ -52,13 +52,13 @@ const flat = (tab) => tab.grupos.flatMap(g => g.itens.flatMap(i => [i, ...(i.fil
   assert.strictEqual(vazio['btn-toggle-popup'].ativo, false);
   assert.strictEqual(vazio['btn-toggle-popup'].rotulo, 'Balão: Off');
 
-  const cheio = computeViewState({ history: { undo: 3, redo: 1 }, snap: true, autoZoom: true, popupEnabled: true, layersOpen: true, tableOpen: true });
+  const cheio = computeViewState({ history: { undo: 3, redo: 1 }, snap: true, popupEnabled: true, layersOpen: true, tableOpen: true });
   assert.strictEqual(cheio['btn-undo'].disabled, false);
   assert.strictEqual(cheio['btn-redo'].disabled, false);
   const desenhando = computeViewState({ history: { undo: 0, redo: 2 }, isDrawing: true });
   assert.strictEqual(desenhando['btn-undo'].disabled, false, 'desenhando: desfazer vértice fica habilitado');
   assert.strictEqual(desenhando['btn-redo'].disabled, true, 'desenhando: refazer do projeto fica bloqueado');
-  for (const id of ['btn-toggle-snap', 'btn-toggle-autozoom', 'btn-toggle-popup', 'btn-toggle-layers', 'btn-toggle-table']) {
+  for (const id of ['btn-toggle-snap', 'btn-toggle-popup', 'btn-toggle-layers', 'btn-toggle-table']) {
     assert.strictEqual(cheio[id].ativo, true, `${id} ativo`);
   }
   assert.strictEqual(cheio['btn-toggle-popup'].rotulo, 'Balão: On');

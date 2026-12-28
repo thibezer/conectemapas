@@ -40,6 +40,7 @@ export class HeaderBar {
     this.onToggleLabels = options.onToggleLabels || (() => {});
     this.onOpenAccount = options.onOpenAccount || (() => {});
     this.onOpenProject = options.onOpenProject || (() => {});
+    this.onOpenPreferences = options.onOpenPreferences || (() => {});
     this.onModifyAction = options.onModifyAction || (() => {});
     this.onViewAction = options.onViewAction || (() => {});
     this.onExperimentalAction = options.onExperimentalAction || (() => {});
@@ -324,6 +325,7 @@ export class HeaderBar {
       'btn-open-print-composer': () => this.onOpenPrintComposer(),
       'btn-canvas-quality': () => this.onCycleCanvasQuality(),
       'btn-toggle-labels': () => this.onToggleLabels(),
+      'btn-open-preferences': () => this.onOpenPreferences(),
       'btn-open-import-export': () => abrirModal('modal-import-export'),
       'btn-open-share': () => abrirModal('modal-share')
     };
