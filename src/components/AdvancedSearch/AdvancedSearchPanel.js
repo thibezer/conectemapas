@@ -1,9 +1,9 @@
 /* ==========================================================================
    ConecteMapas - AdvancedSearchPanel
    Janela flutuante de Busca Avançada: construtor visual de critérios (E/OU/NÃO,
-   grupos aninhados), contagem ao vivo, seleção dos resultados e ações em lote
-   (mover de camada, aplicar cores, bloquear, ocultar, excluir). A lógica fica em
-   FeatureQuery e BatchActions; este componente só monta a interface.
+   grupos aninhados), contagem ao vivo, filtros salvos inline com confirmação,
+   seleção de resultados e ações em lote. A lógica de consulta fica em
+   FeatureQuery e as mutações em BatchActions.
    ========================================================================== */
 
 import './AdvancedSearchPanel.css';
@@ -15,12 +15,37 @@ const STORAGE_PREFIX = 'cm-adv-search:';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** Persistência local de filtros salvos por projeto. */
+const SavedFilters = {
+  key(app) { return STORAGE_PREFIX + (app?.projectId || 'projeto_padrao'); },
+  load(app) {
+    try {
+      const list = JSON.parse(localStorage.getItem(this.key(app)) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  },
+  store(app, list) {
+    try { localStorage.setItem(this.key(app), JSON.stringify(list)); } catch { /* armazenamento indisponível */ }
+  },
+  save(app, name, scope, query) {
+    const list = this.load(app).filter(s => s.name !== name);
+    list.push({ name, scope, query: JSON.parse(JSON.stringify(query)) });
+    this.store(app, list);
+  },
+  remove(app, index) {
+    const list = this.load(app);
+    if (index < 0 || index >= list.length) return;
+    list.splice(index, 1);
+    this.store(app, list);
+  }
+};
+
 export class AdvancedSearchPanel {
   /**
    * @param {Object} options
    * @param {Function} options.getApp retorna o app (features, layers, mapEngine...)
-   * @param {Object} options.actions { select(ids, mode), zoom(ids), moveToLayer(ids, layerId, opts), applyColors(ids, colors),
-   *   setLocked(ids, bool), setVisible(ids, bool), remove(ids) }
+   * @param {Object} options.actions { select(ids, mode), zoom(ids), showInTable(ids), moveToLayer(ids, layerId, opts),
+   *   applyColors(ids, colors), setLocked(ids, bool), setVisible(ids, bool), remove(ids) }
    */
   constructor(options = {}) {
     this.getApp = options.getApp || (() => null);
@@ -28,11 +53,14 @@ export class AdvancedSearchPanel {
     this.root = null;
     this.query = AdvancedSearchPanel.emptyQuery();
     this.scope = 'all';
-    this.liveHighlight = true;
+    this.liveHighlight = false;
     this.results = { ids: [], total: 0 };
+    this._selectedSavedIndex = '';
+    this._savePromptOpen = false;
+    this._deleteConfirmIndex = null;
     this._timer = null;
+    this._refreshTimer = null;
     this._runToken = 0;
-    // Construtor de critérios (compartilhado com os filtros das vistas de prancha)
     this.builder = new QueryBuilder({
       getQuery: () => this.query,
       onChange: (structural) => (structural ? this._rerender() : this._scheduleRun())
@@ -63,18 +91,19 @@ export class AdvancedSearchPanel {
     }
     this.root.style.display = 'flex';
     this.render();
-    this.runNow();
-    setTimeout(() => this.root.querySelector('[data-role="value"]')?.focus(), 30);
+    this.runNow({ highlight: false });
+    setTimeout(() => this.root?.querySelector('[data-role="value"]')?.focus(), 30);
   }
 
   close() {
+    this._savePromptOpen = false;
+    this._deleteConfirmIndex = null;
     if (this.root) this.root.style.display = 'none';
   }
 
-  /** Chamado quando features/camadas mudam, para manter contagem e listas atualizadas. */
+  /** Chamado quando feições ou camadas mudam, mantendo contagem e listas em dia. */
   refresh() {
     if (!this.isOpen) return;
-    // Várias mudanças seguidas (ações em lote, importações) viram um único redesenho.
     clearTimeout(this._refreshTimer);
     this._refreshTimer = setTimeout(() => {
       if (!this.isOpen) return;
@@ -83,11 +112,11 @@ export class AdvancedSearchPanel {
     }, 60);
   }
 
-  /** Redesenha o painel sem perder foco, cursor nem rolagem do que o usuário estava editando. */
+  /** Redesenha o painel preservando foco, cursor e rolagem. */
   _renderKeepingState() {
     const root = this.root;
     if (!root) return this.render();
-    const fields = () => [...root.querySelectorAll('input, select, textarea, button')];
+    const fields = () => [...root.querySelectorAll('input, select, textarea, button, ui-botao-primario')];
     const active = document.activeElement;
     const idx = active && root.contains(active) ? fields().indexOf(active) : -1;
     const caret = idx >= 0 && typeof active.selectionStart === 'number'
@@ -106,7 +135,6 @@ export class AdvancedSearchPanel {
     }
   }
 
-  /** True se há ao menos um critério completo (senão a busca vazia selecionaria tudo). */
   _hasActiveCriteria(node = this.query) {
     return QueryBuilder.hasActiveCriteria(node);
   }
@@ -117,78 +145,112 @@ export class AdvancedSearchPanel {
     const app = this.getApp();
     if (!app || !this.root) return;
     const layers = app.layers || [];
+    const targetLayers = layers.filter(l => !l.isGroup);
     const readOnly = document.body.classList.contains('cm-readonly');
-    const saved = this._loadSaved(app);
+    const saved = SavedFilters.load(app);
+    const hasSelectedSaved = this._selectedSavedIndex !== '' && !!saved[Number(this._selectedSavedIndex)];
+    const confirmingDelete = this._deleteConfirmIndex !== null && !!saved[this._deleteConfirmIndex];
 
     this.root.innerHTML = `
       <div class="cm-adv-header" data-role="drag">
-        <span class="cm-adv-title">🔎 Busca Avançada</span>
-        <button class="cm-adv-icon-btn" data-act="close" title="Fechar (Esc)">×</button>
+        <span class="cm-adv-title">Busca avançada</span>
+        <ui-botao-primario inline variante="ghost" data-act="close" title="Fechar (Esc)" aria-label="Fechar busca avançada" class="cm-adv-close">×</ui-botao-primario>
       </div>
       <div class="cm-adv-body">
-        <div class="cm-adv-row cm-adv-toprow">
-          <label class="cm-adv-lbl" for="cm-adv-scope">Buscar em</label>
-          <select id="cm-adv-scope" class="cm-native-select" data-role="scope">
-            <option value="all" ${this.scope === 'all' ? 'selected' : ''}>Todo o projeto</option>
-            <option value="visible" ${this.scope === 'visible' ? 'selected' : ''}>Só camadas visíveis</option>
-            <option value="activeLayer" ${this.scope === 'activeLayer' ? 'selected' : ''}>Só a camada ativa</option>
-          </select>
-          <select class="cm-native-select" data-role="saved" title="Filtros salvos">
-            <option value="">Filtros salvos…</option>
-            ${saved.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}
-          </select>
-          <button class="cm-adv-btn" data-act="save-filter" title="Salvar esta busca">💾</button>
-          <button class="cm-adv-btn" data-act="del-filter" title="Excluir o filtro salvo escolhido">🗑</button>
-        </div>
-
-        <div class="cm-adv-query">${this.builder.render(app)}</div>
-
-        <div class="cm-adv-resultbar">
-          <span class="cm-adv-count" id="cm-adv-count" aria-live="polite"></span>
-          <label class="cm-adv-check" title="Seleciona os resultados no mapa enquanto você edita a busca (até ${MAX_LIVE_HIGHLIGHT} feições)">
-            <input type="checkbox" data-role="live" ${this.liveHighlight ? 'checked' : ''}> destacar ao digitar
-          </label>
-        </div>
-        <div class="cm-adv-errors" id="cm-adv-errors"></div>
-
-        <div class="cm-adv-actions">
-          <div class="cm-adv-row">
-            <button class="cm-adv-btn primary" data-act="select">Selecionar</button>
-            <button class="cm-adv-btn" data-act="select-add">+ À seleção</button>
-            <button class="cm-adv-btn" data-act="select-sub">− Da seleção</button>
-            <button class="cm-adv-btn" data-act="zoom">Zoom</button>
-            <button class="cm-adv-btn" data-act="table" title="Mostrar só os resultados na Tabela de Atributos">Ver na tabela</button>
+        <div class="cm-adv-section">
+          <div class="cm-adv-row cm-adv-toprow">
+            <span class="cm-adv-lbl">Buscar em</span>
+            <select id="cm-adv-scope" class="cm-native-select" data-role="scope" aria-label="Escopo da busca">
+              <option value="all" ${this.scope === 'all' ? 'selected' : ''}>Todo o projeto</option>
+              <option value="visible" ${this.scope === 'visible' ? 'selected' : ''}>Só camadas visíveis</option>
+              <option value="activeLayer" ${this.scope === 'activeLayer' ? 'selected' : ''}>Só a camada ativa</option>
+            </select>
+            <select class="cm-native-select cm-adv-saved-select" data-role="saved" aria-label="Filtros salvos">
+              <option value="">Filtros salvos</option>
+              ${saved.map((s, i) => `<option value="${i}" ${String(i) === String(this._selectedSavedIndex) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+            </select>
+            <ui-botao-primario inline variante="secundario" data-act="open-save" title="Salvar esta busca">Salvar</ui-botao-primario>
+            <ui-botao-primario inline variante="ghost" data-act="ask-del-filter" title="Excluir filtro salvo" ${hasSelectedSaved ? '' : 'disabled'}>Excluir</ui-botao-primario>
           </div>
-          <fieldset class="cm-adv-fs" ${readOnly ? 'disabled' : ''}>
-            <legend>Mover resultados para camada</legend>
-            <div class="cm-adv-row">
-              <select class="cm-native-select" data-role="target-layer" aria-label="Camada de destino">
-                ${layers.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}
-              </select>
-              <label class="cm-adv-check"><input type="checkbox" data-role="inherit"> adotar cor da camada</label>
-              <button class="cm-adv-btn primary" data-act="move">Mover</button>
+          ${this._savePromptOpen ? `
+          <div class="cm-adv-inline-confirm">
+            <input class="cm-adv-input" type="text" data-role="save-name" placeholder="Nome do filtro" aria-label="Nome do filtro" maxlength="60">
+            <ui-botao-primario inline variante="primary" data-act="confirm-save">Confirmar</ui-botao-primario>
+            <ui-botao-primario inline variante="ghost" data-act="cancel-save">Cancelar</ui-botao-primario>
+          </div>` : ''}
+          ${confirmingDelete ? `
+          <div class="cm-adv-inline-confirm cm-adv-inline-danger">
+            <span class="cm-adv-confirm-text">Excluir o filtro "${esc(saved[this._deleteConfirmIndex].name)}"?</span>
+            <ui-botao-primario inline variante="primary" data-act="confirm-del-filter" class="cm-adv-danger-btn">Excluir</ui-botao-primario>
+            <ui-botao-primario inline variante="ghost" data-act="cancel-del-filter">Cancelar</ui-botao-primario>
+          </div>` : ''}
+        </div>
+
+        <div class="cm-adv-section">
+          <div class="cm-adv-query">${this.builder.render(app)}</div>
+          <div class="cm-adv-resultbar">
+            <span class="cm-adv-count" id="cm-adv-count" aria-live="polite"></span>
+            <div class="cm-adv-check-wrap" title="Seleciona os resultados no mapa enquanto você edita a busca (até ${MAX_LIVE_HIGHLIGHT} feições)">
+              <input id="cm-adv-live" type="checkbox" data-role="live" ${this.liveHighlight ? 'checked' : ''}>
+              <label for="cm-adv-live">Destacar ao digitar</label>
             </div>
-          </fieldset>
-          <fieldset class="cm-adv-fs" ${readOnly ? 'disabled' : ''}>
-            <legend>Aplicar cores aos resultados</legend>
-            <div class="cm-adv-row">
-              <label class="cm-adv-check"><input type="checkbox" data-role="use-fill" checked>
-                Preench. <input type="color" data-role="fill" value="#00e08a" aria-label="Cor de preenchimento"></label>
-              <label class="cm-adv-check"><input type="checkbox" data-role="use-stroke" checked>
-                Traço <input type="color" data-role="stroke" value="#ffffff" aria-label="Cor do traço"></label>
-              <button class="cm-adv-btn primary" data-act="paint">Aplicar</button>
+          </div>
+          <div class="cm-adv-errors" id="cm-adv-errors" aria-live="polite"></div>
+        </div>
+
+        <div class="cm-adv-section">
+          <span class="cm-adv-section-title">Seleção e visualização</span>
+          <div class="cm-adv-row">
+            <ui-botao-primario inline variante="primary" data-act="select" data-needs-results="1">Selecionar</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="select-add" data-needs-results="1">+ À seleção</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="select-sub" data-needs-results="1">− Da seleção</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="zoom" data-needs-results="1">Zoom</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="table" data-needs-results="1" title="Mostrar só os resultados na Tabela de Atributos">Ver na tabela</ui-botao-primario>
+          </div>
+        </div>
+
+        <div class="cm-adv-section">
+          <span class="cm-adv-section-title">Mover para camada</span>
+          <div class="cm-adv-row">
+            <select class="cm-native-select cm-adv-layer-select" data-role="target-layer" aria-label="Camada de destino" ${readOnly || targetLayers.length === 0 ? 'disabled' : ''}>
+              ${targetLayers.length
+                ? targetLayers.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')
+                : '<option value="">Nenhuma camada disponível</option>'}
+            </select>
+            <div class="cm-adv-check-wrap">
+              <input id="cm-adv-inherit" type="checkbox" data-role="inherit" ${readOnly || targetLayers.length === 0 ? 'disabled' : ''}>
+              <label for="cm-adv-inherit">Adotar cor da camada</label>
             </div>
-          </fieldset>
-          <fieldset class="cm-adv-fs" ${readOnly ? 'disabled' : ''}>
-            <legend>Outras ações nos resultados</legend>
-            <div class="cm-adv-row">
-              <button class="cm-adv-btn" data-act="lock">Bloquear</button>
-              <button class="cm-adv-btn" data-act="unlock">Desbloquear</button>
-              <button class="cm-adv-btn" data-act="hide">Ocultar</button>
-              <button class="cm-adv-btn" data-act="show">Mostrar</button>
-              <button class="cm-adv-btn danger" data-act="delete">Excluir</button>
+            <ui-botao-primario inline variante="primary" data-act="move" data-needs-results="1" data-needs-write="1" data-needs-layer="1">Mover</ui-botao-primario>
+          </div>
+        </div>
+
+        <div class="cm-adv-section">
+          <span class="cm-adv-section-title">Aplicar cores</span>
+          <div class="cm-adv-row">
+            <div class="cm-adv-check-wrap">
+              <input id="cm-adv-use-fill" type="checkbox" data-role="use-fill" checked ${readOnly ? 'disabled' : ''}>
+              <label for="cm-adv-use-fill">Preenchimento</label>
+              <input type="color" data-role="fill" value="#00e08a" aria-label="Cor de preenchimento" ${readOnly ? 'disabled' : ''}>
             </div>
-          </fieldset>
+            <div class="cm-adv-check-wrap">
+              <input id="cm-adv-use-stroke" type="checkbox" data-role="use-stroke" checked ${readOnly ? 'disabled' : ''}>
+              <label for="cm-adv-use-stroke">Traço</label>
+              <input type="color" data-role="stroke" value="#ffffff" aria-label="Cor do traço" ${readOnly ? 'disabled' : ''}>
+            </div>
+            <ui-botao-primario inline variante="primary" data-act="paint" data-needs-results="1" data-needs-write="1">Aplicar</ui-botao-primario>
+          </div>
+        </div>
+
+        <div class="cm-adv-section">
+          <span class="cm-adv-section-title">Outras ações</span>
+          <div class="cm-adv-row">
+            <ui-botao-primario inline variante="secundario" data-act="lock" data-needs-results="1" data-needs-write="1">Bloquear</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="unlock" data-needs-results="1" data-needs-write="1">Desbloquear</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="hide" data-needs-results="1" data-needs-write="1">Ocultar</ui-botao-primario>
+            <ui-botao-primario inline variante="secundario" data-act="show" data-needs-results="1" data-needs-write="1">Mostrar</ui-botao-primario>
+            <ui-botao-primario inline variante="ghost" data-act="delete" data-needs-results="1" data-needs-write="1" class="cm-adv-danger-text">Excluir</ui-botao-primario>
+          </div>
         </div>
       </div>`;
     this._updateResultUi();
@@ -198,19 +260,18 @@ export class AdvancedSearchPanel {
 
   _scheduleRun() {
     clearTimeout(this._timer);
-    // Com muitas feições, espera mais o usuário parar de digitar
     const n = this.getApp()?.features?.length || 0;
     this._timer = setTimeout(() => this.runNow(), n > 50000 ? 400 : n > 10000 ? 250 : 140);
   }
 
-  /** Executa em fatias; uma nova execução cancela a anterior (a digitação nunca trava). */
+  /** Executa em fatias; uma nova execução cancela a anterior para não travar a digitação. */
   async runNow({ highlight = true } = {}) {
     clearTimeout(this._timer);
     const app = this.getApp();
     if (!app) return;
     const token = ++this._runToken;
     const total = app.features?.length || 0;
-    if (total > 5000) this._setCount('Buscando…');
+    if (total > 5000) this._setCount('Buscando...');
     const r = await FeatureQuery.runAsync(app.features, this.query, {
       layers: app.layers, scope: this.scope, activeLayerId: app.activeLayerId,
       isCancelled: () => token !== this._runToken || !this.root
@@ -228,18 +289,32 @@ export class AdvancedSearchPanel {
     if (el) el.textContent = text;
   }
 
+  _setDisabled(el, disabled) {
+    el.disabled = disabled;
+    if (disabled) el.setAttribute('disabled', '');
+    else el.removeAttribute('disabled');
+  }
+
   _updateResultUi() {
     if (!this.root) return;
+    const app = this.getApp();
     const n = this.results.ids.length;
+    const readOnly = document.body.classList.contains('cm-readonly');
+    const hasTargetLayer = (app?.layers || []).some(l => !l.isGroup);
     const countEl = this.root.querySelector('#cm-adv-count');
     if (countEl) countEl.textContent = `${n.toLocaleString('pt-BR')} de ${this.results.total.toLocaleString('pt-BR')} feições`;
     const errors = FeatureQuery.validate(this.query);
     const errEl = this.root.querySelector('#cm-adv-errors');
-    if (errEl) errEl.innerHTML = errors.map(e => `<div>⚠ ${esc(e.message)}</div>`).join('');
-    this.root.querySelectorAll('.cm-adv-actions [data-act]').forEach(b => { b.disabled = n === 0; });
+    if (errEl) errEl.innerHTML = errors.map(e => `<div>${esc(e.message)}</div>`).join('');
+    this.root.querySelectorAll('[data-needs-results]').forEach(btn => {
+      const blocked = n === 0
+        || (btn.hasAttribute('data-needs-write') && readOnly)
+        || (btn.hasAttribute('data-needs-layer') && !hasTargetLayer);
+      this._setDisabled(btn, blocked);
+    });
   }
 
-  async _doAction(act, btn) {
+  async _doAction(act) {
     const ids = this.results.ids.slice();
     if (ids.length === 0) return;
     const q = (sel) => this.root.querySelector(sel);
@@ -250,11 +325,15 @@ export class AdvancedSearchPanel {
       case 'select-sub': return a.select?.(ids, 'subtract');
       case 'zoom': return a.zoom?.(ids);
       case 'table': return a.showInTable?.(ids);
-      case 'move': return this._afterBatch(a.moveToLayer?.(ids, q('[data-role="target-layer"]').value, { inheritColor: q('[data-role="inherit"]').checked }));
+      case 'move': {
+        const layerId = q('[data-role="target-layer"]')?.value;
+        if (!layerId) return null;
+        return this._afterBatch(a.moveToLayer?.(ids, layerId, { inheritColor: !!q('[data-role="inherit"]')?.checked }));
+      }
       case 'paint': {
         const colors = {};
-        if (q('[data-role="use-fill"]').checked) colors.fillColor = q('[data-role="fill"]').value;
-        if (q('[data-role="use-stroke"]').checked) colors.strokeColor = q('[data-role="stroke"]').value;
+        if (q('[data-role="use-fill"]')?.checked) colors.fillColor = q('[data-role="fill"]').value;
+        if (q('[data-role="use-stroke"]')?.checked) colors.strokeColor = q('[data-role="stroke"]').value;
         return this._afterBatch(a.applyColors?.(ids, colors));
       }
       case 'lock': return this._afterBatch(a.setLocked?.(ids, true));
@@ -266,22 +345,9 @@ export class AdvancedSearchPanel {
     }
   }
 
-  /** Após uma ação em lote os dados mudaram: recalcula resultados sem perder a busca. */
   _afterBatch() {
     this.render();
     this.runNow({ highlight: false });
-  }
-
-  // ---------- Filtros salvos ----------
-
-  _storageKey(app) { return STORAGE_PREFIX + (app.projectId || 'projeto_padrao'); }
-
-  _loadSaved(app) {
-    try { return JSON.parse(localStorage.getItem(this._storageKey(app)) || '[]'); } catch { return []; }
-  }
-
-  _storeSaved(app, list) {
-    try { localStorage.setItem(this._storageKey(app), JSON.stringify(list)); } catch { /* armazenamento indisponível */ }
   }
 
   // ---------- Eventos ----------
@@ -291,13 +357,17 @@ export class AdvancedSearchPanel {
 
     root.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
-      if (!btn || btn.disabled) return;
+      if (!btn || btn.disabled || btn.hasAttribute('disabled')) return;
       const act = btn.dataset.act;
       if (act === 'close') return this.close();
       if (this.builder.handleClick(e)) return;
-      if (act === 'save-filter') return this._saveFilter();
-      if (act === 'del-filter') return this._deleteFilter();
-      this._doAction(act, btn);
+      if (act === 'open-save') return this._openSavePrompt();
+      if (act === 'cancel-save') { this._savePromptOpen = false; return this.render(); }
+      if (act === 'confirm-save') return this._confirmSaveFilter();
+      if (act === 'ask-del-filter') return this._askDeleteFilter();
+      if (act === 'cancel-del-filter') { this._deleteConfirmIndex = null; return this.render(); }
+      if (act === 'confirm-del-filter') return this._confirmDeleteFilter();
+      this._doAction(act);
     });
 
     root.addEventListener('change', (e) => {
@@ -312,8 +382,18 @@ export class AdvancedSearchPanel {
     root.addEventListener('input', (e) => this.builder.handleInput(e));
 
     root.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); this.close(); }
-      else if (e.key === 'Enter' && e.target.matches('.cm-adv-input')) { e.preventDefault(); this._doAction('select'); }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (this._savePromptOpen) { this._savePromptOpen = false; return this.render(); }
+        if (this._deleteConfirmIndex !== null) { this._deleteConfirmIndex = null; return this.render(); }
+        this.close();
+      } else if (e.key === 'Enter' && e.target.matches('[data-role="save-name"]')) {
+        e.preventDefault();
+        this._confirmSaveFilter();
+      } else if (e.key === 'Enter' && e.target.matches('.cm-adv-input')) {
+        e.preventDefault();
+        this._doAction('select');
+      }
     });
 
     this._makeDraggable();
@@ -324,36 +404,56 @@ export class AdvancedSearchPanel {
     this._scheduleRun();
   }
 
-  _saveFilter() {
+  // ---------- Filtros salvos (inline, sem prompt nativo) ----------
+
+  _openSavePrompt() {
+    this._deleteConfirmIndex = null;
+    this._savePromptOpen = true;
+    this.render();
+    setTimeout(() => this.root?.querySelector('[data-role="save-name"]')?.focus(), 20);
+  }
+
+  _confirmSaveFilter() {
+    const input = this.root?.querySelector('[data-role="save-name"]');
+    const name = (input?.value || '').trim();
+    if (!name) {
+      input?.focus();
+      return;
+    }
     const app = this.getApp();
-    const name = (window.prompt('Nome do filtro:') || '').trim();
-    if (!name) return;
-    const list = this._loadSaved(app).filter(s => s.name !== name);
-    list.push({ name, scope: this.scope, query: JSON.parse(JSON.stringify(this.query)) });
-    this._storeSaved(app, list);
+    SavedFilters.save(app, name, this.scope, this.query);
+    const list = SavedFilters.load(app);
+    const idx = list.findIndex(s => s.name === name);
+    this._selectedSavedIndex = idx >= 0 ? String(idx) : '';
+    this._savePromptOpen = false;
     this.render();
   }
 
   _loadFilter(index) {
-    if (index === '') return;
+    this._deleteConfirmIndex = null;
+    this._selectedSavedIndex = index;
+    if (index === '') return this.render();
     const app = this.getApp();
-    const item = this._loadSaved(app)[Number(index)];
+    const item = SavedFilters.load(app)[Number(index)];
     if (!item) return;
     this.query = JSON.parse(JSON.stringify(item.query));
     this.scope = item.scope || 'all';
     this.render();
-    this.runNow();
-    const sel = this.root.querySelector('[data-role="saved"]');
-    if (sel) sel.value = index;
+    this.runNow({ highlight: false });
   }
 
-  _deleteFilter() {
-    const app = this.getApp();
-    const sel = this.root.querySelector('[data-role="saved"]');
-    if (!sel || sel.value === '') return;
-    const list = this._loadSaved(app);
-    list.splice(Number(sel.value), 1);
-    this._storeSaved(app, list);
+  _askDeleteFilter() {
+    if (this._selectedSavedIndex === '') return;
+    this._savePromptOpen = false;
+    this._deleteConfirmIndex = Number(this._selectedSavedIndex);
+    this.render();
+  }
+
+  _confirmDeleteFilter() {
+    if (this._deleteConfirmIndex === null) return;
+    SavedFilters.remove(this.getApp(), this._deleteConfirmIndex);
+    this._deleteConfirmIndex = null;
+    this._selectedSavedIndex = '';
     this.render();
   }
 
@@ -361,7 +461,7 @@ export class AdvancedSearchPanel {
     const win = this.root;
     win.addEventListener('mousedown', (e) => {
       const handle = e.target.closest('[data-role="drag"]');
-      if (!handle || e.target.closest('button')) return;
+      if (!handle || e.target.closest('button, ui-botao-primario')) return;
       const rect = win.getBoundingClientRect();
       const dx = e.clientX - rect.left;
       const dy = e.clientY - rect.top;
@@ -381,6 +481,7 @@ export class AdvancedSearchPanel {
 
   destroy() {
     clearTimeout(this._timer);
+    clearTimeout(this._refreshTimer);
     this.root?.remove();
     this.root = null;
   }
