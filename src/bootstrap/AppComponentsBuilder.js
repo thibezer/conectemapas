@@ -6,7 +6,7 @@
 import { UIToast } from '@thibezer/ui-components-kit';
 import { AuthService } from '../services/Storage/AuthService.js';
 import { AccessManager } from '../services/Storage/AccessManager.js';
-import { notifyProgress, copyToClipboardWithToast, notifyUndoable } from '../utils/toastHelpers.js';
+import { copyToClipboardWithToast, notifyUndoable } from '../utils/toastHelpers.js';
 import { CanvasMapEngine } from '../services/CanvasMapEngine.js';
 import { StorageService } from '../services/StorageService.js';
 import { SpatialAlgorithms } from '../services/SpatialAlgorithms.js';
@@ -24,6 +24,7 @@ import { SelectionHUD } from '../components/SelectionHUD.js';
 import { MeasureHUD } from '../components/MeasureHUD.js';
 
 import { ProjectActionsController } from '../controllers/ProjectActionsController.js';
+import { SaveController } from '../controllers/SaveController.js';
 import { ShortcutsController } from '../controllers/ShortcutsController.js';
 import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
 import { AppModalsBuilder } from './AppModalsBuilder.js';
@@ -276,65 +277,7 @@ export class AppComponentsBuilder {
         app.projectName = newName;
         app.saveMetadata(true);
       },
-      onSaveProject: async () => {
-        app.saveState(true, { featuresChanged: true });
-        const progress = notifyProgress({
-          titulo: 'Sincronizando com a nuvem',
-          mensagem: `Gravando ${app.features.length} feições...`
-        });
-
-        const pid = app.projectId || 'projeto_padrao';
-        await StorageService.commitDeltas(pid, { waitForCloud: true });
-        await StorageService.flushPendingOfflineDeltas(pid);
-
-        const cursor = StorageService.getSyncCursor(pid);
-        let cloudRes;
-        if (app._cloudProjectMissing || (cursor?.rev || 0) === 0) {
-          cloudRes = await StorageService.saveProjectToCloud({
-            id: pid,
-            name: app.projectName,
-            basemap: app.currentBasemap,
-            layers: app.layers,
-            features: app.features,
-            center: app.mapEngine?.map ? [app.mapEngine.map.getCenter().lat, app.mapEngine.map.getCenter().lng] : [-23.7661, -53.3206],
-            zoom: app.mapEngine?.map ? app.mapEngine.map.getZoom() : 14
-          });
-        } else {
-          const metaOk = await StorageService.syncMetadataToCloud({
-            id: pid,
-            name: app.projectName,
-            basemap: app.currentBasemap,
-            layers: app.layers,
-            featureCount: app.features.length,
-            center: app.mapEngine?.map ? [app.mapEngine.map.getCenter().lat, app.mapEngine.map.getCenter().lng] : [-23.7661, -53.3206],
-            zoom: app.mapEngine?.map ? app.mapEngine.map.getZoom() : 14
-          });
-          await StorageService.waitForCloudPushIdle();
-          const cloudStatus = StorageService.getCloudStatus?.() || {};
-          cloudRes = {
-            success: metaOk !== false && !StorageService.hasPendingOfflineDeltas(),
-            error: cloudStatus.error || null
-          };
-        }
-
-        progress.done();
-        if (cloudRes && cloudRes.success) {
-          UIToast.notificar({
-            tipo: 'sucesso',
-            titulo: 'Projeto salvo na nuvem',
-            mensagem: `${app.features.length} feições sincronizadas. Qualquer pessoa com o link pode visualizar.`,
-            duracao: 3500
-          });
-        } else {
-          UIToast.notificar({
-            tipo: 'alerta',
-            titulo: 'Salvo Apenas Localmente',
-            mensagem: `Salvo no navegador local. Hostinger: ${cloudRes?.error || 'servidor ocupado'}.`,
-            duracao: 4000
-          });
-        }
-        app._updateSyncChip();
-      },
+      onSaveProject: () => SaveController.save(app),
       onOpenPrintComposer: async () => {
         try {
           const composer = await AppModalsBuilder.ensurePrintComposer(app);

@@ -378,6 +378,17 @@ export class HeaderBar {
   }
 
   /**
+   * Atualiza o rótulo e o bloqueio do botão Salvar durante o envio
+   * @param {boolean} busy
+   */
+  setSaveBusy(busy) {
+    this.ribbon?.atualizarItem?.('btn-manual-save', {
+      disabled: !!busy,
+      rotulo: busy ? 'Salvando…' : 'Salvar'
+    });
+  }
+
+  /**
    * Atualiza o rótulo e tooltip do botão de qualidade gráfica do canvas
    * @param {'alta'|'media'|'baixa'} quality
    */

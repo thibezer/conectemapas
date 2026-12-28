@@ -7,6 +7,7 @@
 import { UIToast } from '@thibezer/ui-components-kit';
 import { StorageService } from '../services/StorageService.js';
 import { FeatureVisibility } from '../services/Storage/FeatureVisibility.js';
+import { SaveController } from './SaveController.js';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 
@@ -394,13 +395,7 @@ export class ShortcutsController {
       // Save: Ctrl+S / Cmd+S
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        app.saveState(true, { featuresChanged: true });
-        UIToast.notificar({
-          tipo: 'sucesso',
-          titulo: 'Projeto salvo',
-          mensagem: `${app.features.length} feições gravadas localmente.`,
-          duracao: 1800
-        });
+        SaveController.save(app);
       }
       // Selecionar Tudo: Ctrl+A / Cmd+A
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
