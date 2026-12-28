@@ -24,6 +24,8 @@ export class HeaderBar {
    * @param {Function} options.onToggleLabels - Callback para mostrar/ocultar os rótulos das feições
    * @param {Function} options.onOpenAccount - Callback para abrir modal de conta
    * @param {Function} options.onOpenProject - Callback para abrir o modal de projeto (novo / excluir)
+   * @param {Function} options.onOpenImportExport - Callback para abrir o modal de importar e exportar
+   * @param {Function} options.onOpenShare - Callback para abrir o modal de compartilhamento
    * @param {Function} options.onModifyAction - Callback (id, {anchor}) dos comandos da aba Modificar
    * @param {Function} options.onViewAction - Callback (id) dos botões de histórico, vista do mapa e painéis
    * @param {string} options.accountName - Nome do operador logado
@@ -41,6 +43,8 @@ export class HeaderBar {
     this.onOpenAccount = options.onOpenAccount || (() => {});
     this.onOpenProject = options.onOpenProject || (() => {});
     this.onOpenPreferences = options.onOpenPreferences || (() => {});
+    this.onOpenImportExport = options.onOpenImportExport || (() => {});
+    this.onOpenShare = options.onOpenShare || (() => {});
     this.onModifyAction = options.onModifyAction || (() => {});
     this.onViewAction = options.onViewAction || (() => {});
     this.onExperimentalAction = options.onExperimentalAction || (() => {});
@@ -311,12 +315,6 @@ export class HeaderBar {
    */
   bindRibbon() {
     if (!this.ribbon) return;
-    const abrirModal = (id) => {
-      const modal = document.getElementById(id);
-      if (!modal) return;
-      if (typeof modal.abrir === 'function') modal.abrir();
-      else modal.setAttribute('aberto', '');
-    };
     const acoes = {
       'btn-open-project': () => this.onOpenProject(),
       'btn-manual-save': () => this.onSaveProject(),
@@ -326,8 +324,8 @@ export class HeaderBar {
       'btn-canvas-quality': () => this.onCycleCanvasQuality(),
       'btn-toggle-labels': () => this.onToggleLabels(),
       'btn-open-preferences': () => this.onOpenPreferences(),
-      'btn-open-import-export': () => abrirModal('modal-import-export'),
-      'btn-open-share': () => abrirModal('modal-share')
+      'btn-open-import-export': () => this.onOpenImportExport(),
+      'btn-open-share': () => this.onOpenShare()
     };
     // Troca de aba feita pelo usuário (a automática não emite o evento): para de devolvê-lo à aba anterior
     this.ribbon.addEventListener('ui-aba-change', () => { this._autoSwitched = false; });

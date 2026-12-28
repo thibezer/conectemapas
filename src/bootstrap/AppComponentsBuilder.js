@@ -290,6 +290,8 @@ export class AppComponentsBuilder {
       },
       onOpenProject: () => app.projectModal && app.projectModal.open(),
       onOpenPreferences: () => app.preferencesModal && app.preferencesModal.open(),
+      onOpenImportExport: () => app.importExportModal?.open(),
+      onOpenShare: () => app.shareModal?.open(),
       onProjectNameChange: (newName) => {
         app.projectName = newName;
         app.saveMetadata(true);

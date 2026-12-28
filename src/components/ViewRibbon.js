@@ -18,7 +18,7 @@ const ICONES = {
   popup: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
   buscar: svg('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/>'),
   layout: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>'),
-  importExport: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+  importExport: svg('<path d="M7 16V4m0 0-3 3m3-3 3 3"/><path d="M17 8v12m0 0-3-3m3 3 3-3"/>'),
   conta: svg('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   compartilhar: svg('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
   rotulos: svg('<path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42Z"/><circle cx="7" cy="7" r="1.5"/>'),
@@ -94,7 +94,7 @@ export function buildDataTab() {
         id: 'grp-saida',
         rotulo: 'Saída',
         itens: [
-          { id: 'btn-open-print-composer', rotulo: 'Layout QGIS', icone: ICONES.layout, tamanho: 'grande' }
+          { id: 'btn-open-print-composer', rotulo: 'Impressão', icone: ICONES.layout, tamanho: 'grande', rotuloAcessivel: 'Abrir compositor de pranchas e impressão' }
         ]
       },
       {
@@ -102,7 +102,7 @@ export function buildDataTab() {
         rotulo: 'Painéis',
         itens: [
           { id: 'btn-toggle-layers', rotulo: 'Camadas', icone: ICONES.painelCamadas, tamanho: 'grande', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Mostrar ou ocultar o painel de camadas' },
-          { id: 'btn-toggle-table', rotulo: 'Tabela', icone: ICONES.tabela, tamanho: 'grande', tipo: 'toggle', ativo: false, atalho: 'Ctrl+K', rotuloAcessivel: 'Mostrar ou ocultar a tabela de atributos' }
+          { id: 'btn-toggle-table', rotulo: 'Tabela', icone: ICONES.tabela, tamanho: 'grande', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Mostrar ou ocultar a tabela de atributos (Ctrl+K busca na tabela)' }
         ]
       },
       {

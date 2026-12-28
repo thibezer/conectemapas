@@ -118,7 +118,19 @@ export class ProjectActionsController {
         } else if (parsed.isDwg || fileName.toLowerCase().endsWith('.dwg') || fileName.toLowerCase().endsWith('.dxf')) {
           const cadVer = parsed.version?.versionName || 'AutoCAD CAD';
           const layerTotal = parsed.layers?.length || 1;
-          metaMsg = `${normalized.length} entidades do ${cadVer} importadas em ${layerTotal} camada(s) com conversão UTM SIRGAS 2000.`;
+          const projLabels = {
+            'EPSG:31981': 'SIRGAS 2000 / UTM 21S',
+            'EPSG:31982': 'SIRGAS 2000 / UTM 22S',
+            'EPSG:31983': 'SIRGAS 2000 / UTM 23S',
+            'EPSG:31984': 'SIRGAS 2000 / UTM 24S',
+            'EPSG:31985': 'SIRGAS 2000 / UTM 25S',
+            'EPSG:29192': 'SAD69 / UTM 22S',
+            'EPSG:29193': 'SAD69 / UTM 23S',
+            'EPSG:4326': 'Geográficas (WGS84)'
+          };
+          const projCode = options?.sourceProjection || 'EPSG:31983';
+          const projLabel = projLabels[projCode] || projCode;
+          metaMsg = `${normalized.length} entidades do ${cadVer} importadas em ${layerTotal} camada(s) (${projLabel}).`;
         }
 
         UIToast.notificar({
@@ -136,8 +148,7 @@ export class ProjectActionsController {
         StorageService.commitDeltasDebounced(200, app.projectId);
         app.saveMetadata?.(true);
 
-        const modal = document.getElementById('modal-import-export');
-        if (modal && modal.fechar) modal.fechar();
+        app.importExportModal?.close();
       } else {
         UIToast.notificar({
           tipo: 'alerta',

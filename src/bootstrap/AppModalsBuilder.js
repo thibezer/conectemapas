@@ -75,11 +75,12 @@ export class AppModalsBuilder {
     });
     app.guestNameModal.render(document.getElementById('guest-name-modal-mount'));
 
-    new ImportExportModal({
+    app.importExportModal = new ImportExportModal({
       onExport: (format, options) => ProjectActionsController.handleExport(app, format, options),
       onExportImage: (options) => ProjectActionsController.handleExportImage(app, options),
       onImport: (content, fileName, options) => ProjectActionsController.handleImport(app, content, fileName, options)
-    }).render(document.getElementById('import-export-modal-mount'));
+    });
+    app.importExportModal.render(document.getElementById('import-export-modal-mount'));
 
     app.projectModal = new ProjectModal({
       getProject: () => ({ id: app.projectId, name: app.projectName }),

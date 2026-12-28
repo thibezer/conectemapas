@@ -12,9 +12,25 @@ export class ImportExportModal {
     this.onImport = options.onImport || (() => {});
     this.pendingFiles = null;
     this.selectedScale = 2;
+    this.container = null;
+  }
+
+  open() {
+    const modal = this.container?.querySelector('#modal-import-export');
+    if (!modal) return;
+    if (typeof modal.abrir === 'function') modal.abrir();
+    else modal.setAttribute('aberto', '');
+  }
+
+  close() {
+    const modal = this.container?.querySelector('#modal-import-export');
+    if (!modal) return;
+    if (typeof modal.fechar === 'function') modal.fechar();
+    else modal.removeAttribute('aberto');
   }
 
   render(container) {
+    this.container = container;
     container.innerHTML = `
       <ui-modal id="modal-import-export" titulo="Importar e exportar">
         <div class="cm-ie-content">
@@ -73,7 +89,7 @@ export class ImportExportModal {
             <div id="cm-dropzone" class="cm-ie-dropzone">
               <div class="cm-ie-dropzone-title">Arraste ou clique para selecionar</div>
               <div class="cm-ie-dropzone-hint">DXF, SHP, ZIP, GeoJSON, KML ou CSV</div>
-              <input type="file" id="cm-file-input" accept=".dwg,.dxf,.zip,.shp,.dbf,.prj,.shx,.cpg,.geojson,.json,.kml,.gpx,.csv" multiple style="display: none;" />
+              <input type="file" id="cm-file-input" accept=".dxf,.zip,.shp,.dbf,.prj,.shx,.cpg,.geojson,.json,.kml,.gpx,.csv" multiple style="display: none;" />
             </div>
 
             <div id="cm-shp-file-preview" class="cm-ie-preview">
@@ -226,6 +242,7 @@ export class ImportExportModal {
           }
 
           if (previewBox) previewBox.style.display = 'none';
+          if (fileInput) fileInput.value = '';
           this.pendingFiles = null;
         }
       });
@@ -266,10 +283,12 @@ export class ImportExportModal {
       previewBadges.appendChild(badge);
     });
 
-    if (extCounts.dwg > 0 || extCounts.dxf > 0) {
+    if (extCounts.dwg > 0) {
+      if (cadProjWrapper) cadProjWrapper.style.display = 'none';
+      previewTitle.textContent = 'Formato DWG não suportado — salve como DXF';
+    } else if (extCounts.dxf > 0) {
       if (cadProjWrapper) cadProjWrapper.style.display = 'block';
-      const fileExt = extCounts.dwg > 0 ? 'DWG' : 'DXF';
-      previewTitle.textContent = `AutoCAD .${fileExt}`;
+      previewTitle.textContent = 'AutoCAD .DXF';
     } else {
       if (cadProjWrapper) cadProjWrapper.style.display = 'none';
       if (extCounts.zip > 0) {
