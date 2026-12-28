@@ -64,7 +64,9 @@ assert.strictEqual(booted.activeLayerId, booted.layers[0].id);
 assert.deepStrictEqual(booted.features, []);
 assert.deepStrictEqual(booted._projectSeed.center, [-10, -50]);
 assert.strictEqual(booted._projectSeed.zoom, 11);
-assert.strictEqual(ProjectLifecycle.takeSeed(newId), null, 'semente consumida');
+assert.ok(ProjectLifecycle.peekSeed(newId), 'semente preservada até confirmação da gravação');
+ProjectLifecycle.clearSeed(newId);
+assert.strictEqual(ProjectLifecycle.peekSeed(newId), null, 'semente removida após confirmação');
 
 // 3. Sem semente, um id desconhecido não herda o manifesto de outro projeto
 const other = { projectId: 'desconhecido', projectName: 'Padrão', layers: [...DEFAULT_LAYERS], activeLayerId: 'layer-topografia', features: [], auditLog: [] };

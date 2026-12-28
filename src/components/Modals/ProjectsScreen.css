@@ -156,12 +156,27 @@
   line-height: 1.45;
 }
 
+.cm-ps-create-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 380px;
+  max-width: 480px;
+}
+
 .cm-ps-create-form {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 380px;
-  max-width: 480px;
+}
+
+.cm-ps-create-privacy {
+  font-size: 12px;
+  color: var(--cm-text-2, #a1a1aa);
+}
+
+.cm-ps-create-hint {
+  line-height: 1.4;
 }
 
 .cm-ps-create-input {

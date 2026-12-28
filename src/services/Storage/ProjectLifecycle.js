@@ -100,20 +100,42 @@ export class ProjectLifecycle {
     storage()?.setItem(SEED_PREFIX + projectId, JSON.stringify(seed));
   }
 
-  /** Lê e remove a semente do projeto (null se não houver ou estiver corrompida). */
-  static takeSeed(projectId) {
+  /**
+   * Regra única do modo de privacidade na criação:
+   * - 'local': sem nuvem (só navegador)
+   * - 'offer': logado na nuvem (usuário escolhe se restringe o acesso)
+   * - 'anonymous': nuvem sem login (fica aberto a quem tiver o link)
+   */
+  static getClaimMode({ cloudEnabled = CLOUD_ENABLED, loggedIn = AuthService.isLoggedIn() } = {}) {
+    if (!cloudEnabled) return 'local';
+    return loggedIn ? 'offer' : 'anonymous';
+  }
+
+  /** Lê e valida a semente do projeto sem removê-la (null se não houver ou estiver corrompida). */
+  static peekSeed(projectId) {
     const store = storage();
     if (!store) return null;
     try {
       const raw = store.getItem(SEED_PREFIX + projectId);
       if (!raw) return null;
-      store.removeItem(SEED_PREFIX + projectId);
       const seed = JSON.parse(raw);
       if (!seed || typeof seed.name !== 'string' || !seed.name || !Array.isArray(seed.layers)) return null;
       return seed;
     } catch {
       return null;
     }
+  }
+
+  /** Remove a semente do projeto após gravação confirmada. */
+  static clearSeed(projectId) {
+    try { storage()?.removeItem(SEED_PREFIX + projectId); } catch {}
+  }
+
+  /** Lê e remove a semente do projeto (null se não houver ou estiver corrompida). */
+  static takeSeed(projectId) {
+    const seed = this.peekSeed(projectId);
+    this.clearSeed(projectId);
+    return seed;
   }
 
   /**

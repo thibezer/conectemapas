@@ -58,6 +58,7 @@ export class AppModalsBuilder {
         name: app.projectName,
         featureCount: Array.isArray(app.features) ? app.features.length : 0
       }),
+      getClaimMode: () => ProjectLifecycle.getClaimMode({ cloudEnabled: CLOUD_ENABLED, loggedIn: AuthService.isLoggedIn() }),
       onCreate: (data) => ProjectActionsController.createProject(app, data),
       onRename: (id, name) => ProjectActionsController.renameProject(app, id, name),
       onDelete: (id) => ProjectActionsController.deleteProjectById(app, id),
@@ -82,7 +83,7 @@ export class AppModalsBuilder {
     app.projectModal = new ProjectModal({
       getProject: () => ({ id: app.projectId, name: app.projectName }),
       getDeletePermission: () => ProjectLifecycle.canDelete(app.projectId),
-      getClaimMode: () => (!CLOUD_ENABLED ? 'local' : (AuthService.isLoggedIn() ? 'offer' : 'anonymous')),
+      getClaimMode: () => ProjectLifecycle.getClaimMode({ cloudEnabled: CLOUD_ENABLED, loggedIn: AuthService.isLoggedIn() }),
       onCreate: (data) => ProjectActionsController.createProject(app, data),
       onDelete: () => ProjectActionsController.deleteCurrentProject(app),
       onOpenProjectsScreen: () => app.projectsScreen && app.projectsScreen.open()

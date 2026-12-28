@@ -147,7 +147,7 @@ class ConecteMapasApp {
    */
   applyProjectSeed(seed) {
     if (seed.center && this.mapEngine?.map) this.mapEngine.map.setView(seed.center, seed.zoom || 14, { animate: false });
-    this.saveMetadata(true);
+    this.saveMetadata(true, { center: seed.center, zoom: seed.zoom });
   }
 
   /**
@@ -267,7 +267,7 @@ class ConecteMapasApp {
     AppBootstrapSync.updateSyncChip(this);
   }
 
-  saveMetadata(isImmediate = false) {
+  saveMetadata(isImmediate = false, options = {}) {
     if (this._projectClosed || !this.projectName) return; // sem nome real ainda: nada a gravar
     const payload = {
       id: this.projectId,
@@ -277,9 +277,15 @@ class ConecteMapasApp {
       auditLog: this.auditLog,
       featureCount: this.features.length
     };
+    if (Array.isArray(options.center) && options.center.length === 2 && options.center.every(Number.isFinite)) {
+      payload.center = [...options.center];
+    }
+    if (Number.isFinite(options.zoom)) {
+      payload.zoom = options.zoom;
+    }
 
     if (isImmediate) {
-      StorageService.saveMetadata(payload);
+      StorageService.saveMetadata(payload, options.syncCloud === false ? { syncCloud: false } : undefined);
     } else {
       StorageService.saveMetadataDebounced(payload, 300);
     }

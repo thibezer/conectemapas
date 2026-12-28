@@ -80,6 +80,10 @@ export class ProjectsScreen {
   constructor(options = {}) {
     this.getCurrentProjectId = options.getCurrentProjectId || (() => 'projeto_padrao');
     this.getCurrentProject = options.getCurrentProject || null;
+    this.getClaimMode = options.getClaimMode || (() => ProjectLifecycle.getClaimMode({
+      cloudEnabled: CLOUD_ENABLED,
+      loggedIn: AuthService.isLoggedIn()
+    }));
     this.onCreate = options.onCreate || (async () => {});
     this.onRename = options.onRename || null;
     this.onDelete = options.onDelete || null;
@@ -97,6 +101,7 @@ export class ProjectsScreen {
     this.viewMode = loadSavedViewMode();
     this.query = '';
     this.newName = '';
+    this.claimOnCreate = false;
     this.loading = false;
     this.creating = false;
     this.busyId = '';
@@ -398,6 +403,13 @@ export class ProjectsScreen {
       { id: 'shared', label: `Compartilhados (${counts.shared})` }
     ];
 
+    const claimMode = this.getClaimMode();
+    const claimHtml = {
+      offer: `<ui-checkbox id="cm-ps-claim" label="Tornar-me dono (restringir acesso apenas a convidados)" ${this.claimOnCreate ? 'marcado' : ''}></ui-checkbox>`,
+      anonymous: `<div class="cm-ps-create-hint">Sem login, o projeto fica aberto a quem tiver o link. Entre na sua conta para ser o dono, ou proteja-o depois em Compartilhar.</div>`,
+      local: ''
+    }[claimMode] || '';
+
     this.root.innerHTML = `
       <div class="cm-ps-top">
         <div class="cm-ps-top-left">
@@ -442,14 +454,17 @@ export class ProjectsScreen {
               ? 'Seus projetos salvos neste navegador. Dê um nome e comece um novo levantamento.'
               : 'Crie um mapa novo ou retome seus levantamentos e projetos compartilhados.'}</p>
           </div>
-          <form id="cm-ps-create-form" class="cm-ps-create-form">
-            <div class="cm-ps-create-input">
-              <ui-campo-texto id="cm-ps-new-name" label="" placeholder="Nome do novo projeto (ex: Gleba Santa Maria)..." valor="${this.esc(this.newName)}"></ui-campo-texto>
-            </div>
-            <ui-botao-primario inline id="cm-ps-create" type="submit" variante="primary" ${this.creating ? 'carregando disabled' : ''}>
-              ${ICONS.plus} Criar projeto
-            </ui-botao-primario>
-          </form>
+          <div class="cm-ps-create-wrap">
+            <form id="cm-ps-create-form" class="cm-ps-create-form">
+              <div class="cm-ps-create-input">
+                <ui-campo-texto id="cm-ps-new-name" label="" maxlength="120" placeholder="Nome do novo projeto (ex: Gleba Santa Maria)..." valor="${this.esc(this.newName)}"></ui-campo-texto>
+              </div>
+              <ui-botao-primario inline id="cm-ps-create" type="submit" variante="primary" ${this.creating ? 'carregando disabled' : ''}>
+                ${ICONS.plus} Criar projeto
+              </ui-botao-primario>
+            </form>
+            ${claimHtml ? `<div class="cm-ps-create-privacy">${claimHtml}</div>` : ''}
+          </div>
         </div>
 
         <div class="cm-ps-controls">
@@ -652,6 +667,13 @@ export class ProjectsScreen {
     };
     newNameInput?.addEventListener('ui-input', syncNewName);
     newNameInput?.addEventListener('input', syncNewName);
+
+    const claimBox = this.root.querySelector('#cm-ps-claim');
+    const syncClaim = (e) => {
+      this.claimOnCreate = Boolean(e.detail?.marcado ?? e.target?.marcado ?? e.target?.checked);
+    };
+    claimBox?.addEventListener('ui-change', syncClaim);
+    claimBox?.addEventListener('change', syncClaim);
 
     this.root.querySelector('#cm-ps-create-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -867,8 +889,10 @@ export class ProjectsScreen {
     this._renderContent();
     try {
       const name = clean || await ProjectLifecycle.suggestName();
-      await this.onCreate({ name, claim: CLOUD_ENABLED && AuthService.isLoggedIn() });
+      const claim = this.getClaimMode() === 'offer' && Boolean(this.claimOnCreate);
+      await this.onCreate({ name, claim });
       this.newName = '';
+      this.claimOnCreate = false;
     } catch (err) {
       this.error = err.message || 'Falha ao criar projeto.';
     } finally {

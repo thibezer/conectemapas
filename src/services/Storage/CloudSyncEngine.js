@@ -597,6 +597,7 @@ export class CloudSyncEngine {
         AccessManager.handleDenied(projId, res.status, await res.json().catch(() => null));
         this._setLayerDirty(dirtyProjectId, false);
         _cloudStatus.error = 'Sem permissão de edição neste projeto';
+        return false;
       } else if (res.ok) {
         _cloudStatus.connected = true;
         _cloudStatus.lastSyncedAt = new Date().toISOString();
@@ -605,10 +606,13 @@ export class CloudSyncEngine {
         _layerBaseline.set(projId, baselineFrom(sentLayers, _layerBaseline.get(projId)));
         // Só limpa se nenhuma edição mais nova ficou na fila durante o envio
         if (!_cloudMetaDebounceTimer) this._setLayerDirty(dirtyProjectId, false);
+        return true;
       }
+      return false;
     } catch (err) {
       console.warn('[CloudSyncEngine] Falha ao sincronizar metadados:', err);
       _cloudStatus.error = err.message;
+      return false;
     } finally {
       _layerSyncInFlight--;
       _cloudStatus.syncing = false;

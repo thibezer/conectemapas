@@ -58,6 +58,11 @@ export class AppBootstrapSync {
         app.currentBasemap = saved.basemap;
         app._hasLocalBasemap = true; // o mapa base é escolha de cada operador
       }
+      // Semente ainda presente significa que a criação não foi confirmada na nuvem antes do F5
+      const pendingSeed = ProjectLifecycle.peekSeed(app.projectId);
+      if (pendingSeed) {
+        app._projectSeed = pendingSeed;
+      }
       StorageService.markMetadataSynced({
         id: app.projectId,
         name: app.projectName,
@@ -65,8 +70,9 @@ export class AppBootstrapSync {
         layers: app.layers
       });
     } else {
-      // Projeto recém-criado pelo app: nome, camadas e enquadramento vêm da semente
-      const seed = ProjectLifecycle.takeSeed(app.projectId);
+      // Projeto recém-criado pelo app: nome, camadas e enquadramento vêm da semente.
+      // Só é removida em loadStateAsync, após confirmar a gravação.
+      const seed = ProjectLifecycle.peekSeed(app.projectId);
       if (seed) {
         app.projectName = seed.name;
         if (seed.layers.length > 0) {
@@ -184,6 +190,30 @@ export class AppBootstrapSync {
         }
       } catch (e) {
         console.warn('[AppBootstrapSync] Commit de deltas pendentes no boot:', e);
+      }
+
+      // Projeto recém-criado: confirma nome, camadas e enquadramento antes de remover a semente
+      if (app._projectSeed) {
+        const seed = app._projectSeed;
+        const seedPayload = {
+          id: app.projectId,
+          name: app.projectName || seed.name,
+          basemap: app.currentBasemap,
+          layers: app.layers,
+          featureCount: Array.isArray(app.features) ? app.features.length : 0,
+          ...(seed.center ? { center: seed.center } : {}),
+          ...(Number.isFinite(seed.zoom) ? { zoom: seed.zoom } : {})
+        };
+        if (!CLOUD_ENABLED) {
+          ProjectLifecycle.clearSeed(app.projectId);
+          app._projectSeed = null;
+        } else {
+          const synced = await StorageService.syncMetadataToCloud(seedPayload);
+          if (synced) {
+            ProjectLifecycle.clearSeed(app.projectId);
+            app._projectSeed = null;
+          }
+        }
       }
 
       // Auto-cura preventiva: se localmente não há feições, SEMPRE consulta a nuvem
