@@ -318,6 +318,10 @@
   box-shadow: none;
 }
 
+.cm-ps-card.is-menu-open {
+  z-index: 30;
+}
+
 .cm-ps-card.is-busy {
   opacity: 0.7;
   pointer-events: none;

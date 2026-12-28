@@ -558,7 +558,7 @@ export class ProjectsScreen {
     const deleteReady = featCount === 0 || ProjectLifecycle.deletionConfirmed(this.confirmDeleteTyped, p.name);
 
     return `
-      <article class="cm-ps-card ${isCurrent ? 'is-current' : ''} ${isBusy ? 'is-busy' : ''}"
+      <article class="cm-ps-card ${isCurrent ? 'is-current' : ''} ${isBusy ? 'is-busy' : ''} ${isMenuOpen ? 'is-menu-open' : ''}"
                data-project-id="${safeId}"
                style="--cm-card-a:${palette.a}; --cm-card-b:${palette.b}; --cm-card-accent:${palette.accent}">
         <button type="button" class="cm-ps-thumb" data-open-id="${safeId}" title="${isCurrent ? 'Voltar ao mapa aberto' : 'Abrir projeto'}">
