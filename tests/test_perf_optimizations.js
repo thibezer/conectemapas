@@ -1,3 +1,4 @@
+import './_kit_canvas_dom.js';
 import assert from 'assert';
 
 const store = new Map();
@@ -326,7 +327,7 @@ console.log('--- Testando otimizações de performance (cache, lote, R-Tree, laz
   assert.strictEqual(typeof GeoFormats.toShapefileZip, 'function');
   const dxf = '0\nSECTION\n2\nENTITIES\n0\nPOINT\n8\n0\n10\n-47.9\n20\n-15.8\n0\nENDSEC\n0\nEOF';
   const parsed = await GeoFormats.parseCad(dxf, 'point.dxf', { sourceProjection: 'EPSG:4326' });
-  assert.ok(parsed && Array.isArray(parsed.features) && parsed.features.length === 1, 'parseCad lazy deve carregar DwgDxfParser e extrair entidade');
+  assert.ok(parsed && Array.isArray(parsed.features) && parsed.features.length === 1, 'parseCad lazy deve carregar o DxfImporter e extrair entidade');
   const zip = await GeoFormats.toShapefileZip([{
     id: 'shp-1',
     name: 'Area Teste',

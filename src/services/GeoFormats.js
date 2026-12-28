@@ -11,7 +11,7 @@ import { WktConverter } from './GeoFormats/WktConverter.js';
 import { geoWorkerClient } from './Workers/GeoWorkerClient.js';
 
 let _shapefileParserPromise = null;
-let _dwgDxfParserPromise = null;
+let _dxfImporterPromise = null;
 
 async function getShapefileParser() {
   if (!_shapefileParserPromise) {
@@ -25,16 +25,16 @@ async function getShapefileParser() {
   return _shapefileParserPromise;
 }
 
-async function getDwgDxfParser() {
-  if (!_dwgDxfParserPromise) {
-    _dwgDxfParserPromise = import('./CadFormats/DwgDxfParser.js')
-      .then((m) => m.DwgDxfParser)
+async function getDxfImporter() {
+  if (!_dxfImporterPromise) {
+    _dxfImporterPromise = import('./CadFormats/DxfImporter.js')
+      .then((m) => m.DxfImporter)
       .catch((err) => {
-        _dwgDxfParserPromise = null;
+        _dxfImporterPromise = null;
         throw err;
       });
   }
-  return _dwgDxfParserPromise;
+  return _dxfImporterPromise;
 }
 
 export class GeoFormats {
@@ -43,8 +43,8 @@ export class GeoFormats {
   }
 
   static async parseCad(input, fileName = '', options = {}) {
-    const DwgDxfParser = await getDwgDxfParser();
-    return DwgDxfParser.parseCadFile(input, fileName, options);
+    const DxfImporter = await getDxfImporter();
+    return DxfImporter.parseCadFile(input, fileName, options);
   }
 
   static async toShapefileZip(features, projectName = 'conectemapas_export') {
@@ -125,20 +125,20 @@ export class GeoFormats {
 
     // AutoCAD DWG / DXF
     if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
-      const DwgDxfParser = await getDwgDxfParser();
-      return DwgDxfParser.parseCadFile(contentOrFile, fileName, options);
+      const DxfImporter = await getDxfImporter();
+      return DxfImporter.parseCadFile(contentOrFile, fileName, options);
     }
 
     if (lowerName.endsWith('.zip') || lowerName.endsWith('.shp') || lowerName.endsWith('.dbf')) {
       return this.parseShapefile(contentOrFile);
     }
 
-    // Se for buffer e tiver assinatura AC10xx de DWG
+    // Buffer com assinatura de DWG (AC10xx) ou cara de DXF
     if (contentOrFile instanceof ArrayBuffer || (typeof Uint8Array !== 'undefined' && contentOrFile instanceof Uint8Array)) {
-      const DwgDxfParser = await getDwgDxfParser();
-      const version = DwgDxfParser.detectDwgVersion(contentOrFile);
-      if (version.isDwg || version.isDxf) {
-        return DwgDxfParser.parseCadFile(contentOrFile, fileName, options);
+      const inicio = new TextDecoder('ascii').decode(new Uint8Array(contentOrFile).slice(0, 100));
+      if (/^AC1\d{3}|SECTION|HEADER|ENTITIES/.test(inicio)) {
+        const DxfImporter = await getDxfImporter();
+        return DxfImporter.parseCadFile(contentOrFile, fileName, options);
       }
     }
 
@@ -150,8 +150,8 @@ export class GeoFormats {
 
     // Detecção de DXF em texto plano
     if (content.includes('ENTITIES') && content.includes('SECTION')) {
-      const DwgDxfParser = await getDwgDxfParser();
-      return DwgDxfParser.parseDxfAsync(content, options);
+      const DxfImporter = await getDxfImporter();
+      return DxfImporter.parseDxf(content, options);
     }
 
     // GeoJSON ou Projeto ConecteMapas JSON

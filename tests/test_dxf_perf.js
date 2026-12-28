@@ -1,9 +1,10 @@
 import assert from 'assert';
-import { DwgDxfParser } from '../src/services/CadFormats/DwgDxfParser.js';
+import './_kit_canvas_dom.js';
+import { DxfImporter } from '../src/services/CadFormats/DxfImporter.js';
 
-console.log('--- DXF grande: desempenho, ids únicos e parser em fatias ---');
+console.log('--- DXF grande: desempenho, ids únicos e leitor do kit ---');
 
-const N = 30000;
+const N = 30000; // o leitor do app libera o limite padrão do kit
 const parts = ['0\nSECTION\n2\nENTITIES\n'];
 for (let i = 0; i < N; i++) {
   const x = 500000 + (i % 200) * 30;
@@ -14,18 +15,13 @@ parts.push('0\nENDSEC\n0\nEOF\n');
 const dxf = parts.join('');
 
 const t0 = performance.now();
-const sync = DwgDxfParser.parseDxf(dxf, { sourceProjection: 'EPSG:31982' });
+const res = await DxfImporter.parseDxf(dxf, { sourceProjection: 'EPSG:31982' });
 const ms = performance.now() - t0;
-console.log(`  parseDxf: ${sync.features.length} polígonos em ${ms.toFixed(0)}ms`);
-assert.strictEqual(sync.features.length, N);
-// proj4 recriado a cada vértice levava ~100 µs/ponto (30 mil polígonos > 10 s)
+console.log(`  parseDxf: ${res.features.length} polígonos em ${ms.toFixed(0)}ms`);
+assert.strictEqual(res.features.length, N);
 assert.ok(ms < 5000, `parse lento demais: ${ms.toFixed(0)}ms`);
 
-const ids = new Set(sync.features.map(f => f.id));
+const ids = new Set(res.features.map(f => f.id));
 assert.strictEqual(ids.size, N, 'ids de feições CAD devem ser únicos');
-
-const asyncRes = await DwgDxfParser.parseDxfAsync(dxf, { sourceProjection: 'EPSG:31982' });
-assert.strictEqual(asyncRes.features.length, N);
-assert.deepStrictEqual(asyncRes.features[123].coordinates, sync.features[123].coordinates);
 
 console.log('✔ DXF grande OK');

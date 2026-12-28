@@ -9,7 +9,7 @@
       do escritor; coordenadas inválidas nunca entram no projeto.
    5. GeoJSON/KML: MultiPolygon importado por parte; polígono com furo exportado como Polygon.
    6. Impressão: UTM do hemisfério norte, tabela de vértices geodésica, segundos sem "60".
-   7. DXF: parseDxf não lança e projeta as entidades para lat/lng.
+   7. DXF: a leitura (do kit) não lança e projeta as entidades para lat/lng.
    8. CSV pt-BR, DXF (polilinha fechada, arco, bulge, codificação, DWG), GeoJSON crs/MultiPoint,
       Shapefile MultiPoint, KML com furos/MultiGeometry, buffer e deslocamento em metros reais.
    ========================================================================== */
@@ -26,7 +26,8 @@ import { ShpParser } from '../src/services/Shapefile/ShpParser.js';
 import { GeoJsonConverter } from '../src/services/GeoFormats/GeoJsonConverter.js';
 import { KmlConverter } from '../src/services/GeoFormats/KmlConverter.js';
 import { PrintItemsManager as P } from '../src/components/PrintComposer/PrintItemsManager.js';
-import { DwgDxfParser } from '../src/services/CadFormats/DwgDxfParser.js';
+import './_kit_canvas_dom.js';
+import { DxfImporter } from '../src/services/CadFormats/DxfImporter.js';
 import { CsvConverter } from '../src/services/GeoFormats/CsvConverter.js';
 import { installMiniDom } from './_mini_dom.js';
 import { SpatialAlgorithms } from '../src/services/SpatialAlgorithms.js';
@@ -333,7 +334,7 @@ for (const [lat, lon, zone] of [[-15.7939, -47.8828, 23], [-30.03, -51.23, 22], 
   const dxf = (body) => `0\nSECTION\n2\nENTITIES\n${body}0\nENDSEC\n0\nEOF\n`;
   const [e0, n0] = proj4('EPSG:4326', BRAZILIAN_PROJECTIONS['EPSG:31983'], [-47.8828, -15.7939]);
 
-  const result = DwgDxfParser.parseDxf(dxf(
+  const result = await DxfImporter.parseDxf(dxf(
     `0\nPOINT\n8\nMARCOS\n10\n${e0}\n20\n${n0}\n` +
     `0\nLINE\n8\nEIXO\n10\n${e0}\n20\n${n0}\n11\n${e0 + 100}\n21\n${n0}\n` +
     `0\nLWPOLYLINE\n8\nLOTES\n90\n3\n70\n1\n10\n${e0}\n20\n${n0}\n10\n${e0 + 100}\n20\n${n0}\n10\n${e0 + 100}\n20\n${n0 + 100}\n`
@@ -348,7 +349,7 @@ for (const [lat, lon, zone] of [[-15.7939, -47.8828, 23], [-30.03, -51.23, 22], 
   assert.ok(result.features.some(f => f.type === 'Polygon'));
 
   // A projeção escolhida (SAD69) precisa ser a usada: o datum desloca dezenas de metros
-  const sad = DwgDxfParser.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n${e0}\n20\n${n0}\n`), { sourceProjection: 'EPSG:29193' });
+  const sad = await DxfImporter.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n${e0}\n20\n${n0}\n`), { sourceProjection: 'EPSG:29193' });
   assert.ok(Geodesy.distance(sad.features[0].coordinates, point.coordinates) > 50, 'sourceProjection é respeitada');
 }
 
@@ -369,7 +370,7 @@ for (const [lat, lon, zone] of [[-15.7939, -47.8828, 23], [-30.03, -51.23, 22], 
   const utmOf = (c) => proj4('EPSG:4326', BRAZILIAN_PROJECTIONS['EPSG:31983'], [c[1], c[0]]);
 
   // POLYLINE clássica fechada (flag 70 = 1 no cabeçalho): antes virava linha aberta
-  const classic = DwgDxfParser.parseDxf(dxf(
+  const classic = await DxfImporter.parseDxf(dxf(
     `0\nPOLYLINE\n8\nLOTES\n66\n1\n10\n0.0\n20\n0.0\n30\n0.0\n70\n1\n` +
     `0\nVERTEX\n8\nLOTES\n10\n${e0}\n20\n${n0}\n` +
     `0\nVERTEX\n8\nLOTES\n10\n${e0 + 100}\n20\n${n0}\n` +
@@ -378,7 +379,7 @@ for (const [lat, lon, zone] of [[-15.7939, -47.8828, 23], [-30.03, -51.23, 22], 
   assert.strictEqual(classic.features[0].type, 'Polygon', 'POLYLINE fechada vira polígono');
 
   // ARC de 0° a 90°, raio 100: trecho de circunferência (linha), não círculo
-  const arc = DwgDxfParser.parseDxf(dxf(`0\nARC\n8\nCERCA\n10\n${e0}\n20\n${n0}\n40\n100\n50\n0\n51\n90\n`), opts).features[0];
+  const arc = (await DxfImporter.parseDxf(dxf(`0\nARC\n8\nCERCA\n10\n${e0}\n20\n${n0}\n40\n100\n50\n0\n51\n90\n`), opts)).features[0];
   assert.strictEqual(arc.type, 'LineString');
   const [ax0, ay0] = utmOf(arc.coordinates[0]);
   const [ax1, ay1] = utmOf(arc.coordinates[arc.coordinates.length - 1]);
@@ -386,32 +387,32 @@ for (const [lat, lon, zone] of [[-15.7939, -47.8828, 23], [-30.03, -51.23, 22], 
   near(ax1 - e0, 0, 0.01, 'fim do arco em 90°'); near(ay1 - n0, 100, 0.01, 'fim y');
   near(utmOf(arc.coordinates[Math.floor(arc.coordinates.length / 2)])[0] - e0, 100 * Math.SQRT1_2, 1, 'meio do arco a ~45°');
   // ARC que cruza 0° (270° → 90°) varre 180°
-  const arc2 = DwgDxfParser.parseDxf(dxf(`0\nARC\n8\nA\n10\n${e0}\n20\n${n0}\n40\n50\n50\n270\n51\n90\n`), opts).features[0];
+  const arc2 = (await DxfImporter.parseDxf(dxf(`0\nARC\n8\nA\n10\n${e0}\n20\n${n0}\n40\n50\n50\n270\n51\n90\n`), opts)).features[0];
   assert.ok(arc2.coordinates.length > 30, 'arco de 180° amostrado');
 
   // Bulge = 1: semicírculo de diâmetro 100 m entre dois vértices
-  const bulge = DwgDxfParser.parseDxf(dxf(
+  const bulge = (await DxfImporter.parseDxf(dxf(
     `0\nLWPOLYLINE\n8\nC\n90\n2\n70\n0\n10\n${e0}\n20\n${n0}\n42\n1.0\n10\n${e0 + 100}\n20\n${n0}\n`
-  ), opts).features[0];
+  ), opts)).features[0];
   assert.ok(bulge.coordinates.length > 10, 'bulge vira arco amostrado');
   const mid = utmOf(bulge.coordinates[Math.floor(bulge.coordinates.length / 2)]);
   near(Math.abs(mid[1] - n0), 50, 0.5, 'topo do semicírculo a 50 m da corda');
   near(mid[0] - e0, 50, 0.5, 'topo no meio da corda');
 
-  // Codificação: DXF antigo em Windows-1252 mantém os acentos; UTF-8 também
-  const ansiText = '0\nSECTION\n2\nTABLES\n0\nLAYER\n2\nCURVAS_N';
-  const ansi = Uint8Array.from([...ansiText].map(c => c.charCodeAt(0)).concat([0xCD], [...'VEL\n62\n1\n'].map(c => c.charCodeAt(0))));
-  assert.ok(DwgDxfParser.decodeText(ansi.buffer).includes('CURVAS_NÍVEL'), 'Windows-1252');
-  assert.ok(DwgDxfParser.decodeText(new TextEncoder().encode('CURVAS_NÍVEL').buffer).includes('CURVAS_NÍVEL'), 'UTF-8');
+  // Codificação: DXF antigo em Windows-1252 mantém os acentos no nome da camada
+  const comCamada = `0\nSECTION\n2\nENTITIES\n0\nPOINT\n8\nCURVAS_NÍVEL\n10\n${e0}\n20\n${n0}\n0\nENDSEC\n0\nEOF\n`;
+  const ansi = Uint8Array.from([...comCamada].map(c => c.charCodeAt(0)));
+  assert.strictEqual((await DxfImporter.parseDxf(ansi.buffer, opts)).layers[0].name, 'CURVAS_NÍVEL', 'Windows-1252');
+  assert.strictEqual((await DxfImporter.parseDxf(enc(comCamada), opts)).layers[0].name, 'CURVAS_NÍVEL', 'UTF-8');
 
   // DWG binário: erro explicativo, nunca geometria inventada
   const fakeDwg = new Uint8Array(200); fakeDwg.set([...'AC1032'].map(c => c.charCodeAt(0)));
-  assert.throws(() => DwgDxfParser.parseDwg(fakeDwg.buffer), /DXF/);
+  await assert.rejects(DxfImporter.parseDxf(fakeDwg.buffer, opts), /DXF/);
 
   // Coordenadas locais (sem georreferência): erro claro em vez de "latitude 987°"
-  assert.throws(() => DwgDxfParser.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n1234.5\n20\n987.6\n`), opts), /não correspondem à projeção/);
+  await assert.rejects(DxfImporter.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n1234.5\n20\n987.6\n`), opts), /não correspondem à projeção/);
   // Parte válida + parte inválida: importa a válida e conta a outra
-  const mixed = DwgDxfParser.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n${e0}\n20\n${n0}\n0\nPOINT\n8\n0\n10\n12.5\n20\n987.6\n`), opts);
+  const mixed = await DxfImporter.parseDxf(dxf(`0\nPOINT\n8\n0\n10\n${e0}\n20\n${n0}\n0\nPOINT\n8\n0\n10\n12.5\n20\n987.6\n`), opts);
   assert.strictEqual(mixed.features.length, 1); assert.strictEqual(mixed.skipped, 1);
 
   // GeoJSON com crs declarado (UTM 23S) é reprojetado; CRS84/4326 não mexem; desconhecido falha
