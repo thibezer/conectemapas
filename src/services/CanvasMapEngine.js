@@ -24,6 +24,9 @@ import { FeatureStyle } from './FeatureStyle.js';
 import { flattenLayersVisualOrder } from './LayerOrder.js';
 import { vegetationScaleHandle, vegetationTrunkMaxM } from './UrbanGenerator.js';
 import { dropLegacyDerived, isKitBlockType, normalizeLegacyParams, registerUrbanBlocks } from './UrbanBlocks.js';
+import { SNAP_TYPES, DEFAULT_SNAP_TYPES, SNAP_STORAGE_KEY, sanitizeSnapTypes } from './SnapConfig.js';
+
+export { SNAP_TYPES, DEFAULT_SNAP_TYPES };
 
 /** Ferramenta do app -> ferramenta do componente (`select` = nenhuma). */
 const TOOL_TO_KIT = {
@@ -67,31 +70,6 @@ const SPLIT_FAIL_MESSAGE = {
 
 const SVG_MARKER_ICONS = new Set(['tower', 'tree', 'warning', 'water', 'boundary', 'tree_round', 'tree_conifer', 'palm', 'shrub', 'flower', 'grass', 'hedge']);
 
-export const SNAP_TYPES = Object.freeze([
-  'vertice',
-  'intersecao',
-  'centro',
-  'centroGeometrico',
-  'quadrante',
-  'perpendicular',
-  'tangente',
-  'meio',
-  'aresta'
-]);
-
-export const DEFAULT_SNAP_TYPES = Object.freeze({
-  vertice: true,
-  intersecao: true,
-  centro: true,
-  centroGeometrico: false,
-  quadrante: true,
-  perpendicular: true,
-  tangente: true,
-  meio: true,
-  aresta: true
-});
-
-const SNAP_STORAGE_KEY = 'cm_snap_types';
 const HIDDEN_PROPERTIES = new Set([
   'Área (ha)', 'Área (m²)', 'Perímetro', 'Extensão', 'Raio', 'Área Coberta', 'radius', 'raio', 'visible', 'text'
 ]);
@@ -138,6 +116,7 @@ export class CanvasMapEngine {
     this.snapTypes = this._loadSnapTypes();
     this.onSnappingChange = options.onSnappingChange || (() => {});
     this.onSnapTypesChange = options.onSnapTypesChange || (() => {});
+    this.onToggleSnap = options.onToggleSnap || null;
     // Zoom/enquadramento por conta própria (selecionar, importar, abrir projeto). Os botões de enquadrar
     // continuam funcionando sempre. Preferência do operador, guardada neste navegador.
     this.autoZoomEnabled = typeof localStorage !== 'undefined' ? (localStorage.getItem('cm_auto_zoom') !== 'false') : true;
@@ -196,11 +175,14 @@ export class CanvasMapEngine {
 
     // O app já trata a tecla S (atalho + toast + botão da barra); o componente não deve alternar de novo
     host.definirAtalhoSnap(false);
+    this.snappingEnabled = host.snapLigado !== undefined ? Boolean(host.snapLigado) : true;
     if (typeof host.definirTiposSnap === 'function') {
       host.definirTiposSnap(this.snapTypes);
     }
     // Barra da edição de vértices no padrão do app (kit >= 2.48; em versão antiga fica a barra do kit)
-    this._vertexHud = VertexEditHUD.install(host, { alternarSnap: () => this.toggleSnapping() });
+    this._vertexHud = VertexEditHUD.install(host, {
+      alternarSnap: () => (typeof this.onToggleSnap === 'function' ? this.onToggleSnap() : this.toggleSnapping())
+    });
     this._applyPopupMode();
     this._applyLabelsVisible();
     this._updatePopupMargins();
@@ -1155,13 +1137,7 @@ export class CanvasMapEngine {
   }
 
   _sanitizeSnapTypes(raw = {}) {
-    const out = { ...DEFAULT_SNAP_TYPES };
-    if (raw && typeof raw === 'object') {
-      for (const key of SNAP_TYPES) {
-        if (key in raw) out[key] = Boolean(raw[key]);
-      }
-    }
-    return out;
+    return sanitizeSnapTypes(raw);
   }
 
   _loadSnapTypes() {

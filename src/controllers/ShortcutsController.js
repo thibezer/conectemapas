@@ -10,6 +10,7 @@ import { UIToast } from '@thibezer/ui-components-kit';
 import { HistoryController } from './HistoryController.js';
 import { RibbonViewController } from './RibbonViewController.js';
 import { SaveController } from './SaveController.js';
+import { SnapController } from './SnapController.js';
 
 export class ShortcutsController {
   // Fachada fina mantida para compatibilidade com chamadores existentes e testes.
@@ -251,18 +252,7 @@ export class ShortcutsController {
 
         if (key === 's') {
           e.preventDefault();
-          if (app.mapEngine) {
-            const isEnabled = app.mapEngine.toggleSnapping();
-            if (app.drawingToolbar) {
-              app.drawingToolbar.setSnappingEnabled(isEnabled);
-            }
-            UIToast.notificar({
-              tipo: 'info',
-              titulo: isEnabled ? 'Ímã / Snap Ativado' : 'Ímã / Snap Desativado',
-              mensagem: isEnabled ? 'Atração magnética a vértices ligada [S].' : 'Cursor livre de atração magnética [S].',
-              duracao: 1500
-            });
-          }
+          SnapController.toggle(app);
           return;
         }
 

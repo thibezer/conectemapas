@@ -27,6 +27,7 @@ import { ProjectActionsController } from '../controllers/ProjectActionsControlle
 import { SaveController } from '../controllers/SaveController.js';
 import { ShortcutsController } from '../controllers/ShortcutsController.js';
 import { HistoryController } from '../controllers/HistoryController.js';
+import { SnapController } from '../controllers/SnapController.js';
 import { FeatureSyncController } from '../controllers/FeatureSyncController.js';
 import { AppModalsBuilder } from './AppModalsBuilder.js';
 import { SelectionStyleController } from '../controllers/SelectionStyleController.js';
@@ -379,14 +380,7 @@ export class AppComponentsBuilder {
         } else if (action === 'fit') {
           RibbonViewController.fitAll(app);
         } else if (action === 'snap') {
-          const isEnabled = app.mapEngine.toggleSnapping();
-          app.drawingToolbar.setSnappingEnabled(isEnabled);
-          UIToast.notificar({
-            tipo: 'info',
-            titulo: isEnabled ? 'Ímã / Snap Ativado' : 'Ímã / Snap Desativado',
-            mensagem: isEnabled ? 'Atração magnética a vértices ligada [S].' : 'Cursor livre de atração magnética [S].',
-            duracao: 1500
-          });
+          SnapController.toggle(app);
         } else if (action === 'auto-zoom') {
           const isEnabled = app.mapEngine.setAutoZoomEnabled(!app.mapEngine.autoZoomEnabled);
           app.drawingToolbar.setAutoZoomEnabled(isEnabled);
@@ -448,9 +442,9 @@ export class AppComponentsBuilder {
 
     // Configura callbacks do CanvasMapEngine para snapping, eyedropper e split
     if (app.mapEngine) {
+      app.mapEngine.onToggleSnap = () => SnapController.toggle(app);
       app.mapEngine.onSnappingChange = (enabled) => {
-        if (app.drawingToolbar) app.drawingToolbar.setSnappingEnabled(enabled);
-        app.syncRibbon?.();
+        SnapController.syncUI(app, enabled);
       };
       app.mapEngine.onSnapTypesChange = (snapTypes) => {
         if (app.drawingToolbar) app.drawingToolbar.setSnapTypes(snapTypes);
