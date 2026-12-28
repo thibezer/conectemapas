@@ -322,7 +322,6 @@ export class HeaderBar {
       'btn-open-account': () => this.onOpenAccount(),
       'btn-open-adv-search': () => this.onOpenAdvancedSearch(),
       'btn-open-print-composer': () => this.onOpenPrintComposer(),
-      'btn-toggle-popup': () => this.onToggleFeaturePopup(),
       'btn-canvas-quality': () => this.onCycleCanvasQuality(),
       'btn-toggle-labels': () => this.onToggleLabels(),
       'btn-open-import-export': () => abrirModal('modal-import-export'),
@@ -356,13 +355,16 @@ export class HeaderBar {
   }
 
   /**
-   * Atualiza dinamicamente o estado visual do botão de exibição de popup
+   * Atualiza dinamicamente o estado visual do botão de exibição de balão
    * @param {boolean} isEnabled
    */
   updateFeaturePopupMode(isEnabled) {
-    this.ribbon?.atualizarItem?.('btn-toggle-popup', {
-      ativo: !!isEnabled,
-      rotulo: isEnabled ? 'Popup: On' : 'Popup: Off'
+    const popupOn = !!isEnabled;
+    this.syncItems({
+      'btn-toggle-popup': {
+        ativo: popupOn,
+        rotulo: popupOn ? 'Balão: On' : 'Balão: Off'
+      }
     });
   }
 

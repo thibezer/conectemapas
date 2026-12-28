@@ -40,12 +40,30 @@ export class RibbonViewController {
     return Boolean(fitted);
   }
 
+  /**
+   * Alterna o modo automático de balão ao clicar nas formas (fonte única para
+   * ribbon e menu de contexto). Evita aviso falso se o mapa ainda não estiver pronto.
+   */
+  static togglePopupMode(app) {
+    if (!app?.mapEngine?.toggleFeaturePopupEnabled) return false;
+    const isEnabled = app.mapEngine.toggleFeaturePopupEnabled();
+    app.syncRibbon?.();
+    UIToast.notificar({
+      tipo: isEnabled ? 'sucesso' : 'informativo',
+      titulo: 'Balão no Mapa',
+      mensagem: isEnabled ? 'Balão ativado ao clicar nas formas.' : 'Balão desativado ao clicar nas formas.',
+      duracao: 2500
+    });
+    return isEnabled;
+  }
+
   /** Estado atual dos botões de vista, lido direto do app. */
   static getState(app) {
     return computeViewState({
       history: { undo: app.historyUndo?.length || 0, redo: app.historyRedo?.length || 0 },
       snap: app.mapEngine?.snappingEnabled,
       autoZoom: app.mapEngine?.autoZoomEnabled,
+      popupEnabled: app.mapEngine?.isFeaturePopupEnabled?.(),
       layersOpen: app.layerPanel ? !app.layerPanel.isSidebarCollapsed() : false,
       tableOpen: app.attributeTable ? !app.attributeTable.isCollapsed : false,
       isDrawing: HistoryController.isDrawing(app)
@@ -63,6 +81,10 @@ export class RibbonViewController {
     }
     if (id === 'btn-fit') {
       this.fitAll(app);
+      return;
+    }
+    if (id === 'btn-toggle-popup') {
+      this.togglePopupMode(app);
       return;
     }
     if (TOOLBAR_ACTIONS[id]) {

@@ -1028,8 +1028,20 @@ export class CanvasMapEngine {
     const feat = this._featureMap?.get(featureId);
     const ref = this._ref?.(featureId);
     if (!feat || !ref) return;
+    if (feat.visible === false) {
+      UIToast.notificar({
+        tipo: 'alerta',
+        titulo: 'Forma oculta',
+        mensagem: 'Mostre a forma para abrir o balão no mapa.',
+        duracao: 2500
+      });
+      return;
+    }
     this._updatePopupMargins?.();
-    this.host?.selecionarFeicoes?.([ref], false);
+    const alreadyOnlySelected = this.selectedFeatureId === featureId && this.selectedFeatureIds?.size === 1;
+    if (!alreadyOnlySelected) {
+      this.host?.selecionarFeicoes?.([ref], false);
+    }
     this.host?.abrirPopupFeicao?.(ref.camadaId, ref.id);
   }
 

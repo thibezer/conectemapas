@@ -214,9 +214,23 @@ export class AppComponentsBuilder {
             FeatureSyncController.updateFeature(app, updated);
           });
         } else if (action === 'copy-coords') {
-          const c = Array.isArray(feature.coordinates) ? feature.coordinates : [feature.coordinates?.lat, feature.coordinates?.lng];
-          const text = `${Number(c[0]).toFixed(6)}, ${Number(c[1]).toFixed(6)}`;
-          copyToClipboardWithToast(text, 'Coordenadas copiadas');
+          const raw = feature.coordinates;
+          const isFlatPair = Array.isArray(raw) && raw.length >= 2 && Number.isFinite(Number(raw[0])) && Number.isFinite(Number(raw[1]));
+          const isLatLngObj = raw && !Array.isArray(raw) && Number.isFinite(Number(raw.lat)) && Number.isFinite(Number(raw.lng));
+          if (isFlatPair) {
+            copyToClipboardWithToast(`${Number(raw[0]).toFixed(6)}, ${Number(raw[1]).toFixed(6)}`, 'Coordenadas copiadas');
+          } else if (isLatLngObj) {
+            copyToClipboardWithToast(`${Number(raw.lat).toFixed(6)}, ${Number(raw.lng).toFixed(6)}`, 'Coordenadas copiadas');
+          } else if (Array.isArray(raw) && raw.length > 0) {
+            copyToClipboardWithToast(JSON.stringify(raw), 'Coordenadas copiadas');
+          } else {
+            UIToast.notificar({
+              tipo: 'alerta',
+              titulo: 'Sem coordenadas',
+              mensagem: 'Esta forma não possui coordenadas válidas para copiar.',
+              duracao: 2500
+            });
+          }
         }
       },
       onFeatureSelected: (feature) => {
@@ -294,16 +308,6 @@ export class AppComponentsBuilder {
           });
         }
       },
-      onToggleFeaturePopup: () => {
-        const isEnabled = app.mapEngine?.toggleFeaturePopupEnabled();
-        app.headerBar.updateFeaturePopupMode(isEnabled);
-        UIToast.notificar({
-          tipo: isEnabled ? 'sucesso' : 'informativo',
-          titulo: 'Balão de Detalhes',
-          mensagem: isEnabled ? 'Popup ativado ao clicar nas formas.' : 'Popup desativado ao clicar nas formas.',
-          duracao: 2500
-        });
-      },
       onToggleLabels: () => {
         const visible = app.mapEngine?.toggleLabelsVisible();
         app.headerBar?.updateLabelsVisible(visible);
@@ -337,7 +341,6 @@ export class AppComponentsBuilder {
     app.headerBar.render(document.getElementById('header-mount'));
     app.syncRibbon?.();
     if (app.mapEngine) {
-      app.headerBar.updateFeaturePopupMode(app.mapEngine.isFeaturePopupEnabled());
       app.headerBar.updateCanvasQuality(app.mapEngine.getQuality());
       app.headerBar.updateLabelsVisible(app.mapEngine.isLabelsVisible());
     }

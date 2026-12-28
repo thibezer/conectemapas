@@ -32,6 +32,7 @@ export const VIEW_ITEM_IDS = [
   'btn-fit',
   'btn-toggle-snap',
   'btn-toggle-autozoom',
+  'btn-toggle-popup',
   'btn-toggle-layers',
   'btn-toggle-table'
 ];
@@ -60,7 +61,7 @@ export function buildProjectTab({ accountName = '' } = {}) {
           { id: 'btn-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'grande', atalho: 'Z' },
           { id: 'btn-toggle-snap', rotulo: 'Snap', icone: ICONES.snap, tamanho: 'pequeno', tipo: 'toggle', ativo: false, atalho: 'S', rotuloAcessivel: 'Snap magnético a vértices' },
           { id: 'btn-toggle-autozoom', rotulo: 'Zoom auto', icone: ICONES.zoomAuto, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Zoom automático ao importar ou selecionar' },
-          { id: 'btn-toggle-popup', rotulo: 'Popup: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false },
+          { id: 'btn-toggle-popup', rotulo: 'Balão: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Ativar ou desativar o balão de detalhes ao clicar nas formas' },
           { id: 'btn-toggle-labels', rotulo: 'Rótulos: On', icone: ICONES.rotulos, tamanho: 'pequeno', tipo: 'toggle', ativo: true, rotuloAcessivel: 'Mostrar ou ocultar os rótulos das feições no mapa' },
           { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' }
         ]
@@ -121,18 +122,21 @@ export function buildDataTab() {
  * @param {{undo?: number, redo?: number}} [ctx.history] Passos disponíveis no histórico
  * @param {boolean} [ctx.snap] Snap ligado
  * @param {boolean} [ctx.autoZoom] Zoom automático ligado
+ * @param {boolean} [ctx.popupEnabled] Balão de detalhes automático ao clicar ligado
  * @param {boolean} [ctx.layersOpen] Painel de camadas visível
  * @param {boolean} [ctx.tableOpen] Tabela de atributos expandida
  * @param {boolean} [ctx.isDrawing] Desenho em andamento (habilita desfazer vértice e bloqueia refazer)
  * @returns {Record<string, Object>} id do item → propriedades parciais
  */
-export function computeViewState({ history = {}, snap = false, autoZoom = false, layersOpen = false, tableOpen = false, isDrawing = false } = {}) {
+export function computeViewState({ history = {}, snap = false, autoZoom = false, popupEnabled = false, layersOpen = false, tableOpen = false, isDrawing = false } = {}) {
+  const popupOn = !!popupEnabled;
   return {
     'btn-undo': { disabled: !(history.undo > 0 || isDrawing) },
     'btn-redo': { disabled: !(history.redo > 0 && !isDrawing) },
     'btn-fit': { disabled: false },
     'btn-toggle-snap': { ativo: !!snap },
     'btn-toggle-autozoom': { ativo: !!autoZoom },
+    'btn-toggle-popup': { ativo: popupOn, rotulo: popupOn ? 'Balão: On' : 'Balão: Off' },
     'btn-toggle-layers': { ativo: !!layersOpen },
     'btn-toggle-table': { ativo: !!tableOpen }
   };

@@ -391,14 +391,7 @@ export class ContextMenu {
         } else if (action === 'open-popup' && feat) {
           this.app.mapEngine?.openFeaturePopup(feat.id);
         } else if (action === 'toggle-popup-mode') {
-          const isEnabled = this.app.mapEngine?.toggleFeaturePopupEnabled();
-          this.app.headerBar?.updateFeaturePopupMode(isEnabled);
-          UIToast.notificar({
-            tipo: isEnabled ? 'sucesso' : 'informativo',
-            titulo: 'Balão no Mapa',
-            mensagem: isEnabled ? 'Popups ao clicar nas formas ativados.' : 'Popups ao clicar nas formas desativados.',
-            duracao: 2500
-          });
+          RibbonViewController.togglePopupMode(this.app);
         } else if (action === 'copy-coords') {
           const coordsText = latlng 
             ? `${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`
