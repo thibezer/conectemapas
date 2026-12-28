@@ -8,6 +8,7 @@
 import { jsPDF } from 'jspdf';
 import { UIToast } from '@thibezer/ui-components-kit';
 import { PrintExporter } from './PrintExporter.js';
+import { PrintExportSession } from './PrintExportSession.js';
 import { PrintAtlasExpressions } from './PrintAtlasExpressions.js';
 
 export class PrintAtlasExporter {
@@ -24,7 +25,7 @@ export class PrintAtlasExporter {
       return { exported: 0, total: 0, cancelled: false, usedFallback: false };
     }
 
-    if (engine._exportingSession) {
+    if (engine._exportingSession || PrintExportSession.isBusy()) {
       UIToast.notificar({
         tipo: 'info',
         titulo: 'Exportação em andamento',

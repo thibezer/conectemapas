@@ -126,6 +126,8 @@ export class PrintToolbar {
     const total = composer.sheetsManager?.sheets?.length || 1;
     const dpi = composer.exportDpi;
     return `
+      ${menuItem('export:dialog', 'download', 'Configurar exportação…')}
+      <div class="cm-ptb-menu-divider"></div>
       ${menuItem('export:pdf', 'filePdf', 'PDF desta prancha')}
       ${menuItem('export:all-pdf', 'files', `PDF de todas (${total})`)}
       ${menuItem('export:png', 'fileImage', 'PNG desta prancha')}
@@ -195,7 +197,8 @@ export class PrintToolbar {
         else engine.setZoom(Number(value));
         return true;
       case 'export':
-        if (value === 'pdf') PrintExporter.exportToPDF(composer, composer.exportDpi);
+        if (value === 'dialog') composer.openExportDialog?.();
+        else if (value === 'pdf') PrintExporter.exportToPDF(composer, composer.exportDpi);
         else if (value === 'all-pdf') PrintExporter.exportAllSheetsToPDF(composer, composer.exportDpi);
         else if (value === 'png') PrintExporter.exportToPNG(composer, composer.exportDpi);
         return true;

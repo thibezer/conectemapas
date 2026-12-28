@@ -36,8 +36,10 @@ import { PrintAtlasEngine } from './PrintAtlasEngine.js';
 import { PrintAtlasBar } from './PrintAtlasBar.js';
 import { PrintShortcutsDialog } from './PrintShortcutsDialog.js';
 import { PrintShortcuts } from './PrintShortcuts.js';
+import { PrintExportDialog } from './PrintExportDialog.js';
 import './PrintVisibilityDialog.css';
 import './PrintShortcutsDialog.css';
+import './PrintExportDialog.css';
 
 export class PrintComposerModal {
   constructor(options = {}) {
@@ -103,6 +105,7 @@ export class PrintComposerModal {
     this.canvasEngine = new PrintCanvasEngine(this);
     this.visibilityDialog = new PrintVisibilityDialog(this);
     this.shortcutsDialog = new PrintShortcutsDialog(this);
+    this.exportDialog = new PrintExportDialog(this);
     this.atlas = new PrintAtlasEngine(this);
 
     // Ao recarregar/sair da página com o compositor aberto, grava a edição que ainda aguarda o salvamento automático
@@ -269,6 +272,10 @@ export class PrintComposerModal {
   /** Janela onde o usuário troca os atalhos do layout */
   openShortcutsDialog() {
     return this.shortcutsDialog.open();
+  }
+
+  openExportDialog(opts = {}) {
+    return this.exportDialog.open(opts);
   }
 
   openVisibilityDialog(itemId = null) {
@@ -599,6 +606,8 @@ export class PrintComposerModal {
     this.clearTempStates();
     this.visibilityDialog?.close();
     this.shortcutsDialog?.close();
+    this.exportDialog?.cancel?.();
+    this.exportDialog?.close?.();
     if (this.sheetsManager) {
       this.sheetsManager.flushPendingSave?.();
       if (!this.readOnly && !this.exporting) {

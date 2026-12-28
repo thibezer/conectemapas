@@ -970,8 +970,9 @@ export class PrintCanvasEngine {
       });
       if (isInput) return;
 
-      // Janela de atalhos aberta (gravando uma tecla): a prancheta não recebe teclas
+      // Janela de atalhos ou exportação aberta: a prancheta não recebe teclas
       if (this.composer.shortcutsDialog?.isOpen?.()) return;
+      if (this.composer.exportDialog?.isOpen?.()) return;
 
       // Atalhos configuráveis (PrintShortcuts): ferramentas, inserir, espessura, edição, ordem, alinhar, zoom, pranchas.
       // Com a janela Visibilidade/Gráficos aberta só desfazer/refazer passam; só visualizando não há edição.
