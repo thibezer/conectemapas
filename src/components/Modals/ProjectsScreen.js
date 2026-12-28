@@ -114,6 +114,7 @@ export class ProjectsScreen {
     this.error = '';
     this.offlineFallback = false;
     this.isOpen = false;
+    this.standalone = Boolean(options.standalone);
     this._bodyOverflow = '';
     this._unsubAuth = AuthService.onChange(() => {
       if (this.isOpen) this._load();
@@ -281,7 +282,7 @@ export class ProjectsScreen {
           this.confirmDeleteTyped = '';
           this.confirmingLeaveId = '';
           this._renderContent();
-        } else {
+        } else if (!this.standalone) {
           this.close();
         }
       }
@@ -297,7 +298,10 @@ export class ProjectsScreen {
     this._renderContent();
   }
 
-  open() {
+  open(opts = {}) {
+    if (opts && typeof opts.standalone === 'boolean') {
+      this.standalone = opts.standalone;
+    }
     this.isOpen = true;
     this._syncOpenState();
     this._renderContent();
@@ -423,7 +427,7 @@ export class ProjectsScreen {
             <span>ConecteMapas</span>
           </div>
           <span class="cm-ps-divider" aria-hidden="true"></span>
-          <ui-botao-primario inline id="cm-ps-back" variante="ghost">&larr; Voltar ao mapa</ui-botao-primario>
+          ${this.standalone ? '' : '<ui-botao-primario inline id="cm-ps-back" variante="ghost">&larr; Voltar ao mapa</ui-botao-primario>'}
           <span class="cm-ps-title">Projetos</span>
           <span class="cm-ps-kpi">
             <strong>${counts.all}</strong> ${counts.all === 1 ? 'projeto' : 'projetos'}
@@ -501,7 +505,7 @@ export class ProjectsScreen {
     const slot = this.root?.querySelector('#cm-ps-list-slot');
     if (!slot) return;
 
-    const currentId = this._resolveCurrentProject().id;
+    const currentId = this.standalone ? '' : this._resolveCurrentProject().id;
     const list = this.getFilteredProjects();
     let html = '';
 
@@ -741,6 +745,16 @@ export class ProjectsScreen {
         if (this.busyId || this.editingId) return;
         const id = el.dataset.openId;
         if (!id) return;
+        if (this.standalone && typeof window !== 'undefined') {
+          const url = AccessManager.buildShareUrl(id);
+          const tab = window.open(url, '_blank');
+          if (tab) {
+            tab.opener = null;
+          } else {
+            this.onOpenProject(id);
+          }
+          return;
+        }
         if (id === this._resolveCurrentProject().id) {
           this.close();
           return;

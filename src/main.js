@@ -36,8 +36,10 @@ class ConecteMapasApp {
     // Link "só pranchas" (?modo=pranchas): a pessoa vê apenas as pranchas; o sistema fica oculto
     this.sheetsOnly = AccessManager.isSheetsOnlyUrl();
     if (this.sheetsOnly) document.body.classList.add('cm-modo-pranchas');
+    // Aba separada de Projetos (?tela=projetos): funciona estilo Canva sem fechar o mapa de outra aba
+    this.projectsOnly = !this.sheetsOnly && AccessManager.isProjectsOnlyUrl();
 
-    if (typeof window !== 'undefined' && (!urlParams || !urlParams.get('project'))) {
+    if (typeof window !== 'undefined' && !this.projectsOnly && (!urlParams || !urlParams.get('project'))) {
       try {
         const hash = window.location.hash || '';
         const search = `?project=${encodeURIComponent(this.projectId)}`;
@@ -86,6 +88,10 @@ class ConecteMapasApp {
     AppGeometryCoordinator.updateHUD(this);
     const hydration = AppBootstrapSync.loadStateAsync(this);
     if (this.sheetsOnly) this.enterSheetsOnlyMode(hydration);
+    if (this.projectsOnly && this.projectsScreen) {
+      this.projectsScreen.open({ standalone: true });
+      LoadingOverlay.hide();
+    }
 
     StorageService.onCloudStatusChange(() => {
       AppBootstrapSync.updateSyncChip(this);
@@ -111,7 +117,7 @@ class ConecteMapasApp {
 
     // Convidado sem conta e sem nome neste dispositivo: pede o nome (o convite abre o cadastro, não o nome)
     // No link "só pranchas" não há o que identificar: ninguém edita nem aparece no mapa.
-    if (!inviteCode && !this.sheetsOnly) {
+    if (!inviteCode && !this.sheetsOnly && !this.projectsOnly) {
       AuthService.refresh().finally(() => {
         if (!AuthService.isLoggedIn() && !GuestIdentity.getName()) this.guestNameModal?.open();
       });

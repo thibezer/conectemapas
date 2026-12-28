@@ -86,7 +86,11 @@ export class AppModalsBuilder {
       getClaimMode: () => ProjectLifecycle.getClaimMode({ cloudEnabled: CLOUD_ENABLED, loggedIn: AuthService.isLoggedIn() }),
       onCreate: (data) => ProjectActionsController.createProject(app, data),
       onDelete: () => ProjectActionsController.deleteCurrentProject(app),
-      onOpenProjectsScreen: () => app.projectsScreen && app.projectsScreen.open()
+      onOpenProjectsScreen: () => {
+        const tab = typeof window !== 'undefined' ? window.open(AccessManager.buildProjectsUrl(), '_blank') : null;
+        if (tab) tab.opener = null;
+        else app.projectsScreen && app.projectsScreen.open();
+      }
     });
     app.projectModal.render(document.getElementById('project-modal-mount'));
 

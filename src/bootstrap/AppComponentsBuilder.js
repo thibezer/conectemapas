@@ -5,6 +5,7 @@
 
 import { UIToast } from '@thibezer/ui-components-kit';
 import { AuthService } from '../services/Storage/AuthService.js';
+import { AccessManager } from '../services/Storage/AccessManager.js';
 import { notifyProgress, copyToClipboardWithToast, notifyUndoable } from '../utils/toastHelpers.js';
 import { CanvasMapEngine } from '../services/CanvasMapEngine.js';
 import { StorageService } from '../services/StorageService.js';
@@ -262,8 +263,13 @@ export class AppComponentsBuilder {
           if (app.authModal) app.authModal.open(AuthService.isLoggedIn() ? 'account' : 'login');
           return;
         }
-        if (AuthService.isLoggedIn() && app.projectsScreen) app.projectsScreen.open();
-        else if (app.authModal) app.authModal.open();
+        if (AuthService.isLoggedIn() && app.projectsScreen) {
+          const tab = typeof window !== 'undefined' ? window.open(AccessManager.buildProjectsUrl(), '_blank') : null;
+          if (tab) tab.opener = null;
+          else app.projectsScreen.open();
+        } else if (app.authModal) {
+          app.authModal.open();
+        }
       },
       onOpenProject: () => app.projectModal && app.projectModal.open(),
       onProjectNameChange: (newName) => {

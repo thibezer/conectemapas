@@ -231,6 +231,18 @@ export class AccessManager {
     return hash ? `${withMode}#${hash}` : withMode;
   }
 
+  /** Indica se a aba atual abriu direto na tela de projetos (?tela=projetos). */
+  static isProjectsOnlyUrl() {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('tela') === 'projetos';
+  }
+
+  /** URL da tela de projetos em aba separada. */
+  static buildProjectsUrl() {
+    if (typeof window === 'undefined') return '?tela=projetos';
+    return `${window.location.origin}${window.location.pathname}?tela=projetos`;
+  }
+
   /** O endereço atual pede o modo "só pranchas"? */
   static isSheetsOnlyUrl() {
     if (typeof window === 'undefined') return false;
