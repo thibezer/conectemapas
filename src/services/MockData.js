@@ -6,11 +6,7 @@
 import { normalizeCoordinates as normalizeCoordsShared, normalizeFeatureBase } from './MapEngine/GeometryNormalizer.js';
 
 export const DEFAULT_LAYERS = [
-  { id: 'layer-topografia', name: 'Marcos & Topografia', color: '#00E08A', visible: true, opacity: 1, locked: false },
-  { id: 'layer-ambiental', name: 'Preservação & Floresta (APP)', color: '#10b981', visible: true, opacity: 0.7, locked: false },
-  { id: 'layer-zoneamento', name: 'Loteamento & Parcelas', color: '#3b82f6', visible: true, opacity: 0.65, locked: false },
-  { id: 'layer-vistorias', name: 'Rotas de Campo & Drenagem', color: '#f59e0b', visible: true, opacity: 0.9, locked: false },
-  { id: 'layer-anotacoes', name: 'Anotações & Alertas', color: '#ec4899', visible: true, opacity: 1, locked: false }
+  { id: 'layer-1', name: 'Camada 1', color: '#00E08A', visible: true, opacity: 1, locked: false }
 ];
 
 export function normalizeCoordinates(coords, type) {

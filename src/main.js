@@ -47,7 +47,7 @@ class ConecteMapasApp {
 
     this.projectName = ''; // só o nome real do projeto; vazio enquanto carrega (o cabeçalho mostra “Carregando…”)
     this.layers = [...DEFAULT_LAYERS];
-    this.activeLayerId = this.layers[0]?.id || 'layer-topografia';
+    this.activeLayerId = this.layers[0]?.id || 'layer-1';
     this.features = [];
     this.auditLog = [];
     this.chatMessages = [];
