@@ -6,8 +6,8 @@
 .cm-project-modal {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: min(380px, 80vw);
+  gap: 16px;
+  min-width: min(400px, 85vw);
 }
 
 .cm-project-section,
@@ -18,7 +18,7 @@
 }
 
 .cm-project-form {
-  gap: 12px;
+  gap: 16px;
 }
 
 .cm-project-label {
@@ -65,8 +65,20 @@
   background: rgba(239, 68, 68, 0.08);
 }
 
+.cm-project-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .cm-project-error {
-  min-height: 16px;
   font-size: var(--cm-type-meta-size);
+  line-height: var(--cm-type-meta-lh);
   color: var(--ui-cor-erro, #ef4444);
+}
+
+.cm-project-error:empty {
+  display: none;
 }

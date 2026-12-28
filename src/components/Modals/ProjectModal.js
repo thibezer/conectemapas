@@ -115,9 +115,12 @@ export class ProjectModal {
       <form id="cm-project-form" class="cm-project-form" novalidate>
         <ui-campo-texto name="name" label="Nome do projeto" maxlength="120" placeholder="Novo Projeto"></ui-campo-texto>
         ${claimBlock}
+        <div class="cm-project-hint">O projeto aberto agora não é alterado.</div>
         <div id="cm-project-error" class="cm-project-error" role="alert"></div>
-        <ui-botao-primario type="submit" variante="primary">Criar e abrir</ui-botao-primario>
-        <div class="cm-project-hint">O projeto aberto agora não é alterado. <a href="#" id="cm-project-back">Voltar</a></div>
+        <div class="cm-project-actions">
+          <ui-botao-primario inline type="button" id="cm-project-back" variante="secundario">Voltar</ui-botao-primario>
+          <ui-botao-primario inline type="submit" variante="primary">Criar e abrir</ui-botao-primario>
+        </div>
       </form>`;
   }
 
@@ -131,8 +134,10 @@ export class ProjectModal {
         </div>
         <ui-campo-texto name="confirm" label="Digite o nome do projeto para confirmar" placeholder="${this.escapeHtml(name)}" autocomplete="off"></ui-campo-texto>
         <div id="cm-project-error" class="cm-project-error" role="alert"></div>
-        <ui-botao-primario type="submit" id="cm-project-delete-submit" variante="destrutivo" disabled>Excluir definitivamente</ui-botao-primario>
-        <div class="cm-project-hint"><a href="#" id="cm-project-back">Voltar</a></div>
+        <div class="cm-project-actions">
+          <ui-botao-primario inline type="button" id="cm-project-back" variante="secundario">Voltar</ui-botao-primario>
+          <ui-botao-primario inline type="submit" id="cm-project-delete-submit" variante="destrutivo" disabled>Excluir definitivamente</ui-botao-primario>
+        </div>
       </form>`;
   }
 
