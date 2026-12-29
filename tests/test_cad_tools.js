@@ -17,6 +17,8 @@ globalThis.CSSStyleSheet = class { replaceSync() {} };
 import assert from 'assert';
 
 const { CanvasMapEngine } = await import('../src/services/CanvasMapEngine.js');
+const { PrintViewResolver } = await import('../src/components/PrintComposer/PrintViewResolver.js');
+const { PrintMapRenderer } = await import('../src/components/PrintComposer/PrintMapRenderer.js');
 
 console.log('🧪 Iniciando testes das ferramentas CAD no adaptador...');
 
@@ -64,3 +66,21 @@ assert.strictEqual(result, null);
 assert.strictEqual(restored, multi);
 
 console.log('✔ Ferramentas CAD no adaptador passaram');
+
+// ---- hachura na impressão ----
+const hatched = { ...poly, style: { strokeColor: '#111111', hatch: { angulo: 30, espacamentoMetros: 10, cruzada: true } } };
+const g = PrintViewResolver.graphicsOf(hatched, { color: '#00ff00' });
+assert.deepStrictEqual([g.hatch.color, g.hatch.angle, g.hatch.spacingM, g.hatch.cross], ['#111111', 30, 10, true]);
+assert.strictEqual(PrintViewResolver.graphicsOf(poly, {}).hatch, null);
+assert.strictEqual(PrintViewResolver.graphicsOf(hatched, {}, [{ fill: { pattern: 'solido' } }]).hatch, null, 'o ajuste da vista manda');
+
+let spacing = null;
+const real = PrintMapRenderer.drawHatch;
+PrintMapRenderer.drawHatch = (ctx, polys, gfx) => { spacing = gfx.fill.hatch.spacingMm; };
+PrintMapRenderer.drawFeatureHatch(null, [], g, 4, 2); // 10 m x 2 px/m = 20 px = 5 mm no papel
+assert.strictEqual(spacing, 5);
+PrintMapRenderer.drawFeatureHatch(null, [], g, 4); // legenda: sem escala, espaçamento padrão
+assert.strictEqual(spacing, 1.5);
+PrintMapRenderer.drawHatch = real;
+
+console.log('✔ Hachura na impressão passou');

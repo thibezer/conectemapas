@@ -298,6 +298,7 @@ export const PrintViewResolver = {
     g.fill.color = '#ff00ff';
     g.fill.opacity = 0.18;
     g.fill.pattern = 'solido';
+    g.hatch = null;
     g.halftone = false;
     g.revealed = true;
     return g;
@@ -381,6 +382,7 @@ export const PrintViewResolver = {
       halftone: false
     };
 
+    g.hatch = this.featureHatch(feat, base);
     for (const ov of overrides) this.applyOverride(g, ov);
     if (labelOv) Object.assign(g.label, this.cleanLabel(labelOv));
 
@@ -388,6 +390,24 @@ export const PrintViewResolver = {
     if (g.fill.pattern === 'nenhum') g.fill.opacity = 0;
     if (g.halftone) this.applyHalftone(g);
     return g;
+  },
+
+  /**
+   * Hachura da própria feição (ferramenta Hachura do mapa): linhas por cima do preenchimento, na cor do traço.
+   * Espaçamento em metros do terreno (`spacingM`); `spacingMm` vale onde não há escala (legenda).
+   */
+  featureHatch(feat, base) {
+    const h = feat?.style?.hatch;
+    if (!h || typeof h !== 'object' || (base.kind !== 'polygon' && base.kind !== 'circle')) return null;
+    const meters = Number(h.espacamentoMetros) > 0 ? Number(h.espacamentoMetros) : null;
+    return {
+      color: h.cor || (base.stroke.color !== 'none' ? base.stroke.color : base.color),
+      angle: clampNum(h.angulo, -360, 360, 45),
+      spacingM: meters,
+      spacingMm: meters ? HATCH_SPACING_MM.default : clampNum(h.espacamento, 3, 200, 8) * PX_TO_MM,
+      widthMm: clampNum(h.espessura, 0.25, 20, 1) * PX_TO_MM,
+      cross: h.cruzada === true
+    };
   },
 
   /**
@@ -414,6 +434,8 @@ export const PrintViewResolver = {
     if (has(s, 'altColor')) g.stroke.altColor = s.altColor;
     if (has(s, 'decor')) g.stroke.decor = LINE_DECORS[s.decor] ? s.decor : 'nenhum';
     const f = ov.fill || {};
+    // a vista escolheu o padrão do preenchimento: ele substitui a hachura da feição
+    if (has(f, 'pattern')) g.hatch = null;
     if (has(f, 'color')) g.fill.color = f.color;
     if (has(f, 'opacity')) g.fill.opacity = clampNum(f.opacity, 0, 1, g.fill.opacity);
     if (has(f, 'pattern')) g.fill.pattern = FILL_PATTERNS[f.pattern] ? f.pattern : 'solido';
@@ -476,6 +498,7 @@ export const PrintViewResolver = {
     if (g.stroke.casing.color) g.stroke.casing.color = mix(g.stroke.casing.color);
     if (g.stroke.altColor) g.stroke.altColor = mix(g.stroke.altColor);
     if (g.fill.color !== 'none') g.fill.color = mix(g.fill.color);
+    if (g.hatch) g.hatch.color = mix(g.hatch.color);
     g.label.color = mix(g.label.color);
     g.text.color = mix(g.text.color);
   },

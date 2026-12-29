@@ -265,6 +265,47 @@ export class MapImageExporter {
   }
 
   /**
+   * Hachura da feição recortada no caminho atual do `ctx`. `bounds` = pontos que envolvem a área (px);
+   * `anchor` ([lat, lng]) serve para converter o espaçamento em metros para px.
+   */
+  static drawHatch(ctx, map, hatch, color, bounds, anchor, scale) {
+    if (!hatch || typeof hatch !== 'object') return;
+    let spacing = (Number(hatch.espacamento) || 8) * scale;
+    if (Number(hatch.espacamentoMetros) > 0) {
+      const a = map.latLngToContainerPoint(anchor);
+      const b = map.latLngToContainerPoint([anchor[0] + 100 / 111320, anchor[1]]);
+      spacing = (Math.hypot(b.x - a.x, b.y - a.y) / 100) * Number(hatch.espacamentoMetros) * scale;
+    }
+    const xs = bounds.map((p) => p.x);
+    const ys = bounds.map((p) => p.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const r = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + 2;
+    if (!Number.isFinite(r)) return;
+    spacing = Math.max(3 * scale, spacing, (r * 2) / 3000);
+    const angle = Number.isFinite(hatch.angulo) ? hatch.angulo : 45;
+
+    ctx.save();
+    ctx.clip('evenodd');
+    ctx.strokeStyle = hatch.cor || color;
+    ctx.lineWidth = (Number(hatch.espessura) || 1) * scale;
+    ctx.setLineDash([]);
+    for (const deg of hatch.cruzada ? [angle, angle + 90] : [angle]) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((-deg * Math.PI) / 180);
+      ctx.beginPath();
+      for (let y = -r; y <= r; y += spacing) {
+        ctx.moveTo(-r, y);
+        ctx.lineTo(r, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
    * Renderiza uma feição individual no Canvas
    */
   static drawSingleFeature(ctx, map, feat, layer, layerOpacity, scale) {
@@ -304,6 +345,7 @@ export class MapImageExporter {
           ctx.fillStyle = this.hexToRgba(feat.style?.fillColor || color, fillOpacity);
           ctx.fill('evenodd');
         }
+        this.drawHatch(ctx, map, feat.style?.hatch, strokeColor === 'none' ? color : strokeColor, rings[0], coords[0][0], scale);
 
         // Contorno
         if (!isStrokeNone && strokeWidth > 0) {
@@ -395,6 +437,8 @@ export class MapImageExporter {
           ctx.fillStyle = this.hexToRgba(feat.style?.fillColor || color, fillOpacity);
           ctx.fill();
         }
+        const box = [{ x: x - radiusPx, y: y - radiusPx }, { x: x + radiusPx, y: y + radiusPx }];
+        this.drawHatch(ctx, map, feat.style?.hatch, strokeColor === 'none' ? color : strokeColor, box, coords, scale);
         if (!isStrokeNone && strokeWidth > 0) {
           ctx.strokeStyle = strokeColor;
           ctx.lineWidth = strokeWidth;

@@ -7,7 +7,7 @@
    ========================================================================== */
 
 import RBush from 'rbush';
-import { PrintViewResolver, BLEND_MODES, HATCH_DEFAULTS } from './PrintViewResolver.js';
+import { PrintViewResolver, BLEND_MODES, HATCH_DEFAULTS, HATCH_SPACING_MM } from './PrintViewResolver.js';
 import { PrintFonts } from './PrintFonts.js';
 import { buildLayerVisualOrderMap } from '../../services/LayerOrder.js';
 
@@ -343,6 +343,11 @@ export const PrintMapRenderer = {
           this.drawHatch(ctx, polys, g, pxPerMm);
         }
       }
+      if (g.hatch) {
+        traceOutline();
+        const anchorLl = this.polygonsOf(f.coordinates)[0]?.[0]?.[0];
+        this.drawFeatureHatch(ctx, polys, g, pxPerMm, this.pxPerMeter(projPt, anchorLl));
+      }
       strokeAll(traceOutline, polys.flat(), true);
       return this.polygonAnchor(polys);
     }
@@ -373,6 +378,11 @@ export const PrintMapRenderer = {
         ctx.fillStyle = g.fill.color;
         ctx.fill();
         ctx.globalAlpha = A;
+      }
+      if (g.hatch) {
+        traceCircle();
+        const square = [{ x: p.x - rPx, y: p.y - rPx }, { x: p.x + rPx, y: p.y - rPx }, { x: p.x + rPx, y: p.y + rPx }, { x: p.x - rPx, y: p.y + rPx }];
+        this.drawFeatureHatch(ctx, [[square]], g, pxPerMm, rPx / r);
       }
       if (strokeOn) {
         // Anel como polilinha só para os símbolos ao longo (o traço usa o arco)
@@ -559,6 +569,29 @@ export const PrintMapRenderer = {
     });
     if (kind === 'tracos') ctx.stroke(); else ctx.fill();
     ctx.restore();
+  },
+
+  /** Pixels por metro no ponto `ll` ([lat, lng]) segundo a projeção em uso; 0 se não der para medir */
+  pxPerMeter(projPt, ll) {
+    if (!Array.isArray(ll)) return 0;
+    const a = projPt(ll);
+    const b = projPt([ll[0] + 100 / 111320, ll[1]]);
+    return a && b ? Math.hypot(b.x - a.x, b.y - a.y) / 100 : 0;
+  },
+
+  /** Hachura da feição sobre o contorno atual do `ctx`, com o espaçamento em metros convertido para o papel */
+  drawFeatureHatch(ctx, polys, g, pxPerMm, pxPerM = 0) {
+    const h = g.hatch;
+    const spacingMm = h.spacingM && pxPerM > 0 ? Math.max(HATCH_SPACING_MM.min, (h.spacingM * pxPerM) / pxPerMm) : h.spacingMm;
+    this.drawHatch(ctx, polys, {
+      opacity: g.opacity,
+      fill: {
+        color: h.color,
+        opacity: 1,
+        pattern: h.cross ? 'hachura-cruzada' : 'hachura',
+        hatch: { angle: h.angle, spacingMm, widthMm: h.widthMm }
+      }
+    }, pxPerMm);
   },
 
   /** Hachura vetorial recortada no polígono (nítida em qualquer DPI), com ângulo, espaçamento e pena próprios */
@@ -846,6 +879,10 @@ export const PrintMapRenderer = {
         } else if (g.fill.pattern !== 'nenhum') {
           this.drawHatch(ctx, [[[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]]], g, pxPerMm);
         }
+      }
+      if (g.hatch) {
+        rect();
+        this.drawFeatureHatch(ctx, [[[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]]], g, pxPerMm);
       }
       if (strokeOn) {
         strokeSwatch(rect, [[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]], true);
