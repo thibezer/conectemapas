@@ -37,6 +37,16 @@ export const ICONES = {
   buffer: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>'),
   offset: svg('<path d="M4 20V11a7 7 0 0 1 7-7h9"/><path d="M10 20v-7a3 3 0 0 1 3-3h7" stroke-dasharray="3 3"/>'),
   mover: svg('<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>'),
+  girar: svg('<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>'),
+  espelhar: svg('<path d="M12 3v18" stroke-dasharray="3 3"/><path d="M8 7 3 17h5z"/><path d="m16 7 5 10h-5z"/>'),
+  escalar: svg('<rect x="3" y="11" width="10" height="10" rx="1"/><path d="M14 3h7v7"/><path d="m21 3-7 7"/>'),
+  aparar: svg('<path d="M3 12h6"/><path d="M15 12h6" stroke-dasharray="2 2.5"/><path d="M9 4v16M15 4v16"/>'),
+  estender: svg('<path d="M3 12h13"/><path d="m12 8 4 4-4 4"/><path d="M20 4v16"/>'),
+  concordar: svg('<path d="M4 20v-6a10 10 0 0 1 10-10h6"/>'),
+  chanfrar: svg('<path d="M4 20v-9l7-7h9"/>'),
+  matriz: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  matrizPolar: svg('<circle cx="12" cy="4" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="12" cy="20" r="2"/><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="1"/>'),
+  hachura: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12 12 3M3 21 21 3M12 21l9-9"/>'),
   excluir: svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
   camada: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   bloquear: svg(`${LOCK_BODY}<path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
@@ -126,6 +136,28 @@ export function buildModifyTab() {
         ]
       },
       {
+        id: 'grp-mod-transformar',
+        rotulo: 'Transformar',
+        itens: [
+          { id: 'mod-rotate', rotulo: 'Girar', icone: ICONES.girar, tamanho: 'grande', tipo: 'ferramenta' },
+          { id: 'mod-mirror', rotulo: 'Espelhar', icone: ICONES.espelhar, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-scale', rotulo: 'Escalar', icone: ICONES.escalar, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-array', rotulo: 'Matriz', icone: ICONES.matriz, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-array-polar', rotulo: 'Matriz polar', icone: ICONES.matrizPolar, tamanho: 'pequeno', tipo: 'ferramenta' }
+        ]
+      },
+      {
+        id: 'grp-mod-desenho',
+        rotulo: 'Traço',
+        itens: [
+          { id: 'mod-trim', rotulo: 'Aparar', icone: ICONES.aparar, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-extend', rotulo: 'Estender', icone: ICONES.estender, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-fillet', rotulo: 'Concordar', icone: ICONES.concordar, tamanho: 'pequeno', tipo: 'ferramenta', rotuloAcessivel: 'Concordância (arredondar canto)' },
+          { id: 'mod-chamfer', rotulo: 'Chanfrar', icone: ICONES.chanfrar, tamanho: 'pequeno', tipo: 'ferramenta' },
+          { id: 'mod-hatch', rotulo: 'Hachura', icone: ICONES.hachura, tamanho: 'pequeno', tipo: 'ferramenta', rotuloAcessivel: 'Hachurar (Shift+clique remove)' }
+        ]
+      },
+      {
         id: 'grp-mod-organizar',
         rotulo: 'Organizar',
         itens: [
@@ -211,6 +243,13 @@ export function computeModifyState({ features = [], layers = [], history = {}, a
     'mod-buffer': { disabled: u === 0 },
     'mod-offset': { disabled: false, ativo: activeTool === 'offset' },
     'mod-delete': { disabled: u === 0 },
+
+    // agem sobre a seleção: só ligam com algo desbloqueado selecionado
+    ...Object.fromEntries([['mod-rotate', 'rotate'], ['mod-mirror', 'mirror'], ['mod-scale', 'scale'], ['mod-array', 'array'], ['mod-array-polar', 'array-polar']]
+      .map(([id, tool]) => [id, { disabled: u === 0 && activeTool !== tool, ativo: activeTool === tool }])),
+    // pedem o alvo no clique do mapa
+    ...Object.fromEntries([['mod-trim', 'trim'], ['mod-extend', 'extend'], ['mod-fillet', 'fillet'], ['mod-chamfer', 'chamfer'], ['mod-hatch', 'hatch']]
+      .map(([id, tool]) => [id, { disabled: false, ativo: activeTool === tool }])),
 
     'mod-layer': {
       disabled: u === 0 || !hasLayers,

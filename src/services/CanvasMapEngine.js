@@ -46,7 +46,17 @@ const TOOL_TO_KIT = {
   measure: 'medir-distancia',
   'measure-area': 'medir-area',
   eyedropper: 'conta-gotas',
-  move: 'mover'
+  move: 'mover',
+  rotate: 'girar',
+  mirror: 'espelhar',
+  scale: 'escalar',
+  array: 'matriz',
+  'array-polar': 'matriz-polar',
+  trim: 'aparar',
+  extend: 'estender',
+  fillet: 'concordar',
+  chamfer: 'chanfrar',
+  hatch: 'hachura'
 };
 /** Ferramentas de desenho que ficam ativas após concluir uma figura. */
 const REARM_TOOLS = new Set(['point', 'line', 'polygon', 'rectangle', 'ellipse', 'regular-polygon', 'star', 'circle', 'pen']);
@@ -94,6 +104,7 @@ export class CanvasMapEngine {
     this.onFeatureCreated = options.onFeatureCreated || (() => {});
     this.onFeatureUpdated = options.onFeatureUpdated || (() => {});
     this.onFeatureOffset = options.onFeatureOffset || (() => {});
+    this.onFeaturesTransformed = options.onFeaturesTransformed || (() => {});
     this.onFeatureScaled = options.onFeatureScaled || (() => {});
     this.onBlockChanged = options.onBlockChanged || (() => {});
     this.onBlockMoved = options.onBlockMoved || (() => {});
@@ -323,6 +334,9 @@ export class CanvasMapEngine {
     });
 
     this._on('cad-feicao-atualizada', (e) => this._handleKitUpdated(e.detail));
+    // mover, girar, espelhar, escalar, aparar, estender, concordar, chanfrar, matriz e hachura
+    this._on('cad-feicao-movida', (e) => this._handleKitTransform('mover', e.detail.feicoes));
+    this._on('cad-feicao-transformada', (e) => this._handleKitTransform(e.detail.operacao, e.detail.feicoes));
     this._on('cad-edicao-iniciada', () => {
       if (typeof this.onVertexEditChange === 'function') this.onVertexEditChange(true);
     });
@@ -541,7 +555,8 @@ export class CanvasMapEngine {
       halo: st.text.halo,
       tamanhoFonte: st.text.size,
       // Alça de escala do kit (arrastar a borda muda o tamanho); só plantas do Estúdio Urbano
-      alcaEscala: vegetationScaleHandle(feat) || undefined
+      alcaEscala: vegetationScaleHandle(feat) || undefined,
+      hachura: feat?.style?.hatch || undefined
     };
   }
 
@@ -1593,6 +1608,64 @@ export class CanvasMapEngine {
     if (feicao.geometria.tipo === 'Circle') updated.radius = Math.round(feicao.geometria.raioMetros * 100) / 100;
     if (this._vertexCallback && this.host.editandoVertices) this._vertexCallback(updated);
     else this.onFeatureUpdated(updated);
+  }
+
+  /**
+   * Resultado das ferramentas de edição do componente: devolve ao app, de uma vez só, as feições alteradas e as
+   * novas (cópias, partes aparadas, arco da concordância), herdando tudo o que o componente não mexeu.
+   */
+  _handleKitTransform(operacao, feicoes = []) {
+    const updated = [];
+    const created = [];
+    const rejected = [];
+    for (const feicao of feicoes) {
+      const original = this._featureMap.get(feicao.id);
+      // o componente nomeia as novas a partir da origem: <id>-copia, -parte2, -canto, -m1 (+ _2 se repetir)
+      const source = original || this._featureMap.get(String(feicao.id).replace(/-(copia|parte\d+|canto|m\d+)(_\d+)?$/, ''));
+      if (!original) this.host.removerFeicao(feicao.camadaId, feicao.id);
+      if (!source) continue;
+      // linha de várias partes: o componente só recebe a primeira, então gravar o retorno apagaria as outras
+      if (source.type === 'LineString' && Array.isArray(source.coordinates?.[0]?.[0])) {
+        rejected.push(source);
+        continue;
+      }
+      const next = this._fromTransform(source, feicao);
+      if (next) (original ? updated : created).push(next);
+    }
+    for (const feat of rejected) {
+      this._applied.delete(feat.id);
+      this.updateFeature(feat);
+    }
+    if (updated.length > 0 || created.length > 0) this.onFeaturesTransformed({ operacao, updated, created });
+  }
+
+  _fromTransform(source, feicao) {
+    const g = feicao.geometria;
+    const coordinates = this._coordinatesOf(feicao);
+    if (!coordinates) return null;
+    const out = {
+      ...source,
+      layerId: feicao.camadaId,
+      type: g.tipo,
+      coordinates,
+      style: { ...(source.style || {}) },
+      properties: { ...(source.properties || {}) }
+    };
+    if (this._featureMap.get(feicao.id) !== source) {
+      out.id = `feat-cad-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      out.createdAt = new Date().toISOString();
+    }
+    const hatch = feicao.estilo?.hachura;
+    if (hatch) out.style.hatch = { ...hatch };
+    else delete out.style.hatch;
+    if (g.tipo === 'Circle') out.radius = Math.round(g.raioMetros * 100) / 100;
+    if (g.tipo === 'Polygon' || g.tipo === 'LineString') {
+      // aparar um polígono o transforma em linha: as métricas de área deixam de valer
+      for (const key of ['Área (ha)', 'Área (m²)', 'Perímetro', 'Extensão']) delete out.properties[key];
+      this._storeCurve(out, g);
+      Object.assign(out.properties, FeatureGeometryUtils.computeMetricProperties(out));
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------------

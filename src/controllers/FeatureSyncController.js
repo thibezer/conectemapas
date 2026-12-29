@@ -93,6 +93,11 @@ function syncMapAfterBatch(app, deletedSet, upsertedList, forceFullRender = fals
   }
 }
 
+const CAD_OPERATION_LABELS = {
+  mover: 'Mover', girar: 'Girar', espelhar: 'Espelhar', escalar: 'Escalar', aparar: 'Aparar', estender: 'Estender',
+  concordar: 'Concordância', chanfrar: 'Chanfro', matriz: 'Matriz', hachura: 'Hachura'
+};
+
 export class FeatureSyncController {
   /** Registra uma entrada na trilha de auditoria (memória, BroadcastChannel, IndexedDB e nuvem). */
   static recordAudit(app, action, detail = '') {
@@ -528,6 +533,35 @@ export class FeatureSyncController {
       // Edição numa feição selecionada (ex.: cores no inspetor) aparece também na barra de cores
       AppGeometryCoordinator.resyncToolbarWithSelection(app, [updatedFeature.id]);
     }
+  }
+
+  /**
+   * Resultado de uma ferramenta de edição do mapa (mover, girar, matriz...): altera e cria várias feições num
+   * único passo de histórico, com gravação em lote.
+   */
+  static applyCadTransform(app, { operacao, updated = [], created = [] }) {
+    const byId = new Map(updated.map(f => [f.id, f]));
+    const changed = app.features.filter(f => byId.has(f.id));
+    if (changed.length === 0 && created.length === 0) return;
+
+    const label = `${CAD_OPERATION_LABELS[operacao] || 'Edição'} (${changed.length + created.length} feições)`;
+    app.pushHistory(label);
+    app.features = app.features.map(f => byId.get(f.id) || f);
+    for (const feat of created) app.features.push(feat);
+    app.saveFeaturesBulk([...byId.values(), ...created]);
+    app.refreshMapAndTable();
+    if (created.length > 0) app.saveMetadata?.(false);
+
+    if (app.collabHub) {
+      byId.forEach(f => app.collabHub.notifyFeatureUpdated(f));
+      created.forEach(f => app.collabHub.notifyFeatureCreated(f));
+      FeatureSyncController.recordAudit(app, label, 'Lote');
+    }
+    byId.forEach(f => {
+      UrbanParametricSync.onFeatureUpdated(app, f);
+      app.layerPanel?.refreshSelectedFeature?.(f);
+    });
+    AppGeometryCoordinator.updateHUD(app);
   }
 
   /**

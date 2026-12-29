@@ -40,6 +40,16 @@ const TOOLS = {
   'mod-split': 'split',
   'mod-offset': 'offset',
   'mod-move': 'move',
+  'mod-rotate': 'rotate',
+  'mod-mirror': 'mirror',
+  'mod-scale': 'scale',
+  'mod-array': 'array',
+  'mod-array-polar': 'array-polar',
+  'mod-trim': 'trim',
+  'mod-extend': 'extend',
+  'mod-fillet': 'fillet',
+  'mod-chamfer': 'chamfer',
+  'mod-hatch': 'hatch',
   'mod-measure': 'measure'
 };
 

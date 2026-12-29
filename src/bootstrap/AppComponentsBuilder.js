@@ -177,6 +177,9 @@ export class AppComponentsBuilder {
       onFeatureUpdated: (updatedFeature) => {
         FeatureSyncController.updateFeature(app, updatedFeature);
       },
+      onFeaturesTransformed: (result) => {
+        FeatureSyncController.applyCadTransform(app, result);
+      },
       onFeatureOffset: (info) => {
         ModifyActionsController.addOffset(app, info);
       },
