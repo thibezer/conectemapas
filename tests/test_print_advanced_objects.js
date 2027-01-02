@@ -27,7 +27,7 @@ globalThis.customElements = globalThis.customElements || { get: () => true, defi
 globalThis.MutationObserver = globalThis.MutationObserver || class { observe() {} disconnect() {} };
 globalThis.document = {
   readyState: 'complete',
-  documentElement: { style: {} },
+  documentElement: { style: {}, getAttribute: () => null, classList: { contains: () => false } },
   body: { appendChild() {} },
   createElement: () => ({ style: {}, getContext: () => null, addEventListener() {}, appendChild() {} }),
   getElementsByTagName: () => [],

@@ -144,6 +144,9 @@ export class CanvasMapEngine {
     this.quality = (rawQuality === 'media' || rawQuality === 'baixa') ? rawQuality : 'alta';
     this.onQualityChange = options.onQualityChange || (() => {});
 
+    this.spatialCalibration = this._loadSpatialCalibration(options.calibration || options.calibracao);
+    this.onCalibrationChange = options.onCalibrationChange || (() => {});
+
     this._tool = 'select';
     this._features = [];
     this._featureMap = new Map();
@@ -189,6 +192,10 @@ export class CanvasMapEngine {
     this.snappingEnabled = host.snapLigado !== undefined ? Boolean(host.snapLigado) : true;
     if (typeof host.definirTiposSnap === 'function') {
       host.definirTiposSnap(this.snapTypes);
+    }
+    if (this.spatialCalibration && typeof host.definirCalibracaoEspacial === 'function') {
+      const applied = host.definirCalibracaoEspacial(this.spatialCalibration);
+      if (applied && typeof applied === 'object') this.spatialCalibration = { ...applied };
     }
     // Barra da edição de vértices no padrão do app (kit >= 2.48; em versão antiga fica a barra do kit)
     this._vertexHud = VertexEditHUD.install(host, {
@@ -309,6 +316,17 @@ export class CanvasMapEngine {
         this._persistSnapTypes();
         if (typeof this.onSnapTypesChange === 'function') {
           this.onSnapTypesChange(this.getSnapTypes());
+        }
+      }
+    });
+
+    this._on('cad-calibracao-alterada', (e) => {
+      const incoming = e.detail?.calibracao;
+      if (incoming && typeof incoming === 'object') {
+        this.spatialCalibration = { ...incoming };
+        this._persistSpatialCalibration(this.spatialCalibration);
+        if (typeof this.onCalibrationChange === 'function') {
+          this.onCalibrationChange(this.getSpatialCalibration());
         }
       }
     });
@@ -1036,6 +1054,79 @@ export class CanvasMapEngine {
 
   getQualityProfile() {
     return this.host?.perfilQualidade || null;
+  }
+
+  // ------------------------------------------------------------------------
+  // Calibração Espacial Unificada (kit >= 3.0.1: datum, fuso UTM, altitude,
+  // convenção angular, formato do HUD, tolerâncias de snap/hit e grade UTM)
+  // ------------------------------------------------------------------------
+
+  _loadSpatialCalibration(initial) {
+    let saved = null;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('cm_canvas_calibracao');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') saved = parsed;
+        }
+      } catch { /* JSON inválido ou modo privado */ }
+    }
+    if (initial && typeof initial === 'object') {
+      return { ...(saved || {}), ...initial };
+    }
+    return saved;
+  }
+
+  _persistSpatialCalibration(calibration) {
+    if (typeof localStorage === 'undefined' || !calibration || typeof calibration !== 'object') return;
+    try {
+      localStorage.setItem('cm_canvas_calibracao', JSON.stringify(calibration));
+    } catch { /* quota/incognito */ }
+  }
+
+  getSpatialCalibration() {
+    if (typeof this.host?.obterCalibracaoEspacial === 'function') {
+      const cal = this.host.obterCalibracaoEspacial();
+      if (cal && typeof cal === 'object') return { ...cal };
+    }
+    return this.spatialCalibration ? { ...this.spatialCalibration } : null;
+  }
+
+  setSpatialCalibration(partial) {
+    if (!partial || typeof partial !== 'object') return this.getSpatialCalibration();
+    if (typeof this.host?.definirCalibracaoEspacial === 'function') {
+      const applied = this.host.definirCalibracaoEspacial(partial);
+      if (applied && typeof applied === 'object') {
+        this.spatialCalibration = { ...applied };
+        this._persistSpatialCalibration(this.spatialCalibration);
+        this.onCalibrationChange(this.getSpatialCalibration());
+        return this.getSpatialCalibration();
+      }
+    }
+    this.spatialCalibration = { ...(this.spatialCalibration || {}), ...partial };
+    this._persistSpatialCalibration(this.spatialCalibration);
+    this.onCalibrationChange(this.getSpatialCalibration());
+    return this.getSpatialCalibration();
+  }
+
+  resetSpatialCalibration() {
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.removeItem('cm_canvas_calibracao'); } catch { /* quota/incognito */ }
+    }
+    if (typeof this.host?.resetarCalibracaoEspacial === 'function') {
+      const applied = this.host.resetarCalibracaoEspacial();
+      this.spatialCalibration = applied && typeof applied === 'object' ? { ...applied } : null;
+    } else {
+      this.spatialCalibration = null;
+    }
+    this.onCalibrationChange(this.getSpatialCalibration());
+    return this.getSpatialCalibration();
+  }
+
+  getEffectiveUtmZone() {
+    if (this.host && this.host.fusoUtmEfetivo !== undefined) return this.host.fusoUtmEfetivo;
+    return this.spatialCalibration?.fusoUtm ?? 'auto';
   }
 
   openFeaturePopup(featureId) {
