@@ -75,7 +75,6 @@ export function buildModifyTab() {
   return {
     id: MODIFY_TAB_ID,
     rotulo: 'Modificar',
-    contextual: true,
     grupos: [
       {
         id: 'grp-mod-selecao',
