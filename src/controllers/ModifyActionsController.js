@@ -13,7 +13,6 @@ import { GeoFormats } from '../services/GeoFormats.js';
 import { AppGeometryCoordinator } from '../bootstrap/AppGeometryCoordinator.js';
 import { FeatureSyncController } from './FeatureSyncController.js';
 import { HistoryController } from './HistoryController.js';
-import { RibbonViewController } from './RibbonViewController.js';
 import { SelectionStyleController } from './SelectionStyleController.js';
 import { ShortcutsController } from './ShortcutsController.js';
 import { stripGroupMarks } from '../services/UrbanBlocks.js';
@@ -25,12 +24,6 @@ const TOOLBAR_ACTIONS = {
   'mod-join': 'join',
   'mod-join-bridge': 'join-bridge',
   'mod-delete': 'delete-feature'
-};
-
-/** Comandos de histórico roteados diretamente ao HistoryController (SRP). */
-const HISTORY_ACTIONS = {
-  'mod-undo': 'undo',
-  'mod-redo': 'redo'
 };
 
 /** Comandos que ligam/desligam uma ferramenta do mapa (clicar de novo volta para a seleção). */
@@ -81,14 +74,6 @@ export class ModifyActionsController {
    * @param {{anchor?: HTMLElement}} [ctx] anchor = botão clicado (para o seletor de cor)
    */
   static run(app, id, ctx = {}) {
-    if (HISTORY_ACTIONS[id]) {
-      HistoryController[HISTORY_ACTIONS[id]](app);
-      return;
-    }
-    if (id === 'mod-fit') {
-      RibbonViewController.fitAll(app);
-      return;
-    }
     if (TOOLBAR_ACTIONS[id]) {
       app.drawingToolbar?.onAction?.(TOOLBAR_ACTIONS[id]);
       return;

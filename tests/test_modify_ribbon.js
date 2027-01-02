@@ -50,7 +50,7 @@ const state = (features, extra = {}) => computeModifyState({ features, layers, .
     'mod-vertices', 'mod-duplicate', 'mod-buffer', 'mod-delete', 'mod-layer', 'mod-lock', 'mod-visible', 'mod-copy']) {
     assert.strictEqual(st[id].disabled, true, `${id} desabilitado sem seleção`);
   }
-  for (const id of ['mod-select-all', 'mod-lasso', 'mod-eyedropper', 'mod-split', 'mod-measure', 'mod-fit']) {
+  for (const id of ['mod-select-all', 'mod-lasso', 'mod-eyedropper', 'mod-split', 'mod-measure']) {
     assert.strictEqual(st[id].disabled, false, `${id} sempre disponível`);
   }
   console.log('✔ Estado sem seleção passou');
@@ -129,13 +129,7 @@ const state = (features, extra = {}) => computeModifyState({ features, layers, .
   assert.strictEqual(state([], { activeTool: 'measure' })['mod-measure'].ativo, true);
   assert.strictEqual(state([], { activeTool: 'select' })['mod-lasso'].ativo, false);
   assert.strictEqual(state([], { activeTool: 'pen-select' })['mod-lasso'].ativo, true);
-
-  assert.strictEqual(state([], { history: { undo: 0, redo: 0 } })['mod-undo'].disabled, true);
-  assert.strictEqual(state([], { history: { undo: 2, redo: 1 } })['mod-undo'].disabled, false);
-  assert.strictEqual(state([], { history: { undo: 2, redo: 1 } })['mod-redo'].disabled, false);
-  assert.strictEqual(state([], { history: { undo: 0, redo: 1 }, isDrawing: true })['mod-undo'].disabled, false, 'desenhando: desfazer vértice fica habilitado');
-  assert.strictEqual(state([], { history: { undo: 0, redo: 1 }, isDrawing: true })['mod-redo'].disabled, true, 'desenhando: refazer do projeto fica bloqueado');
-  console.log('✔ Visibilidade, camada, ferramenta e histórico passaram');
+  console.log('✔ Visibilidade, camada e ferramenta passaram');
 }
 
 // ---- Ações em lote novas -------------------------------------------------

@@ -26,7 +26,7 @@ const ICONES = {
   preferencias: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')
 };
 
-/** Botões das abas Projeto e Dados cujo estado vem do app (ver computeViewState). */
+/** Botões das abas Projeto, Exibir e Dados cujo estado vem do app (ver computeViewState). */
 export const VIEW_ITEM_IDS = [
   'btn-undo',
   'btn-redo',
@@ -37,7 +37,7 @@ export const VIEW_ITEM_IDS = [
   'btn-toggle-table'
 ];
 
-/** Aba "Projeto": salvar e desfazer, vista do mapa (enquadrar, snap, zoom, balão) e conta. */
+/** Aba "Projeto": ciclo do projeto, histórico, saída/colaboração, preferências e conta. */
 export function buildProjectTab({ accountName = '' } = {}) {
   return {
     id: 'projeto',
@@ -54,22 +54,18 @@ export function buildProjectTab({ accountName = '' } = {}) {
         ]
       },
       {
-        id: 'grp-mapa',
-        rotulo: 'Mapa',
+        id: 'grp-saida',
+        rotulo: 'Saída & Equipe',
         itens: [
-          { id: 'btn-open-adv-search', rotulo: 'Buscar', icone: ICONES.buscar, tamanho: 'grande', atalho: 'Ctrl+Shift+F' },
-          { id: 'btn-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'grande', atalho: 'Z' },
-          { id: 'btn-toggle-snap', rotulo: 'Snap', icone: ICONES.snap, tamanho: 'pequeno', tipo: 'toggle', ativo: false, atalho: 'S', rotuloAcessivel: 'Snap magnético a vértices' },
-          { id: 'btn-toggle-popup', rotulo: 'Balão: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Ativar ou desativar o balão de detalhes ao clicar nas formas' },
-          { id: 'btn-toggle-labels', rotulo: 'Rótulos: On', icone: ICONES.rotulos, tamanho: 'pequeno', tipo: 'toggle', ativo: true, rotuloAcessivel: 'Mostrar ou ocultar os rótulos das feições no mapa' },
-          { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' },
-          { id: 'btn-open-preferences', rotulo: 'Preferências', icone: ICONES.preferencias, tamanho: 'pequeno', rotuloAcessivel: 'Abrir preferências do mapa' }
+          { id: 'btn-open-print-composer', rotulo: 'Impressão', icone: ICONES.layout, tamanho: 'grande', rotuloAcessivel: 'Abrir compositor de pranchas e impressão' },
+          { id: 'btn-open-share', rotulo: 'Compartilhar', icone: ICONES.compartilhar, tamanho: 'grande' }
         ]
       },
       {
         id: 'grp-conta',
         rotulo: 'Conta',
         itens: [
+          { id: 'btn-open-preferences', rotulo: 'Preferências', icone: ICONES.preferencias, tamanho: 'pequeno', rotuloAcessivel: 'Abrir preferências do mapa' },
           { id: 'btn-open-account', rotulo: accountName || 'Entrar', icone: ICONES.conta, tamanho: 'grande' }
         ]
       }
@@ -77,24 +73,18 @@ export function buildProjectTab({ accountName = '' } = {}) {
   };
 }
 
-/** Aba "Dados": entrada e saída de dados, painéis do app e compartilhamento. */
-export function buildDataTab() {
+/** Aba "Exibir": vista do mapa, painéis da tela e opções de visualização. */
+export function buildDisplayTab() {
   return {
-    id: 'dados',
-    rotulo: 'Dados',
+    id: 'exibir',
+    rotulo: 'Exibir',
     grupos: [
       {
-        id: 'grp-dados',
-        rotulo: 'Dados',
+        id: 'grp-mapa',
+        rotulo: 'Mapa',
         itens: [
-          { id: 'btn-open-import-export', rotulo: 'Import / Export', icone: ICONES.importExport, tamanho: 'grande' }
-        ]
-      },
-      {
-        id: 'grp-saida',
-        rotulo: 'Saída',
-        itens: [
-          { id: 'btn-open-print-composer', rotulo: 'Impressão', icone: ICONES.layout, tamanho: 'grande', rotuloAcessivel: 'Abrir compositor de pranchas e impressão' }
+          { id: 'btn-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'grande', atalho: 'Z' },
+          { id: 'btn-toggle-snap', rotulo: 'Snap', icone: ICONES.snap, tamanho: 'pequeno', tipo: 'toggle', ativo: false, atalho: 'S', rotuloAcessivel: 'Snap magnético a vértices' }
         ]
       },
       {
@@ -106,10 +96,30 @@ export function buildDataTab() {
         ]
       },
       {
-        id: 'grp-colab',
-        rotulo: 'Colaboração',
+        id: 'grp-exibicao',
+        rotulo: 'Exibição',
         itens: [
-          { id: 'btn-open-share', rotulo: 'Compartilhar', icone: ICONES.compartilhar, tamanho: 'grande' }
+          { id: 'btn-toggle-labels', rotulo: 'Rótulos: On', icone: ICONES.rotulos, tamanho: 'pequeno', tipo: 'toggle', ativo: true, rotuloAcessivel: 'Mostrar ou ocultar os rótulos das feições no mapa' },
+          { id: 'btn-toggle-popup', rotulo: 'Balão: Off', icone: ICONES.popup, tamanho: 'pequeno', tipo: 'toggle', ativo: false, rotuloAcessivel: 'Ativar ou desativar o balão de detalhes ao clicar nas formas' },
+          { id: 'btn-canvas-quality', rotulo: 'Qualidade: Alta', icone: ICONES.qualidade, tamanho: 'pequeno', rotuloAcessivel: 'Alternar qualidade do mapa (Alta, Média ou Baixa)' }
+        ]
+      }
+    ]
+  };
+}
+
+/** Aba "Dados": entrada e saída de dados e busca avançada. */
+export function buildDataTab() {
+  return {
+    id: 'dados',
+    rotulo: 'Dados',
+    grupos: [
+      {
+        id: 'grp-dados',
+        rotulo: 'Dados',
+        itens: [
+          { id: 'btn-open-import-export', rotulo: 'Import / Export', icone: ICONES.importExport, tamanho: 'grande' },
+          { id: 'btn-open-adv-search', rotulo: 'Buscar', icone: ICONES.buscar, tamanho: 'grande', atalho: 'Ctrl+Shift+F' }
         ]
       }
     ]

@@ -1,15 +1,15 @@
 import assert from 'assert';
-import { VIEW_ITEM_IDS, buildDataTab, buildProjectTab, computeViewState } from '../src/components/ViewRibbon.js';
+import { VIEW_ITEM_IDS, buildDataTab, buildDisplayTab, buildProjectTab, computeViewState } from '../src/components/ViewRibbon.js';
 import { buildModifyTab } from '../src/components/ModifyRibbon.js';
 
-console.log('🧪 Iniciando testes das abas Projeto e Dados da ribbon...');
+console.log('🧪 Iniciando testes das abas Projeto, Exibir e Dados da ribbon...');
 
 const flat = (tab) => tab.grupos.flatMap(g => g.itens.flatMap(i => [i, ...(i.filhos || [])]));
 
 // ---- Definição das abas ---------------------------------------------------
 {
-  const tabs = [buildProjectTab({ accountName: 'Ana' }), buildModifyTab(), buildDataTab()];
-  assert.deepStrictEqual(tabs.map(t => t.id), ['projeto', 'modificar', 'dados']);
+  const tabs = [buildProjectTab({ accountName: 'Ana' }), buildModifyTab(), buildDisplayTab(), buildDataTab()];
+  assert.deepStrictEqual(tabs.map(t => t.id), ['projeto', 'modificar', 'exibir', 'dados']);
 
   const items = tabs.flatMap(flat);
   const ids = items.map(i => i.id);
@@ -24,22 +24,27 @@ const flat = (tab) => tab.grupos.flatMap(g => g.itens.flatMap(i => [i, ...(i.fil
 // ---- Conteúdo reorganizado ------------------------------------------------
 {
   const projeto = flat(buildProjectTab()).map(i => i.id);
-  for (const id of ['btn-manual-save', 'btn-undo', 'btn-redo', 'btn-fit', 'btn-toggle-snap',
-    'btn-toggle-popup', 'btn-open-preferences', 'btn-open-adv-search', 'btn-open-account']) {
+  for (const id of ['btn-open-project', 'btn-manual-save', 'btn-undo', 'btn-redo',
+    'btn-open-print-composer', 'btn-open-share', 'btn-open-preferences', 'btn-open-account']) {
     assert(projeto.includes(id), `${id} na aba Projeto`);
   }
+  const exibir = flat(buildDisplayTab()).map(i => i.id);
+  for (const id of ['btn-fit', 'btn-toggle-snap', 'btn-toggle-layers', 'btn-toggle-table',
+    'btn-toggle-labels', 'btn-toggle-popup', 'btn-canvas-quality']) {
+    assert(exibir.includes(id), `${id} na aba Exibir`);
+  }
   const dados = flat(buildDataTab()).map(i => i.id);
-  for (const id of ['btn-open-import-export', 'btn-open-print-composer', 'btn-toggle-layers', 'btn-toggle-table', 'btn-open-share']) {
+  for (const id of ['btn-open-import-export', 'btn-open-adv-search']) {
     assert(dados.includes(id), `${id} na aba Dados`);
   }
-  assert.strictEqual(buildProjectTab({ accountName: 'Ana' }).grupos.at(-1).itens[0].rotulo, 'Ana', 'botão da conta mostra o nome');
-  assert.strictEqual(buildProjectTab().grupos.at(-1).itens[0].rotulo, 'Entrar');
+  assert.strictEqual(buildProjectTab({ accountName: 'Ana' }).grupos.at(-1).itens.at(-1).rotulo, 'Ana', 'botão da conta mostra o nome');
+  assert.strictEqual(buildProjectTab().grupos.at(-1).itens.at(-1).rotulo, 'Entrar');
 
   // Todo toggle precisa de estado inicial explícito (o app é quem o define depois)
-  for (const item of [...flat(buildProjectTab()), ...flat(buildDataTab())].filter(i => i.tipo === 'toggle')) {
+  for (const item of [...flat(buildProjectTab()), ...flat(buildDisplayTab()), ...flat(buildDataTab())].filter(i => i.tipo === 'toggle')) {
     assert.strictEqual(typeof item.ativo, 'boolean', `${item.id} começa com ativo definido`);
   }
-  console.log('✔ Conteúdo das abas Projeto e Dados passou');
+  console.log('✔ Conteúdo das abas Projeto, Exibir e Dados passou');
 }
 
 // ---- Estado ---------------------------------------------------------------

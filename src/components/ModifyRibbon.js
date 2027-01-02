@@ -68,7 +68,7 @@ const GEOMETRY_COPY = new Set(['Polygon', 'LineString', 'Point', 'Circle', 'Text
 
 /**
  * Aba "Modificar". Grupos na ordem em que o fluxo costuma ir: escolher → ver/editar
- * propriedades → estilo → geometria → editar → organizar → medir → histórico.
+ * propriedades → estilo → geometria → editar → organizar → medir.
  * @returns {import('@thibezer/ui-components-kit').RibbonAba}
  */
 export function buildModifyTab() {
@@ -83,7 +83,6 @@ export function buildModifyTab() {
         prioridade: 2,
         itens: [
           { id: 'mod-select-all', rotulo: 'Selecionar tudo', icone: ICONES.selecionarTudo, tamanho: 'grande', atalho: 'Ctrl+A' },
-          { id: 'mod-fit', rotulo: 'Enquadrar tudo', icone: ICONES.enquadrar, tamanho: 'grande', atalho: 'Z' },
           { id: 'mod-lasso', rotulo: 'Laço', icone: ICONES.laco, tamanho: 'pequeno', tipo: 'ferramenta', atalho: 'Q' },
           { id: 'mod-clear', rotulo: 'Limpar', icone: ICONES.limpar, tamanho: 'pequeno', atalho: 'Esc' },
           { id: 'mod-zoom', rotulo: 'Zoom seleção', icone: ICONES.zoom, tamanho: 'pequeno', rotuloAcessivel: 'Enquadrar a seleção no mapa' }
@@ -190,16 +189,6 @@ export function buildModifyTab() {
         itens: [
           { id: 'mod-measure', rotulo: 'Régua', icone: ICONES.regua, tamanho: 'grande', tipo: 'ferramenta', atalho: 'M' }
         ]
-      },
-      {
-        id: 'grp-mod-historico',
-        rotulo: 'Histórico',
-        icone: ICONES.desfazer,
-        prioridade: 1,
-        itens: [
-          { id: 'mod-undo', rotulo: 'Desfazer', icone: ICONES.desfazer, tamanho: 'pequeno', atalho: 'Ctrl+Z' },
-          { id: 'mod-redo', rotulo: 'Refazer', icone: ICONES.refazer, tamanho: 'pequeno', atalho: 'Ctrl+Y' }
-        ]
       }
     ]
   };
@@ -287,10 +276,6 @@ export function computeModifyState({ features = [], layers = [], history = {}, a
       ? { disabled: u === 0, rotulo: 'Mostrar', icone: ICONES.mostrar }
       : { disabled: u === 0, rotulo: 'Ocultar', icone: ICONES.ocultar },
 
-    'mod-measure': { disabled: false, ativo: activeTool === 'measure' || activeTool === 'measure-area' || activeTool === 'measure-line' },
-
-    'mod-undo': { disabled: !(history.undo > 0 || isDrawing) },
-    'mod-redo': { disabled: !(history.redo > 0 && !isDrawing) },
-    'mod-fit': { disabled: false }
+    'mod-measure': { disabled: false, ativo: activeTool === 'measure' || activeTool === 'measure-area' || activeTool === 'measure-line' }
   };
 }

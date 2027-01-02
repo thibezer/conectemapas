@@ -7,7 +7,7 @@
 import '@thibezer/ui-components-kit/tools';
 import './HeaderBar.css';
 import { MODIFY_ITEM_PREFIX, MODIFY_TAB_ID, buildModifyTab } from './ModifyRibbon.js';
-import { VIEW_ITEM_IDS, buildDataTab, buildProjectTab } from './ViewRibbon.js';
+import { VIEW_ITEM_IDS, buildDataTab, buildDisplayTab, buildProjectTab } from './ViewRibbon.js';
 import { EXPERIMENTAL_ITEM_PREFIX, buildExperimentalTab } from './ExperimentalRibbon.js';
 
 export class HeaderBar {
@@ -246,6 +246,7 @@ export class HeaderBar {
     const abas = [
       buildProjectTab({ accountName: this.accountName }),
       buildModifyTab(),
+      buildDisplayTab(),
       buildDataTab(),
       buildExperimentalTab()
     ];
