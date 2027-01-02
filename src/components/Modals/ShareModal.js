@@ -8,6 +8,7 @@ import './ShareModal.css';
 import { AccessManager } from '../../services/Storage/AccessManager.js';
 import { AuthService } from '../../services/Storage/AuthService.js';
 import { CLOUD_ENABLED } from '../../services/Storage/StorageConstants.js';
+import { formatProjectSummaryForAi } from '../../services/AiSummaryFormatter.js';
 import {
   escapeHtml,
   renderAccessList,
@@ -24,6 +25,7 @@ export class ShareModal {
     this.container = null;
     this.getProjectId = options.getProjectId || (() => 'projeto_padrao');
     this.getProjectName = options.getProjectName || (() => 'Novo Mapa');
+    this.getAiSnapshot = options.getAiSnapshot || null;
     this.onSyncBeforeShare = options.onSyncBeforeShare || null;
     this.activeTab = 'acessos';
     this.activeInviteType = 'email';
@@ -98,6 +100,37 @@ export class ShareModal {
     if (sheetsBtn) sheetsBtn.setAttribute('copiar-texto', sheetsUrl);
   }
 
+  _updateAiLink(url) {
+    const aiInput = this.container?.querySelector('#share-ai-link-input');
+    const aiBtn = this.container?.querySelector('#btn-copy-ai-link');
+    if (aiInput) {
+      aiInput.setAttribute('value', url || '');
+      aiInput.value = url || '';
+    }
+    if (aiBtn) aiBtn.setAttribute('copiar-texto', url || '');
+  }
+
+  async _refreshAiLink(info = null) {
+    const aiCard = this.container?.querySelector('#cm-share-ai-card');
+    if (!aiCard) return;
+    const projectId = this.getProjectId();
+    if (!CLOUD_ENABLED) {
+      const row = aiCard.querySelector('#cm-share-ai-link-row');
+      if (row) row.style.display = 'none';
+      return;
+    }
+    const row = aiCard.querySelector('#cm-share-ai-link-row');
+    if (row) row.style.display = '';
+    try {
+      const url = (info && info.canManage)
+        ? await AccessManager.getAiReadUrl(projectId, 'text')
+        : AccessManager.buildAiSummaryUrl(projectId, info?.canClaim ? null : AccessManager.getKey(projectId), 'text');
+      this._updateAiLink(url);
+    } catch {
+      this._updateAiLink(AccessManager.buildAiSummaryUrl(projectId, null, 'text'));
+    }
+  }
+
   /**
    * Lê permissões na nuvem e atualiza o painel de acessos.
    */
@@ -112,6 +145,7 @@ export class ShareModal {
 
     if (!CLOUD_ENABLED) {
       this._updateMainLinks(this.getShareUrl(), true);
+      await this._refreshAiLink(null);
       if (badgeSecurity) badgeSecurity.innerHTML = '<ui-badge variante="info">Modo local</ui-badge>';
       if (bannerContainer) bannerContainer.innerHTML = '';
       panel.innerHTML = renderLocalModeState();
@@ -135,6 +169,7 @@ export class ShareModal {
 
     if (info.canClaim) {
       this._updateMainLinks(this.getShareUrl(), true);
+      await this._refreshAiLink(info);
       const state = renderPublicClaimState({ isLoggedIn: AuthService.isLoggedIn() });
       if (badgeSecurity) badgeSecurity.innerHTML = state.badgeHtml;
       if (bannerContainer) bannerContainer.innerHTML = state.bannerHtml;
@@ -146,6 +181,7 @@ export class ShareModal {
     if (!info.canManage) {
       const myUrl = AccessManager.buildShareUrl(projectId, AccessManager.getKey(projectId));
       this._updateMainLinks(myUrl, info.role === 'viewer');
+      await this._refreshAiLink(info);
       const state = renderReadOnlyRoleState(info.role);
       if (badgeSecurity) badgeSecurity.innerHTML = state.badgeHtml;
       if (bannerContainer) bannerContainer.innerHTML = state.bannerHtml;
@@ -156,6 +192,7 @@ export class ShareModal {
     try {
       const shareableUrl = await AccessManager.getShareableLink(projectId, 'viewer');
       if (shareableUrl) this._updateMainLinks(shareableUrl, true);
+      await this._refreshAiLink(info);
       const state = renderProtectedBanner();
       if (badgeSecurity) badgeSecurity.innerHTML = state.badgeHtml;
       if (bannerContainer) bannerContainer.innerHTML = state.bannerHtml;
@@ -393,6 +430,41 @@ export class ShareModal {
             </div>
           </div>
 
+          <div id="cm-share-ai-card" class="cm-form-card">
+            <div class="cm-form-header">
+              <span class="cm-form-title">Leitura para IA</span>
+              <span class="cm-form-desc">Resumo enxuto somente leitura, sem dados privados. Em projetos protegidos, a chave pode ser revogada em Acessos.</span>
+            </div>
+            <div id="cm-share-ai-link-row" class="cm-share-hero-row" style="${CLOUD_ENABLED ? '' : 'display: none;'}">
+              <ui-campo-texto
+                id="share-ai-link-input"
+                value=""
+                readonly
+                style="font-family: var(--cm-fonte-mono, monospace); font-size: 11.5px;">
+              </ui-campo-texto>
+              <ui-botao-primario
+                inline
+                id="btn-copy-ai-link"
+                variante="primary"
+                class="cm-share-copy-btn"
+                copiar-texto=""
+                toast-sucesso="Link de leitura para IA copiado.">
+                Copiar
+              </ui-botao-primario>
+            </div>
+            <div class="cm-share-hero-footer">
+              <span>${CLOUD_ENABLED ? 'Ideal para colar em assistentes que leem links.' : 'No modo local, copie o resumo em texto abaixo.'}</span>
+              <ui-botao-primario
+                inline
+                id="btn-copy-ai-summary"
+                variante="secundario"
+                class="cm-share-sync-btn"
+                title="Copiar resumo em texto do projeto atual">
+                Copiar resumo
+              </ui-botao-primario>
+            </div>
+          </div>
+
           <div id="cm-share-banner-slot"></div>
           <div id="cm-share-new-link"></div>
 
@@ -538,6 +610,25 @@ export class ShareModal {
 
     this.container.querySelector('#btn-create-invite')?.addEventListener('click', () => this.createInvite());
     this.container.querySelector('#btn-create-share')?.addEventListener('click', () => this.createShare());
+    this.container.querySelector('#btn-copy-ai-summary')?.addEventListener('click', async () => {
+      const btn = this.container.querySelector('#btn-copy-ai-summary');
+      const snapshot = typeof this.getAiSnapshot === 'function'
+        ? this.getAiSnapshot()
+        : { project: { id: this.getProjectId(), name: this.getProjectName() }, layers: [], features: [] };
+      const text = formatProjectSummaryForAi(snapshot);
+      try {
+        if (navigator?.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        if (btn) {
+          const prev = btn.textContent;
+          btn.textContent = 'Resumo copiado';
+          setTimeout(() => { btn.textContent = prev; }, 2000);
+        }
+      } catch {
+        this.showNewLink('', 'Não foi possível copiar automaticamente', 'Verifique as permissões da área de transferência.');
+      }
+    });
 
     // Ao abrir: apenas atualiza metadados visuais e permissões (não reenvia o projeto inteiro).
     modal?.addEventListener('ui-abrir', async () => {

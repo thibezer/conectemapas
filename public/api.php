@@ -764,8 +764,16 @@ function cleanProjectId($raw) {
     return $clean !== '' ? $clean : 'projeto_padrao';
 }
 
-function requestAccessKey() {
+function requestAccessKey($allowQueryAndBearer = false) {
     $key = $_SERVER['HTTP_X_PROJECT_KEY'] ?? '';
+    if ($key === '' && $allowQueryAndBearer) {
+        $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+        if (preg_match('/^Bearer\s+(cmk_[a-f0-9]{32})$/i', trim($auth), $m)) {
+            $key = $m[1];
+        } elseif (isset($_GET['key'])) {
+            $key = (string)$_GET['key'];
+        }
+    }
     return preg_match('/^cmk_[a-f0-9]{32}$/', $key) ? $key : '';
 }
 
@@ -877,7 +885,7 @@ function recordFailedAttempt(PDO $pdo, array $attempt) {
 }
 
 /** @return string 'open' | 'viewer' | 'editor' | 'owner' | '' (sem acesso válido) */
-function resolveRole(PDO $pdo, $projectId) {
+function resolveRole(PDO $pdo, $projectId, $allowQueryKey = false) {
     if (!isProjectProtected($pdo, $projectId)) return 'open';
     $best = '';
 
@@ -889,7 +897,7 @@ function resolveRole(PDO $pdo, $projectId) {
         if ($memberRole !== false) $best = $memberRole;
     }
 
-    $key = requestAccessKey();
+    $key = requestAccessKey($allowQueryKey);
     if ($key !== '') {
         $stmt = $pdo->prepare("SELECT role FROM cm_access WHERE project_id = ? AND key_hash = ? AND revoked_at IS NULL");
         $stmt->execute([$projectId, hash('sha256', $key)]);
@@ -915,9 +923,9 @@ function denyAccess($status, $code, $message, array $extra = []) {
 }
 
 /** Exige papel mínimo; projeto aberto equivale a editor. Devolve o papel efetivo. */
-function requireRole(PDO $pdo, $projectId, $minRole) {
+function requireRole(PDO $pdo, $projectId, $minRole, $allowQueryKey = false) {
     assertProjectNotDeleted($pdo, $projectId);
-    $role = resolveRole($pdo, $projectId);
+    $role = resolveRole($pdo, $projectId, $allowQueryKey);
     if ($role === 'open') {
         if (roleRank($minRole) > roleRank('editor')) {
             denyAccess(403, 'claim_required', 'Projeto ainda sem dono: proteja-o primeiro.');
@@ -926,7 +934,7 @@ function requireRole(PDO $pdo, $projectId, $minRole) {
     }
     if ($role === '') {
         if (currentUser($pdo)) denyAccess(403, 'not_a_member', 'Sua conta não tem acesso a este projeto.');
-        $hasKey = requestAccessKey() !== '';
+        $hasKey = requestAccessKey($allowQueryKey) !== '';
         denyAccess($hasKey ? 403 : 401, $hasKey ? 'invalid_key' : 'key_required', $hasKey ? 'Chave de acesso inválida ou revogada.' : 'Este projeto exige um link de acesso.');
     }
     if (roleRank($role) < roleRank($minRole)) {
@@ -1844,10 +1852,14 @@ switch ($action) {
             $rev = nextRevision($pdo, $projectId);
 
             // 1. Exclusão Lógica com Tombstones em lotes seguros de até 500 itens
+            $countDelta = 0; // variação de feições ativas (contagem incremental, sem varrer a tabela)
             if (!empty($toDelete)) {
                 $chunks = array_chunk($toDelete, 500);
                 foreach ($chunks as $chunk) {
                     $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+                    $stmtWas = $pdo->prepare("SELECT COUNT(*) FROM cm_features WHERE project_id = ? AND deleted = 0 AND id IN ($placeholders)");
+                    $stmtWas->execute(array_merge([$projectId], $chunk));
+                    $countDelta -= (int)$stmtWas->fetchColumn();
                     $stmtDel = $pdo->prepare("
                         UPDATE cm_features
                         SET deleted = 1, rev = ?, client_id = ?, updated_at = NOW()
@@ -1883,12 +1895,18 @@ switch ($action) {
                     $activeBefore += (int)$stmtAct->fetchColumn();
                 }
                 if ($activeBefore !== count($candidateIds)) $countMayChange = true;
+                $countDelta += count($candidateIds) - $activeBefore;
 
                 $upsertCount += executeFeaturesUpsertBatch($pdo, array_values($eligibleById), $projectId, $rev, $clientId, $upsertErrors);
             }
 
             // 3. Atualiza contagem de feições ativas no projeto (só varre a tabela quando ela pode ter mudado)
-            if ($countMayChange) {
+            if ($countMayChange && empty($upsertErrors)) {
+                // Incremental: o recontar total travava o projeto em projetos grandes
+                $pdo->prepare("UPDATE cm_projects SET feature_count = GREATEST(0, COALESCE(feature_count, 0) + ?), updated_at = NOW() WHERE id = ?")
+                    ->execute([$countDelta, $projectId]);
+            } elseif ($countMayChange) {
+                // Houve erro em alguma feição: recontagem completa para não acumular desvio
                 $stmtCount = $pdo->prepare("
                     UPDATE cm_projects
                     SET feature_count = (SELECT COUNT(*) FROM cm_features WHERE project_id = ? AND deleted = 0),
@@ -2746,11 +2764,264 @@ switch ($action) {
         ]);
         exit;
 
+    // --------------------------------------------------------------------------
+    // ACTION: AI_SUMMARY (Leitura segura e enxuta para IA — somente leitura)
+    // Aceita X-Project-Key, X-Auth-Token, Authorization: Bearer <chave> ou ?key=<chave>
+    // Nunca expõe e-mails, membros, chaves, chat, auditoria ou campos privados "_".
+    // --------------------------------------------------------------------------
+    case 'ai_summary':
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') denyAccess(405, 'bad_method', 'Método inválido');
+        $projectId = cleanProjectId($_GET['projectId'] ?? '');
+        $ip = clientIp();
+        $aiSubjectHash = hash('sha256', 'ai:' . $projectId);
+        $stmtRl = $pdo->prepare("SELECT COUNT(*) FROM cm_auth_attempts WHERE ip = ? AND subject_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE");
+        $stmtRl->execute([$ip, $aiSubjectHash]);
+        if ((int)$stmtRl->fetchColumn() >= 60) {
+            denyAccess(429, 'too_many_requests', 'Limite de leituras atingido. Aguarde alguns minutos.');
+        }
+        // Registra a chamada para controle de taxa contra varredura/abuso
+        $pdo->prepare("INSERT INTO cm_auth_attempts (ip, subject_hash) VALUES (?, ?)")->execute([$ip, $aiSubjectHash]);
+
+        requireRole($pdo, $projectId, 'viewer', true);
+
+        $format = strtolower(trim((string)($_GET['format'] ?? 'json')));
+        $limit = max(1, min(500, (int)($_GET['limit'] ?? 100)));
+        $offset = max(0, (int)($_GET['offset'] ?? 0));
+        $filterLayer = trim((string)($_GET['layerId'] ?? ''));
+        $filterType = strtolower(trim((string)($_GET['type'] ?? '')));
+        $searchQuery = trim((string)($_GET['q'] ?? ''));
+
+        $stmtProj = $pdo->prepare("SELECT id, name, description, basemap, center_lat, center_lng, zoom, updated_at FROM cm_projects WHERE id = ?");
+        $stmtProj->execute([$projectId]);
+        $project = $stmtProj->fetch();
+        if (!$project) {
+            denyAccess(404, 'project_not_found', 'Projeto não encontrado.');
+        }
+
+        $stmtLayers = $pdo->prepare("SELECT id, name, color, type, visible, is_group AS isGroup, order_idx FROM cm_layers WHERE project_id = ? AND deleted = 0 ORDER BY order_idx ASC");
+        $stmtLayers->execute([$projectId]);
+        $layerRows = $stmtLayers->fetchAll();
+
+        $layerStats = [];
+        $layerNames = [];
+        foreach ($layerRows as $lr) {
+            $lid = $lr['id'];
+            $layerNames[$lid] = $lr['name'];
+            $layerStats[$lid] = [
+                'id'             => $lid,
+                'name'           => $lr['name'],
+                'type'           => $lr['type'],
+                'color'          => $lr['color'],
+                'visible'        => (bool)$lr['visible'],
+                'isGroup'        => (bool)$lr['isGroup'],
+                'featureCount'   => 0,
+                'geometryCounts' => []
+            ];
+        }
+
+        $stmtStats = $pdo->prepare("SELECT layer_id, geom_type, COUNT(*) AS cnt FROM cm_features WHERE project_id = ? AND deleted = 0 GROUP BY layer_id, geom_type");
+        $stmtStats->execute([$projectId]);
+        $totalAllFeatures = 0;
+        foreach ($stmtStats->fetchAll() as $st) {
+            $lid = $st['layer_id'];
+            $gt = strtolower((string)$st['geom_type']);
+            $cnt = (int)$st['cnt'];
+            $totalAllFeatures += $cnt;
+            if (!isset($layerStats[$lid])) {
+                $layerStats[$lid] = [
+                    'id'             => $lid,
+                    'name'           => $lid,
+                    'type'           => 'custom',
+                    'color'          => '#00E08A',
+                    'visible'        => true,
+                    'isGroup'        => false,
+                    'featureCount'   => 0,
+                    'geometryCounts' => []
+                ];
+                $layerNames[$lid] = $lid;
+            }
+            $layerStats[$lid]['featureCount'] += $cnt;
+            $layerStats[$lid]['geometryCounts'][$gt] = ($layerStats[$lid]['geometryCounts'][$gt] ?? 0) + $cnt;
+        }
+
+        $where = ["project_id = ?", "deleted = 0"];
+        $params = [$projectId];
+        if ($filterLayer !== '') {
+            $where[] = "layer_id = ?";
+            $params[] = $filterLayer;
+        }
+        if ($filterType !== '') {
+            $where[] = "LOWER(geom_type) = ?";
+            $params[] = $filterType;
+        }
+        if ($searchQuery !== '') {
+            $where[] = "name LIKE ?";
+            $params[] = '%' . $searchQuery . '%';
+        }
+        $whereSql = implode(' AND ', $where);
+
+        $stmtCount = $pdo->prepare("SELECT COUNT(*) FROM cm_features WHERE $whereSql");
+        $stmtCount->execute($params);
+        $totalMatched = (int)$stmtCount->fetchColumn();
+
+        $stmtFeat = $pdo->prepare("SELECT id, layer_id, name, geom_type, coordinates, properties, color FROM cm_features WHERE $whereSql ORDER BY id ASC LIMIT $limit OFFSET $offset");
+        $stmtFeat->execute($params);
+
+        $collectPts = function($coords, &$out) use (&$collectPts) {
+            if (!is_array($coords) || empty($coords)) return;
+            if (isset($coords[0], $coords[1]) && is_numeric($coords[0]) && is_numeric($coords[1])) {
+                $out[] = [(float)$coords[0], (float)$coords[1]];
+                return;
+            }
+            if (isset($coords['lat'], $coords['lng']) && is_numeric($coords['lat']) && is_numeric($coords['lng'])) {
+                $out[] = [(float)$coords['lat'], (float)$coords['lng']];
+                return;
+            }
+            foreach ($coords as $item) {
+                $collectPts($item, $out);
+            }
+        };
+
+        $featuresOut = [];
+        while ($f = $stmtFeat->fetch(PDO::FETCH_ASSOC)) {
+            $coords = json_decode($f['coordinates'], true);
+            $pts = [];
+            if (is_array($coords)) $collectPts($coords, $pts);
+            $centroid = null;
+            $bbox = null;
+            if (!empty($pts)) {
+                $minLat = INF; $maxLat = -INF; $minLng = INF; $maxLng = -INF;
+                $sumLat = 0; $sumLng = 0;
+                foreach ($pts as $pt) {
+                    if ($pt[0] < $minLat) $minLat = $pt[0];
+                    if ($pt[0] > $maxLat) $maxLat = $pt[0];
+                    if ($pt[1] < $minLng) $minLng = $pt[1];
+                    if ($pt[1] > $maxLng) $maxLng = $pt[1];
+                    $sumLat += $pt[0];
+                    $sumLng += $pt[1];
+                }
+                $cntPts = count($pts);
+                $centroid = [round($sumLat / $cntPts, 6), round($sumLng / $cntPts, 6)];
+                $bbox = [round($minLat, 6), round($minLng, 6), round($maxLat, 6), round($maxLng, 6)];
+            }
+
+            $rawProps = !empty($f['properties']) ? json_decode($f['properties'], true) : [];
+            $visible = true;
+            $cleanProps = [];
+            if (is_array($rawProps)) {
+                if (isset($rawProps['visible'])) $visible = (bool)$rawProps['visible'];
+                foreach ($rawProps as $pk => $pv) {
+                    if (!is_string($pk) || strpos($pk, '_') === 0) continue;
+                    if ($pk === 'visible' || $pv === null || $pv === '' || is_array($pv) || is_object($pv)) continue;
+                    $cleanProps[$pk] = $pv;
+                }
+            }
+
+            $featuresOut[] = [
+                'id'          => $f['id'],
+                'name'        => $f['name'],
+                'layerId'     => $f['layer_id'],
+                'layerName'   => $layerNames[$f['layer_id']] ?? $f['layer_id'],
+                'type'        => $f['geom_type'],
+                'visible'     => $visible,
+                'color'       => $f['color'],
+                'vertexCount' => count($pts),
+                'centroid'    => $centroid,
+                'bbox'        => $bbox,
+                'properties'  => $cleanProps
+            ];
+        }
+
+        $layersOut = array_values($layerStats);
+        $payload = [
+            'readOnly'   => true,
+            'project'    => [
+                'id'            => $project['id'],
+                'name'          => $project['name'],
+                'description'   => $project['description'] ?? '',
+                'basemap'       => $project['basemap'],
+                'center'        => [(float)$project['center_lat'], (float)$project['center_lng']],
+                'zoom'          => (int)$project['zoom'],
+                'updatedAt'     => $project['updated_at'],
+                'totalLayers'   => count($layersOut),
+                'totalFeatures' => $totalAllFeatures
+            ],
+            'layers'     => $layersOut,
+            'features'   => $featuresOut,
+            'pagination' => [
+                'offset'  => $offset,
+                'limit'   => $limit,
+                'total'   => $totalMatched,
+                'hasMore' => ($offset + count($featuresOut)) < $totalMatched
+            ]
+        ];
+
+        if ($format === 'text' || $format === 'markdown') {
+            header('Content-Type: text/plain; charset=utf-8');
+            $lines = [];
+            $lines[] = 'PROJETO: ' . $payload['project']['name'];
+            $lines[] = 'ID: ' . $payload['project']['id'];
+            if ($payload['project']['description'] !== '') {
+                $lines[] = 'Descrição: ' . $payload['project']['description'];
+            }
+            $lines[] = sprintf(
+                'Centro do mapa: %.6f, %.6f (zoom %d)',
+                $payload['project']['center'][0],
+                $payload['project']['center'][1],
+                $payload['project']['zoom']
+            );
+            $lines[] = sprintf(
+                'Resumo: %d camada(s), %d feição(ões)',
+                $payload['project']['totalLayers'],
+                $payload['project']['totalFeatures']
+            );
+            $lines[] = '';
+            $lines[] = 'CAMADAS:';
+            foreach ($layersOut as $lo) {
+                if (!empty($lo['isGroup'])) continue;
+                $gmParts = [];
+                foreach ($lo['geometryCounts'] as $gtk => $gtv) {
+                    $gmParts[] = "$gtv $gtk";
+                }
+                $visTxt = $lo['visible'] ? 'visível' : 'oculta';
+                $gmTxt = !empty($gmParts) ? ' [' . implode(', ', $gmParts) . ']' : '';
+                $lines[] = "- {$lo['name']} ($visTxt): {$lo['featureCount']} feição(ões)$gmTxt";
+            }
+            $lines[] = '';
+            $lines[] = sprintf('FEIÇÕES (%d de %d, offset %d):', count($featuresOut), $totalMatched, $offset);
+            foreach ($featuresOut as $fo) {
+                $row = "- [{$fo['type']}] {$fo['name']} | Camada: {$fo['layerName']}";
+                if (!$fo['visible']) $row .= ' (oculta)';
+                if (is_array($fo['centroid'])) {
+                    $row .= " | Centro: {$fo['centroid'][0]}, {$fo['centroid'][1]}";
+                }
+                $propParts = [];
+                $pCount = 0;
+                foreach ($fo['properties'] as $k => $v) {
+                    if ($pCount++ >= 8) break;
+                    $propParts[] = "$k: $v";
+                }
+                if (!empty($propParts)) {
+                    $row .= ' | ' . implode('; ', $propParts);
+                }
+                $lines[] = $row;
+            }
+            if ($payload['pagination']['hasMore']) {
+                $nextOffset = $offset + count($featuresOut);
+                $lines[] = "... há mais feições. Use &offset=$nextOffset&limit=$limit para continuar.";
+            }
+            echo implode("\n", $lines);
+            exit;
+        }
+
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        exit;
+
     default:
         http_response_code(400);
         echo json_encode([
             'error'           => 'Ação não informada ou desconhecida.',
-            'supported_actions' => ['status', 'list_projects', 'load', 'save_metadata', 'sync_deltas', 'pull_changes', 'save_all', 'restore_features', 'log_audit', 'access_info', 'claim_project', 'create_share', 'list_access', 'revoke_access', 'auth_login', 'auth_register', 'auth_logout', 'auth_logout_all', 'auth_me', 'auth_change_password', 'create_invite', 'accept_invite', 'revoke_member', 'set_member_role', 'leave_project', 'revoke_invite', 'my_projects', 'delete_project', 'print_changes', 'print_lock', 'print_save_sheet', 'print_delete_sheet', 'print_save_library', 'force_reload']
+            'supported_actions' => ['status', 'list_projects', 'load', 'ai_summary', 'save_metadata', 'sync_deltas', 'pull_changes', 'save_all', 'restore_features', 'log_audit', 'access_info', 'claim_project', 'create_share', 'list_access', 'revoke_access', 'auth_login', 'auth_register', 'auth_logout', 'auth_logout_all', 'auth_me', 'auth_change_password', 'create_invite', 'accept_invite', 'revoke_member', 'set_member_role', 'leave_project', 'revoke_invite', 'my_projects', 'delete_project', 'print_changes', 'print_lock', 'print_save_sheet', 'print_delete_sheet', 'print_save_library', 'force_reload']
         ]);
         exit;
 }

@@ -231,6 +231,51 @@ export class AccessManager {
     return hash ? `${withMode}#${hash}` : withMode;
   }
 
+  /** Monta a URL direta de leitura enxuta para IA (somente leitura). */
+  static buildAiSummaryUrl(projectId, key = null, format = 'text') {
+    const baseApi = CLOUD_API_URL || './api.php';
+    const absApi = (typeof window !== 'undefined' && !/^https?:\/\//i.test(baseApi))
+      ? new URL(baseApi, window.location.href).toString()
+      : baseApi;
+    const sep = absApi.includes('?') ? '&' : '?';
+    const safeFormat = format === 'json' ? 'json' : 'text';
+    let url = `${absApi}${sep}action=ai_summary&projectId=${encodeURIComponent(projectId)}&format=${safeFormat}`;
+    if (key && KEY_PATTERN.test(key)) {
+      url += `&key=${encodeURIComponent(key)}`;
+    }
+    return url;
+  }
+
+  /**
+   * Obtém uma URL de leitura para IA. Em projeto protegido gerenciado pelo dono,
+   * reaproveita ou cria uma chave exclusiva de leitor rotulada "Leitura IA"
+   * (que pode ser revogada a qualquer momento no painel de Acessos).
+   */
+  static async getAiReadUrl(projectId, format = 'text') {
+    const info = await this.refresh(projectId);
+    if (!info || info.canClaim) {
+      return this.buildAiSummaryUrl(projectId, null, format);
+    }
+    if (info.canManage) {
+      const cacheKey = `cm_cached_ai_key_${projectId}`;
+      let cached = readStorage(cacheKey);
+      if (cached && KEY_PATTERN.test(cached)) {
+        return this.buildAiSummaryUrl(projectId, cached, format);
+      }
+      try {
+        const created = await this.createShare(projectId, 'viewer', 'Leitura IA');
+        if (created && created.key && KEY_PATTERN.test(created.key)) {
+          writeStorage(cacheKey, created.key);
+          return this.buildAiSummaryUrl(projectId, created.key, format);
+        }
+      } catch (e) {
+        console.warn('[AccessManager] Falha ao gerar chave de leitura IA:', e);
+      }
+    }
+    const myKey = this.getKey(projectId);
+    return this.buildAiSummaryUrl(projectId, myKey, format);
+  }
+
   /** Indica se a aba atual abriu direto na tela de projetos (?tela=projetos). */
   static isProjectsOnlyUrl() {
     if (typeof window === 'undefined') return false;

@@ -31,6 +31,17 @@ export class AppModalsBuilder {
     app.shareModal = new ShareModal({
       getProjectId: () => app.projectId || 'projeto_padrao',
       getProjectName: () => app.projectName,
+      getAiSnapshot: () => ({
+        project: {
+          id: app.projectId || 'projeto_padrao',
+          name: app.projectName,
+          basemap: app.currentBasemap,
+          center: app.mapEngine?.map ? [app.mapEngine.map.getCenter().lat, app.mapEngine.map.getCenter().lng] : null,
+          zoom: app.mapEngine?.map ? app.mapEngine.map.getZoom() : null
+        },
+        layers: app.layers || [],
+        features: app.features || []
+      }),
       onSyncBeforeShare: async () => {
         return await StorageService.saveProjectToCloud({
           id: app.projectId || 'projeto_padrao',
