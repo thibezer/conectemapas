@@ -15,21 +15,6 @@
   min-height: 0;
 }
 
-#cm-ribbon::part(cabecalho) {
-  height: 24px;
-  overflow: hidden;
-}
-
-#cm-ribbon::part(abas) {
-  height: 24px;
-  align-items: flex-end;
-}
-
-#cm-ribbon::part(fixar),
-#cm-ribbon::part(mais-abas) {
-  height: 22px;
-}
-
 .cm-header {
   height: var(--cm-titlebar-height, 30px);
   min-height: var(--cm-titlebar-height, 30px);
